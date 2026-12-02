@@ -1,0 +1,321 @@
+@import "tailwindcss";
+
+/* Font: Google Sans dari paket @fontsource/google-sans (di-import di src/main.tsx → ikut ter-bundle, jalan offline).
+   Cadangan untuk huruf Jepang yang tidak ada di Google Sans. */
+:root {
+  --font-sans: "Google Sans", ui-sans-serif, system-ui, "Noto Sans JP", "Yu Gothic UI", "Meiryo", sans-serif;
+}
+
+/* Bahasa Jepang: huruf kanji/kana tidak punya bentuk miring — jangan dimiringkan paksa. */
+html:lang(ja) .italic,
+html:lang(ja) em,
+html:lang(ja) i {
+  font-style: normal;
+}
+
+/* Palet ala VS Code. Bawaan = TERANG (Light Modern); kelas `dark` di <html> = GELAP (Dark Modern).
+   Tema dipilih di Settings (src/lib/theme.ts) dan disimpan di localStorage. */
+@theme {
+  --color-paper: #ffffff;
+  --color-parchment: #ffffff;
+  --color-chrome: #f8f8f8; /* title bar, activity bar, sidebar */
+  --color-chrome-2: #ffffff; /* kotak judul, menu, popover */
+  --color-hover: rgb(0 0 0 / 0.06);
+  --color-fog: #e5e5e5;
+  /* AKSEN: nilai di sini hanya cadangan — warna sebenarnya diatur src/lib/accent.ts (bawaan kuning, bisa diganti di Pengaturan) */
+  --color-brass: #f59e0b; /* aksen */
+  --color-on-brass: #1c1400; /* teks di atas aksen */
+  --color-link: #b45309;
+  --color-red-800: #c72e0f;
+  --color-red-900: #c72e0f;
+  --color-ink: #3b3b3b;
+  --color-olive: #16825d;
+  --color-olive-deep: #d97706;
+  --color-umber: #6e7681;
+  --color-moss: #3b3b3b;
+  --color-gold: #f59e0b;
+}
+html.dark {
+  color-scheme: dark;
+  --color-paper: #1f1f1f;
+  --color-parchment: #1f1f1f;
+  --color-chrome: #181818;
+  --color-chrome-2: #262626;
+  --color-hover: rgb(255 255 255 / 0.1);
+  --color-fog: #3c3c3c;
+  --color-brass: #f59e0b;
+  --color-on-brass: #1c1400;
+  --color-link: #fbbf24;
+  --color-red-800: #f48771;
+  --color-red-900: #f48771;
+  --color-ink: #cccccc;
+  --color-olive: #4ec9b0;
+  --color-olive-deep: #fbbf24;
+  --color-umber: #9d9d9d;
+  --color-moss: #cccccc;
+}
+/* Warna di atas BUKAN inline: utilitas (bg-paper, text-ink, …) memakai var() sehingga warna kertas & tulisan bisa diganti
+   pengunjung di Settings (src/lib/paper-settings.ts). Font di bawah tetap inline karena merujuk var lain. */
+@theme inline {
+  --font-masthead: var(--font-sans);
+  --font-display: var(--font-sans);
+  --font-serif: var(--font-sans);
+  --font-script: var(--font-sans);
+  --font-arabic: var(--font-sans);
+}
+
+html {
+  color-scheme: light;
+  background: var(--color-paper);
+}
+
+/* ── Scrollbar DISEMBUNYIKAN di semua halaman & area gulir (permintaan user) ──
+   Gulir tetap jalan (roda mouse, touchpad, keyboard, seret di layar sentuh) — hanya batang indikatornya yang tidak tampil. */
+::-webkit-scrollbar { width: 0; height: 0; display: none; }
+* { scrollbar-width: none; }
+
+/* ── STANDAR TIPOGRAFI (katalog) ──
+   SATU TEMPAT untuk ukuran / ketebalan / jarak baris semua judul. Ukuran = ukuran ASLI situs (dikembalikan atas permintaan user);
+   tiap <h1>–<h4> memakai SATU kelas .type-* di bawah — JANGAN menulis text-* / font-semibold / leading-* langsung pada judul.
+   Ubah nilai di sini → semua judul berkelas itu ikut berubah. Satuan rem → ikut Settings → Ukuran Teks.
+   Ukuran "a–b px" = mengikuti lebar layar (kecil di HP, besar di desktop); "HP / desktop" = berganti di lebar ≥ 640px (sm:). */
+@layer components {
+  /* Masthead — 38,4–96 px · 1.0 · 400 (blackletter) */
+  .type-masthead { @apply text-[clamp(2.4rem,12vw,6rem)] leading-none; }
+
+  /* ── H1 ── */
+  /* judul halaman (Calendar, Changelog, Contact, Credits, Finance, Gamma, Habits, Hobi/Portofolio/Sertifikat, 404, Al-Qur'an, Settings, Timeline) — 36–60 px · 900 */
+  .type-page-title { @apply font-semibold text-[clamp(2.25rem,10vw,3.75rem)]; }
+  /* judul artikel — 36–68 px · 1.02 · 900 */
+  .type-article-title { @apply font-semibold text-[clamp(2.25rem,9vw,4.25rem)] leading-[1.02]; }
+  /* judul buku — 30,4–48 px · 1.25 · 900 */
+  .type-book-title { @apply font-semibold text-[clamp(1.9rem,7vw,3rem)] leading-tight; }
+  /* nama surat Al-Qur'an — 24 / 30 px · 900 */
+  .type-surah-title { @apply font-semibold text-2xl sm:text-3xl; }
+
+  /* ── H2 ── */
+  /* judul bagian besar halaman depan — 32–60 px · 1.05 · 900 */
+  .type-front-headline { @apply font-semibold text-[clamp(2rem,8.5vw,3.75rem)] leading-[1.05]; }
+  /* judul besar dekoratif: "Timeline" (h2) & angka tahun di catatan (h3) — 48 / 60 px · 1.0 · 900 */
+  .type-display { @apply font-semibold text-5xl sm:text-6xl leading-none; }
+  /* judul bagian (Dispatch, halaman depan, Habits, Hobi) — 28–44 px · 1.25 · 900 */
+  .type-section { @apply font-semibold text-[clamp(1.75rem,5vw,2.75rem)] leading-tight; }
+  /* judul panel Settings — 28–40 px · 1.25 · 900 */
+  .type-panel { @apply font-semibold text-[clamp(1.75rem,5vw,2.5rem)] leading-tight; }
+  /* Meja Belajar — 30 / 36 px · 1.25 · 900 */
+  .type-desk { @apply font-semibold text-3xl sm:text-4xl leading-tight; }
+  /* Contact — 30 px · 1.25 · 700 */
+  .type-heading-xl { @apply font-bold text-3xl leading-tight; }
+  /* Credits — 24 px · 1.25 · 900 */
+  .type-heading-lg-black { @apply font-semibold text-2xl leading-tight; }
+  /* subjudul artikel — 20 px · 1.25 · 700 */
+  .type-article-sub { @apply font-bold text-xl leading-tight; }
+  /* judul entri: Dispatch (h4) & edisi Changelog (h2) — 18 / 20 px · 1.375 · 700 */
+  .type-entry { @apply font-bold text-lg sm:text-xl leading-snug; }
+  /* Kalender — ikut teks sekitar · 1.25 · 700 */
+  .type-calendar { @apply font-bold leading-tight; }
+
+  /* ── H3 ── */
+  /* angka tahun dengan ‹ › di Timeline — 30 / 36 px · 1.0 · 900 */
+  .type-year { @apply font-semibold text-3xl sm:text-4xl leading-none; }
+  /* judul pop-up gulungan (lihat & edit) — 24 px · 900 */
+  .type-dialog { @apply font-semibold text-2xl; }
+  /* pop-up "+ Tambah" Reading/Writing — 20 px · 900 */
+  .type-dialog-sm { @apply font-semibold text-xl; }
+  /* Section (Interests, Learning, …) — 24 px · 1.25 · 700 */
+  .type-subsection { @apply font-bold text-2xl leading-tight; }
+  /* subjudul halaman depan — 24 px · 700 */
+  .type-subsection-plain { @apply font-bold text-2xl; }
+  /* jabatan di pratinjau CV — 20 / 24 px · 1.25 · 700 */
+  .type-cv-role { @apply text-xl sm:text-2xl font-bold leading-tight; }
+  /* judul kecil artikel — 16 px · 1.375 · 700 */
+  .type-article-minor { @apply font-bold text-base leading-snug; }
+  /* Finance (h2) & Habits (h3) — 20 px · 700 */
+  .type-title-lg { @apply font-bold text-xl; }
+
+  /* ── H4 ── */
+  /* Finance (h2) & Habits (h4) — 18 px · 700 */
+  .type-title-md { @apply font-bold text-lg; }
+  /* nama bulan di catatan Timeline — 20 px */
+  .type-month { @apply text-xl; }
+  /* judul kecil pratinjau CV — 12,8 px · 700 */
+  .type-cv-mini { @apply font-bold text-[0.8rem]; }
+
+  /* Kutipan (belum dipakai) — 20 px · 1.5 · 400 italic */
+  blockquote,
+  .quote { @apply text-xl italic; line-height: 1.5; font-weight: 400; }
+}
+
+body {
+  background-color: var(--color-parchment);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  line-height: 1.55;
+}
+
+/* modern: tanpa huruf miring */
+.italic, em, i, blockquote, .quote { font-style: normal; }
+
+::selection {
+  background: var(--color-brass);
+  color: var(--color-on-brass);
+}
+
+@layer components {
+  /* Garis ganda khas surat kabar */
+  .rule-double {
+    border-top: 1px solid var(--color-fog);
+  }
+  .rule-thick {
+    border-top: 1px solid var(--color-fog);
+  }
+  .rule-thin {
+    border-top: 1px solid var(--color-fog);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    border: 1px solid var(--color-fog);
+    border-radius: 0.5rem;
+    background: var(--color-paper);
+    padding: 0.45rem 0.9rem;
+    font-size: 0.8rem;
+    font-weight: 500;
+    transition: background-color 150ms, color 150ms, border-color 150ms;
+    cursor: pointer;
+  }
+  .btn:hover {
+    background: var(--color-hover);
+    border-color: var(--color-brass);
+  }
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: wait;
+  }
+  .btn-brass {
+    background: var(--color-brass);
+    border-color: var(--color-brass);
+    color: var(--color-on-brass);
+  }
+  .btn-brass:hover {
+    background: var(--color-olive-deep);
+    border-color: var(--color-olive-deep);
+  }
+  /* Tombol TEKS (tanpa border/latar; halaman Timeline, Gamma & pop-up gulungan): huruf kapital berjarak seperti .btn,
+     warna brass, garis bawah saat hover/fokus. Varian: -muted (aksi sekunder, mis. Batal) · -danger (Hapus). */
+  .gamma-illus {
+  display: block;
+  transition: filter 0.3s ease, transform 0.3s ease;
+}
+/* PNG transparan: tanpa kotak/bingkai; hover = cahaya emas MENGIKUTI bentuk gambar (tanda bisa diklik, seperti jarum detik jam) */
+.gamma-illus:hover {
+  transform: translateY(-2px);
+  filter: drop-shadow(0 0 6px var(--color-gold)) drop-shadow(0 0 22px rgb(212 167 44 / 0.6));
+}
+/* Sorotan sesaat pada catatan yang dituju dari kalender timeline (YearTimeline.flash) */
+@keyframes tl-flash {
+  0%, 35% { background-color: color-mix(in srgb, var(--color-gold) 38%, transparent); }
+  100% { background-color: transparent; }
+}
+.tl-flash {
+  animation: tl-flash 1.8s ease-out;
+}
+.text-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0;
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: var(--color-link);
+    text-underline-offset: 4px;
+    transition: color 150ms;
+    cursor: pointer;
+  }
+  .text-btn:hover,
+  .text-btn:focus-visible {
+    color: var(--color-ink);
+    text-decoration-line: underline;
+  }
+  .text-btn:disabled {
+    opacity: 0.35;
+    cursor: default;
+    text-decoration-line: none;
+  }
+  .text-btn-muted {
+    color: var(--color-umber);
+  }
+  .text-btn-danger {
+    color: rgb(127 29 29);
+  }
+  .text-btn-danger:hover,
+  .text-btn-danger:focus-visible {
+    color: rgb(185 28 28);
+  }
+
+  .field {
+    width: 100%;
+    border: 1px solid var(--color-fog);
+    background: var(--color-paper);
+    border-radius: 0.5rem;
+    padding: 0.5rem 0.7rem;
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+  }
+  .field:focus {
+    outline: 1px solid var(--color-brass);
+    outline-offset: 0;
+    border-color: var(--color-brass);
+  }
+}
+
+/* tema gelap: teks di atas latar aksen biru harus putih; tautan aksen dibuat lebih terang */
+.bg-brass.text-paper { color: var(--color-on-brass); }
+.text-brass { color: var(--color-link); }
+
+/* ── TABEL: grid penuh ──
+   Berlaku untuk SEMUA <table> di area konten (layer base → kelas utilitas pada sel tetap bisa menimpa).
+   Kotak bersudut tumpul · garis di semua sel · header tebal · baris selang-seling · sorotan saat hover. */
+@layer base {
+  main table {
+    border-collapse: separate;
+    border-spacing: 0;
+    border: 1px solid var(--color-fog);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+  main table th,
+  main table td {
+    border-right: 1px solid var(--color-fog);
+    border-bottom: 1px solid var(--color-fog);
+    padding-block: 0.375rem;
+  }
+  main table tr > :last-child { border-right: 0; }
+  main table tbody tr:last-child > *,
+  main table tfoot tr:last-child > * { border-bottom: 0; }
+  main table:has(tfoot) tbody tr:last-child > * { border-bottom: 1px solid var(--color-fog); }
+  main table thead th,
+  main table thead td {
+    background: color-mix(in srgb, var(--color-ink) 7%, var(--color-paper));
+    font-weight: 600;
+    border-bottom-color: color-mix(in srgb, var(--color-ink) 22%, transparent);
+  }
+  main table tbody tr:nth-child(even) {
+    background: color-mix(in srgb, var(--color-ink) 3%, transparent);
+  }
+  main table tbody tr:hover {
+    background: var(--color-hover);
+  }
+}
+/* ── Title bar aplikasi desktop (Electron, Window Controls Overlay) ──
+   .app-drag = area untuk menyeret jendela; .app-no-drag = tombol/menu di dalamnya tetap bisa diklik.
+   .app-titlebar menyisakan ruang di kanan untuk tombol _ □ X (env titlebar-area-*; di browser biasa = 0). */
+.app-drag { -webkit-app-region: drag; app-region: drag; }
+.app-no-drag { -webkit-app-region: no-drag; app-region: no-drag; }
+.app-titlebar { padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.5rem); }
+
+/* bungkus berbingkai di sekitar tabel → bingkainya dilepas (di luar layer supaya menang atas utilitas .border) */
+main .border:has(> table) { border: 0; align-self: start; }

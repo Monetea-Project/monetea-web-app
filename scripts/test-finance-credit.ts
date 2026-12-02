@@ -1,0 +1,503 @@
+// Uji wajib fitur "Belanja dengan utang" (lihat CLAUDE.md → Finance). Menguji fungsi yang SAMA dengan yang dipakai FinancePage:
+// src/lib/finance.ts (aturan pengeluaran, saldo berantai), src/lib/finance-credit.ts (operasi buku), server/finance-clean.ts (validasi simpan).
+// Jalankan: npm run test:finance   (data uji buatan; TIDAK menyentuh private/finance.json)
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { cleanFinance } from "../server/finance-clean.ts";
+import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
+import { addPurchase, deleteTx, editPurchase, failed, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
+import { allocateActuals, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type FinanceTx } from "../src/lib/finance.ts";
+
+// Uji 0–12 menguji cara hitung LAMA ("buy" = utang dihitung saat belanja). Cara "pay" (saat bayar) diuji di Uji 13.
+configureDebt("buy", [], new Set());
+
+let pass = 0;
+let fail = 0;
+const check = (name: string, ok: boolean, detail = "") => {
+  if (ok) pass++;
+  else fail++;
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok || !detail ? "" : `  → ${detail}`}`);
+};
+/** JSON dengan kunci objek terurut → perbandingan nilai, tidak peka urutan kunci (server menyusun ulang urutan kolom) */
+const canon = (v: unknown): string =>
+  JSON.stringify(v, (_k, x) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b))) : x));
+const eq = (name: string, got: unknown, want: unknown) => check(name, canon(got) === canon(want), `dapat ${canon(got)}, harusnya ${canon(want)}`);
+const must = (r: Result): Books => {
+  if (failed(r)) throw new Error("operasi gagal: " + r.error);
+  return r;
+};
+let n = 0;
+const newId = () => `id${++n}`;
+
+/** Buku awal: dua pos kas (BCA 10 jt, Jago 2 jt) dibuka Nov 2026 + satu pengeluaran biasa. */
+const start = (): Books => ({
+  balances: [
+    { id: "bca", pid: "bca", ym: "2026-11", kind: "asset", group: "current", name: "BCA", sub: "", category: "", amount: 10_000_000 },
+    { id: "jago", pid: "jago", ym: "2026-11", kind: "asset", group: "current", name: "Jago", sub: "", category: "", amount: 2_000_000 },
+  ],
+  txs: [{ id: "makan", date: "2026-11-02", type: "out", from: "bca", category: "Makan", amount: 50_000, note: "" }],
+});
+/** Potret akhir bulan `ym`: saldo tiap pos kas, total aset, kewajiban, kekayaan bersih, dan total pengeluaran sampai bulan itu. */
+const snap = (b: Books, ym: string) => {
+  const pos = wealthSeries(b.balances, b.txs, ym, ym).get(ym) ?? [];
+  const cash = Object.fromEntries(pos.filter((p) => p.group === "current").map((p) => [p.pid, p.amount]));
+  const assets = pos.filter((p) => p.kind === "asset").reduce((s, p) => s + p.amount, 0);
+  const liab = pos.filter((p) => p.kind === "liability").reduce((s, p) => s + p.amount, 0);
+  const expense = b.txs.filter((t) => t.date.slice(0, 7) <= ym).reduce((s, t) => s + expenseOf(t), 0);
+  const debtCost = b.txs.filter((t) => t.date.slice(0, 7) <= ym).flatMap(expenseParts).filter((p) => p.category === "Biaya utang").reduce((s, p) => s + p.amount, 0);
+  return { cash, assets, liab, nw: assets - liab, expense, debtCost, pos };
+};
+const laptop = (cls: "productive" | "consumptive") => ({
+  id: "laptop", date: "2026-11-26", source: "SPayLater", cls, category: cls === "consumptive" ? "Elektronik" : "Peralatan Kerja",
+  note: "Laptop", principal: 3_000_000, installment: 1_050_000, tenor: 3, firstDue: "2026-12-26", assetGroup: "productive" as const,
+});
+/** Bayar cicilan berikutnya persis seperti form (isi otomatis dari jadwal). */
+const payNext = (b: Books, id: string): Books => {
+  const plan = b.txs.find((t) => t.id === "laptop")!;
+  const st = planStatus(plan, b.txs);
+  if (!st.next) throw new Error("tidak ada cicilan berikutnya");
+  const tx = makePayment({ id, date: st.next.due, from: "bca", to: plan.from!, principal: st.next.principal, interest: st.next.interest, fee: 0, planTx: plan.id, category: "SPayLater", note: "" });
+  return { ...b, txs: [...b.txs, tx] };
+};
+const PAY_MONTHS = ["2026-12", "2027-01", "2027-02"];
+
+// ── 0. aturan dasar ──
+console.log("\n# Aturan dasar");
+eq("pembulatan: sisa masuk ke bagian terakhir", splitEven(100, 3), [33, 33, 34]);
+eq("jatuh tempo tgl 31 → akhir Februari", dueDate("2027-01-31", 1), "2027-02-28");
+eq("jatuh tempo tahun kabisat", dueDate("2028-01-31", 1), "2028-02-29");
+eq("jatuh tempo kembali ke tgl 31 di Maret", dueDate("2027-01-31", 2), "2027-03-31");
+
+// ── 1. PRODUKTIF ──
+console.log("\n# Uji 1 — Produktif (laptop Rp3.000.000, SPayLater, Rp1.050.000 × 3)");
+{
+  const b0 = start();
+  const before = snap(b0, "2026-11");
+  let b = must(addPurchase(b0, laptop("productive"), newId));
+  const after = snap(b, "2026-11");
+  eq("aset +3.000.000", after.assets - before.assets, 3_000_000);
+  eq("liabilitas +3.000.000", after.liab - before.liab, 3_000_000);
+  eq("pengeluaran +0", after.expense - before.expense, 0);
+  eq("kas tidak berubah (tiap pos)", after.cash, before.cash);
+  eq("kekayaan bersih tetap", after.nw, before.nw);
+  let prev = after;
+  PAY_MONTHS.forEach((m, i) => {
+    b = payNext(b, `pay${i + 1}`);
+    const s = snap(b, m);
+    eq(`cicilan ${i + 1}: kas BCA −1.050.000`, s.cash.bca - prev.cash.bca, -1_050_000);
+    eq(`cicilan ${i + 1}: liabilitas −1.000.000`, s.liab - prev.liab, -1_000_000);
+    eq(`cicilan ${i + 1}: Biaya utang +50.000`, s.debtCost - prev.debtCost, 50_000);
+    eq(`cicilan ${i + 1}: pengeluaran total +50.000 saja`, s.expense - prev.expense, 50_000);
+    eq(`cicilan ${i + 1}: kekayaan bersih −50.000`, s.nw - prev.nw, -50_000);
+    prev = s;
+  });
+  const lid = b.txs.find((t) => t.id === "laptop")!.from!;
+  const liabPos = prev.pos.find((p) => p.pid === lid)!;
+  check("setelah 3 kali bayar: status Lunas (sisa 0, total > 0)", liabPos.amount === 0 && liabPos.total > 0, JSON.stringify(liabPos));
+  eq("total bunga tercatat 150.000", prev.debtCost, 150_000);
+  eq("tidak ada cicilan berikutnya", planStatus(b.txs.find((t) => t.id === "laptop")!, b.txs).next, null);
+}
+
+// ── 2. KONSUMTIF ──
+console.log("\n# Uji 2 — Konsumtif (laptop yang sama)");
+{
+  const b0 = start();
+  const before = snap(b0, "2026-11");
+  let b = must(addPurchase(b0, laptop("consumptive"), newId));
+  const after = snap(b, "2026-11");
+  eq("pengeluaran +3.000.000 saat belanja", after.expense - before.expense, 3_000_000);
+  eq("kategori pengeluaran = Elektronik", expenseParts(b.txs.find((t) => t.id === "laptop")!), [{ amount: 3_000_000, category: "Elektronik" }]);
+  eq("tidak ada aset baru", after.assets - before.assets, 0);
+  eq("liabilitas +3.000.000", after.liab - before.liab, 3_000_000);
+  eq("TAMBAHAN: kas tidak berubah di pos mana pun", after.cash, before.cash);
+  eq("kekayaan bersih −3.000.000 (barang habis dipakai)", after.nw - before.nw, -3_000_000);
+  let prev = after;
+  PAY_MONTHS.forEach((m, i) => {
+    b = payNext(b, `pay${i + 1}`);
+    const s = snap(b, m);
+    eq(`cicilan ${i + 1}: kas −1.050.000, liabilitas −1.000.000, pengeluaran +50.000`, [s.cash.bca - prev.cash.bca, s.liab - prev.liab, s.expense - prev.expense], [-1_050_000, -1_000_000, 50_000]);
+    prev = s;
+  });
+  eq("tidak dobel: total pengeluaran = pokok + bunga (+ makan 50.000)", prev.expense - before.expense, 3_150_000);
+  const lid = b.txs.find((t) => t.id === "laptop")!.from!;
+  check("Lunas setelah 3 kali bayar", prev.pos.find((p) => p.pid === lid)!.amount === 0);
+  // Cash Flow: pengeluaran konsumtif & biaya utang masuk ke Actual sesuai kategori
+  const lines = [
+    { id: "L1", ym: "2026-11", section: "variable" as const, item: "Elektronik", sub: "", qty: 1, price: 3_000_000 },
+    { id: "L2", ym: "2026-12", section: "fixed" as const, item: "Biaya utang", sub: "", qty: 1, price: 50_000 },
+  ];
+  eq("Cash Flow: Actual Elektronik Nov = 3.000.000", allocateActuals(lines, b.txs, "2026-11").actual.get("L1"), 3_000_000);
+  eq("Cash Flow: Actual Biaya utang Des = 50.000", allocateActuals(lines, b.txs, "2026-12").actual.get("L2"), 50_000);
+}
+
+// ── 3. VALIDASI ──
+console.log("\n# Uji 3 — Validasi");
+{
+  const r = addPurchase(start(), { ...laptop("consumptive"), installment: 900_000 }, newId);
+  eq("cicilan × tenor < pokok ditolak", failed(r) ? r.error : "diterima", "short");
+  const z = addPurchase(start(), { ...laptop("consumptive"), installment: 1_000_000 }, newId);
+  check("bunga 0 boleh", !failed(z));
+  const c = addPurchase(start(), { ...laptop("consumptive"), category: "" }, newId);
+  eq("konsumtif tanpa kategori ditolak", failed(c) ? c.error : "diterima", "needCat");
+}
+
+// ── 4. DATA LAMA "Belanja Paylater" ──
+console.log("\n# Uji 4 — Data lama");
+{
+  const old: Books = {
+    balances: [
+      ...start().balances,
+      { id: "spl", pid: "spl", ym: "2026-11", kind: "liability", group: "paylater", name: "SPayLater", sub: "", category: "", total: 0, paid: 0 },
+    ],
+    txs: [...start().txs, { id: "lama", date: "2026-11-10", type: "out", from: "spl", category: "", amount: 500_000, note: "Sepatu" }],
+  };
+  const liab = new Set(["spl"]);
+  const b: Books = { ...old, txs: normalizeTxs(old.txs, liab) };
+  const lama = b.txs.find((t) => t.id === "lama")!;
+  eq("klasifikasi awal = Belum diklasifikasikan", lama.credit, { cls: "unclassified" });
+  eq("tanpa diubah: langsung dihitung pengeluaran (Belum dikategorikan)", expenseParts(lama), [{ amount: 500_000, category: "Belum dikategorikan" }]);
+  check("data lama tidak diubah selain field baru", JSON.stringify({ ...lama, credit: undefined, type: "out" }) === JSON.stringify({ ...old.txs[1], credit: undefined }));
+  const s0 = snap(b, "2026-11");
+  const prod = must(editPurchase(b, "lama", { cls: "productive", source: "SPayLater", category: "", note: "Sepatu", amount: 500_000, assetGroup: "personal" }, newId));
+  const s1 = snap(prod, "2026-11");
+  eq("ke Produktif: keluar dari pengeluaran", s1.expense - s0.expense, -500_000);
+  eq("ke Produktif: aset tertaut +500.000", s1.assets - s0.assets, 500_000);
+  eq("ke Produktif: liabilitas tetap", s1.liab, s0.liab);
+  const back = must(editPurchase(prod, "lama", { cls: "consumptive", source: "SPayLater", category: "Belum dikategorikan", note: "Sepatu", amount: 500_000, assetGroup: "personal" }, newId));
+  const s2 = snap(back, "2026-11");
+  eq("kembali ke Konsumtif: angka kembali seperti semula", { e: s2.expense, a: s2.assets, l: s2.liab, nw: s2.nw, cash: s2.cash }, { e: s0.expense, a: s0.assets, l: s0.liab, nw: s0.nw, cash: s0.cash });
+  eq("aset tertaut terhapus", back.balances.length, b.balances.length);
+  // tenor diisi belakangan: hanya pembayaran BERIKUTNYA yang dipecah
+  const payOld: FinanceTx = { id: "bayarLama", date: "2026-11-20", type: "debt", from: "bca", to: "spl", category: "SPayLater", amount: 100_000, note: "" };
+  const withPay = { ...back, txs: [...back.txs, payOld] };
+  const later = must(editPurchase(withPay, "lama", { cls: "consumptive", source: "SPayLater", category: "Fashion", note: "Sepatu", amount: 500_000, installment: 110_000, tenor: 5, firstDue: "2026-12-10", assetGroup: "personal" }, newId));
+  eq("pembayaran lama tetap utuh (tanpa split)", later.txs.find((t) => t.id === "bayarLama"), payOld);
+  const st = planStatus(later.txs.find((t) => t.id === "lama")!, later.txs);
+  eq("cicilan berikutnya dipecah pokok/bunga sesuai jadwal", st.next && [st.next.principal, st.next.interest], [100_000, 10_000]);
+}
+
+// ── 5. HAPUS BAYAR UTANG ──
+console.log("\n# Uji 5 — Hapus pembayaran yang tertaut");
+{
+  let b = must(addPurchase(start(), laptop("productive"), newId));
+  b = payNext(b, "pay1");
+  const afterOne = snap(b, "2027-01");
+  const st1 = planStatus(b.txs.find((t) => t.id === "laptop")!, b.txs);
+  b = payNext(b, "pay2");
+  const del = must(deleteTx(b, "pay2"));
+  const s = snap(del, "2027-01");
+  const st = planStatus(del.txs.find((t) => t.id === "laptop")!, del.txs);
+  const lid = del.txs.find((t) => t.id === "laptop")!.from!;
+  eq("sisa pokok kembali 2.000.000", s.pos.find((p) => p.pid === lid)!.amount, 2_000_000);
+  eq("cicilan ke-x kembali 1 dari 3", [st.paid, st.tenor], [1, 3]);
+  eq("jatuh tempo berikutnya kembali", st.next?.due, st1.next?.due);
+  eq("kas & pengeluaran kembali", [s.cash.bca, s.expense], [afterOne.cash.bca, afterOne.expense]);
+}
+
+// ── 6. HAPUS & EDIT PEMBELIAN ──
+console.log("\n# Uji 6 — Hapus / edit pembelian");
+{
+  const fresh = must(addPurchase(start(), laptop("productive"), newId));
+  const gone = must(deleteTx(fresh, "laptop"));
+  eq("belum dicicil: hapus ikut membuang pos utang & aset tertaut", gone.balances, start().balances);
+  const paid = payNext(fresh, "pay1");
+  const blocked = deleteTx(paid, "laptop");
+  eq("sudah dicicil: hapus ditolak", failed(blocked) ? blocked.error : "dihapus", "delBlocked");
+  const edited = must(editPurchase(paid, "laptop", { cls: "productive", source: "Kredivo", category: "Kantor", note: "Laptop kerja", amount: 9_999_999, installment: 1, tenor: 12, firstDue: "2030-01-01", assetGroup: "productive" }, newId));
+  const tx = edited.txs.find((t) => t.id === "laptop")!;
+  eq("terkunci: pokok/cicilan/tenor/tanggal tetap", [tx.amount, tx.credit!.installment, tx.credit!.tenor, tx.credit!.firstDue], [3_000_000, 1_050_000, 3, "2026-12-26"]);
+  eq("tetap boleh: sumber/kategori/keterangan berubah", [tx.credit!.source, tx.category, tx.note], ["Kredivo", "Kantor", "Laptop kerja"]);
+  const freshEdit = must(editPurchase(fresh, "laptop", { cls: "productive", source: "SPayLater", category: "Kantor", note: "Laptop", amount: 3_300_000, installment: 1_150_000, tenor: 3, firstDue: "2026-12-26", assetGroup: "productive" }, newId));
+  eq("belum dicicil: pokok boleh diubah", freshEdit.txs.find((t) => t.id === "laptop")!.amount, 3_300_000);
+}
+
+// ── 7. SIMPAN–MUAT ──
+console.log("\n# Uji 7 — Simpan & muat ulang (cleanFinance = validasi saveFinance)");
+{
+  let b = must(addPurchase(start(), laptop("productive"), newId));
+  b = payNext(b, "pay1");
+  const withFee = { ...b, txs: b.txs.map((t) => (t.id === "pay1" ? { ...t, amount: t.amount + 25_000, split: { ...t.split!, fee: 25_000 } } : t)) };
+  const dir = mkdtempSync(join(tmpdir(), "fin-test-"));
+  const file = join(dir, "finance.json");
+  writeFileSync(file, JSON.stringify(cleanFinance(JSON.parse(JSON.stringify({ transactions: withFee.txs, balances: withFee.balances, budget: [], spelling: [] })))));
+  const loaded = JSON.parse(readFileSync(file, "utf8")) as { transactions: FinanceTx[]; balances: BalanceItem[] };
+  const liab = new Set(loaded.balances.filter((x) => x.kind === "liability").map((x) => x.pid));
+  const txs = normalizeTxs(loaded.transactions, liab);
+  const get = (list: FinanceTx[], id: string) => list.find((t) => t.id === id)!;
+  eq("credit utuh", get(txs, "laptop").credit, get(withFee.txs, "laptop").credit);
+  eq("split utuh (termasuk denda)", get(txs, "pay1").split, { principal: 1_000_000, interest: 50_000, fee: 25_000 });
+  eq("planTx utuh", get(txs, "pay1").planTx, "laptop");
+  eq("from/to utuh", [get(txs, "laptop").from, get(txs, "laptop").to, get(txs, "pay1").from, get(txs, "pay1").to], [get(withFee.txs, "laptop").from, get(withFee.txs, "laptop").to, "bca", get(withFee.txs, "laptop").from]);
+  eq("pos Wealth utuh", loaded.balances, withFee.balances);
+  eq("hasil hitungan sama setelah dimuat", snap({ txs, balances: loaded.balances }, "2026-12").nw, snap(withFee, "2026-12").nw);
+}
+
+// ── Uji 8 — Tagihan utang berjadwal (Cash Flow → Debt payments) ──
+console.log("\n# Uji 8 — Tagihan utang berjadwal");
+{
+  const dues = [
+    { id: "a", pid: "kdv", due: "2026-11-05", amount: 100 },
+    { id: "b", pid: "kdv", due: "2026-11-12", amount: 200 },
+    { id: "c", pid: "kdv", due: "2026-11-25", amount: 300 },
+  ];
+  const pay = (id: string, date: string, principal: number): FinanceTx => ({ id, date, type: "debt", to: "kdv", from: "bca", category: "", amount: principal, note: "", split: { principal, interest: 0, fee: 0 } });
+  const st = (txs: FinanceTx[], today: string) => dueStatus(dues, txs, "2026-11", today).map((x) => `${x.due.id}:${x.state}:${x.paid}`);
+  eq("tanpa pembayaran: lewat hari ini = overdue, sisanya open", st([], "2026-11-20"), ["a:overdue:0", "b:overdue:0", "c:open:0"]);
+  eq("bayar 150: tagihan awal lunas, kedua sebagian (FIFO)", st([pay("p1", "2026-11-06", 150)], "2026-11-20"), ["a:paid:100", "b:partial:50", "c:open:0"]);
+  eq("bayar 600: semua lunas", st([pay("p1", "2026-11-06", 600)], "2026-11-20"), ["a:paid:100", "b:paid:200", "c:paid:300"]);
+  eq("tagihan baru Rp0 belum dianggap lunas", dueStatus([{ id: "z", pid: "kdv", due: "2026-11-30", amount: 0 }], [], "2026-11", "2026-11-20").map((x) => x.state), ["open"]);
+  eq("tanpa today (prerender): tidak ada overdue", st([], ""), ["a:open:0", "b:open:0", "c:open:0"]);
+  const cleaned = cleanFinance({ transactions: [], dues: [...dues, { id: "x", pid: "kdv", due: "bukan-tanggal", amount: 5 }, { id: "y", pid: "kdv", due: "2026-11-30", amount: -1 }] });
+  eq("validasi simpan: hanya tagihan sah yang lolos", (cleaned as { dues: unknown[] }).dues, dues);
+}
+
+// ── Uji 9 — Pengeluaran "Bayar pakai: Utang" ke POS UTANG YANG SUDAH ADA (0.1.4) ──
+console.log("\n# Uji 9 — Belanja utang ke pos yang sudah ada / tanpa jadwal / pos baru");
+{
+  // seperti vault pemilik: satu pos per penyedia (Kredivo sisa 885.750)
+  const withKredivo = (): Books => ({
+    ...start(),
+    balances: [...start().balances, { id: "kdv", pid: "kdv", ym: "2026-11", kind: "liability", group: "paylater", name: "Kredivo", sub: "Paylater", category: "", total: 885_750, paid: 0 }],
+  });
+  const base = { id: "sepatu", date: "2026-11-20", source: "", cls: "consumptive" as const, category: "Belanja", note: "Sepatu", principal: 200_000, installment: 0, tenor: 0, firstDue: "", assetGroup: "personal" as const };
+  const b0 = withKredivo();
+  const s0 = snap(b0, "2026-11");
+  const b = must(addPurchase(b0, { ...base, liabPid: "kdv" }, newId));
+  const s1 = snap(b, "2026-11");
+  const tx = b.txs.find((t) => t.id === "sepatu")!;
+  eq("tidak membuat pos baru", b.balances.length, b0.balances.length);
+  eq("utang Kredivo +200.000", s1.pos.find((p) => p.pid === "kdv")!.amount - s0.pos.find((p) => p.pid === "kdv")!.amount, 200_000);
+  eq("pengeluaran +200.000 (konsumtif)", s1.expense - s0.expense, 200_000);
+  eq("kas tidak berubah", s1.cash, s0.cash);
+  eq("sumber = nama pos", tx.credit!.source, "Kredivo");
+  check("tanpa jadwal: tenor/cicilan/tanggal kosong, bukan pos khusus", tx.credit!.tenor === undefined && tx.credit!.installment === undefined && !tx.credit!.ownLiab && !tx.credit!.madeLiab, JSON.stringify(tx.credit));
+  eq("jadwal diisi sebagian ditolak", (() => { const r = addPurchase(b0, { ...base, liabPid: "kdv", tenor: 3 }, newId); return failed(r) ? r.error : "diterima"; })(), "needPlan");
+  eq("pos utang tidak dikenal ditolak", (() => { const r = addPurchase(b0, { ...base, liabPid: "tidakada" }, newId); return failed(r) ? r.error : "diterima"; })(), "needSource");
+  const del = must(deleteTx(b, "sepatu"));
+  eq("hapus belanja: pos Kredivo TETAP ada & angka kembali", [del.balances.length, snap(del, "2026-11").liab], [b0.balances.length, s0.liab]);
+  // dua pembelian berjadwal di pos yang sama: cicilan dihitung per pembelian (planTx)
+  const hp = { ...base, id: "hp", principal: 1_000_000, installment: 350_000, tenor: 3, firstDue: "2026-12-20", liabPid: "kdv" };
+  const tv = { ...base, id: "tv", principal: 600_000, installment: 200_000, tenor: 3, firstDue: "2026-12-25", liabPid: "kdv" };
+  let two = must(addPurchase(must(addPurchase(b0, hp, newId)), tv, newId));
+  const sHp = planStatus(two.txs.find((t) => t.id === "hp")!, two.txs).next!;
+  two = { ...two, txs: [...two.txs, makePayment({ id: "bayarHp", date: sHp.due, from: "bca", to: "kdv", principal: sHp.principal, interest: sHp.interest, fee: 0, planTx: "hp", category: "Kredivo", note: "" })] };
+  // pembayaran Kredivo lain tanpa planTx (mis. tagihan lama) tidak dihitung sebagai cicilan pembelian mana pun
+  two = { ...two, txs: [...two.txs, makePayment({ id: "bayarLain", date: "2026-12-01", from: "bca", to: "kdv", principal: 100_000, interest: 0, fee: 0, category: "Kredivo", note: "" })] };
+  eq("cicilan HP 1 dari 3, TV 0 dari 3", [planStatus(two.txs.find((t) => t.id === "hp")!, two.txs).paid, planStatus(two.txs.find((t) => t.id === "tv")!, two.txs).paid], [1, 0]);
+  // produktif ke pos yang ada: aset tertaut, bukan pengeluaran
+  const prod = must(addPurchase(b0, { ...base, id: "monitor", cls: "productive", category: "", liabPid: "kdv", assetGroup: "productive" }, newId));
+  const sp = snap(prod, "2026-11");
+  eq("produktif: aset +200.000, pengeluaran +0, utang +200.000", [sp.assets - s0.assets, sp.expense - s0.expense, sp.liab - s0.liab], [200_000, 0, 200_000]);
+  // pos utang BARU dari form (+ Pos baru): golongan pilihan pengguna, dihapus bersama belanja bila belum dipakai
+  const nb = must(addPurchase(start(), { ...base, source: "Budi", liabGroup: "debt" }, newId));
+  const budi = nb.balances.find((x) => x.name === "Budi")!;
+  eq("pos baru: golongan Utang & Tunggakan, tanpa sub-item", [budi.kind, budi.group, budi.sub], ["liability", "debt", ""]);
+  check("pos baru ditandai madeLiab", nb.txs.find((t) => t.id === "sepatu")!.credit!.madeLiab === true);
+  eq("hapus belanja yang membuat pos (belum dipakai): pos ikut hilang", must(deleteTx(nb, "sepatu")).balances, start().balances);
+  const used = { ...nb, txs: [...nb.txs, makePayment({ id: "bayarBudi", date: "2026-11-25", from: "bca", to: budi.pid, principal: 50_000, interest: 0, fee: 0, category: "Budi", note: "" })] };
+  check("pos baru yang sudah dipakai transaksi lain TIDAK ikut dihapus", must(deleteTx(used, "sepatu")).balances.some((x) => x.pid === budi.pid));
+  const saved = cleanFinance(JSON.parse(JSON.stringify({ transactions: nb.txs, balances: nb.balances })));
+  check("simpan–muat: madeLiab utuh", (saved.transactions as FinanceTx[]).find((t) => t.id === "sepatu")!.credit!.madeLiab === true);
+}
+
+// ── Uji 10 — Pinjam uang (Utang → Pinjam: pos utang → kas) & mengembalikan ──
+console.log("\n# Uji 10 — Pinjam uang dari orang lain");
+{
+  const b0: Books = { ...start(), balances: [...start().balances, { id: "budi", pid: "budi", ym: "2026-11", kind: "liability", group: "debt", name: "Budi", sub: "", category: "", total: 0, paid: 0 }] };
+  const s0 = snap(b0, "2026-11");
+  const loan: FinanceTx = { id: "pinjam", date: "2026-11-10", type: "transfer", from: "budi", to: "jago", category: "Pinjaman", amount: 1_000_000, note: "" };
+  const b1: Books = { ...b0, txs: normalizeTxs([...b0.txs, loan], new Set(["budi"])) };
+  const s1 = snap(b1, "2026-11");
+  eq("kas Jago +1.000.000, utang +1.000.000, kekayaan bersih tetap", [s1.cash.jago - s0.cash.jago, s1.liab - s0.liab, s1.nw - s0.nw], [1_000_000, 1_000_000, 0]);
+  eq("bukan pemasukan & bukan pengeluaran", [b1.txs.reduce((s, t) => s + incomeOf(t), 0) - b0.txs.reduce((s, t) => s + incomeOf(t), 0), s1.expense - s0.expense], [0, 0]);
+  check("data tidak diubah normalizeTxs", JSON.stringify(b1.txs.find((t) => t.id === "pinjam")) === JSON.stringify(loan));
+  eq("kartu Pemindahan Dana: masuk Hutang/Paylater", monthMoves(b1.txs, "2026-11", new Set(["budi"])), { debt: 1_000_000, transfer: 0 });
+  const back = makePayment({ id: "kembali", date: "2026-11-28", from: "jago", to: "budi", principal: 1_000_000, interest: 50_000, fee: 0, category: "Budi", note: "" });
+  const b2: Books = { ...b1, txs: [...b1.txs, back] };
+  const s2 = snap(b2, "2026-11");
+  eq("kembalikan + bunga: utang lunas, kas −1.050.000, pengeluaran +50.000 saja", [s2.liab - s0.liab, s2.cash.jago - s1.cash.jago, s2.expense - s1.expense], [0, -1_050_000, 50_000]);
+  eq("Pemindahan Dana bulan itu: pinjam + pokok kembali", monthMoves(b2.txs, "2026-11", new Set(["budi"])).debt, 2_000_000);
+}
+
+// ── Uji 11 — Cicilan otomatis di Pembayaran Utang (planDueRows) ──
+console.log("\n# Uji 11 — Cicilan belanja otomatis jadi tagihan");
+{
+  const b0: Books = { ...start(), balances: [...start().balances, { id: "kdv", pid: "kdv", ym: "2026-11", kind: "liability", group: "paylater", name: "Kredivo", sub: "", category: "", total: 0, paid: 0 }] };
+  const hp = { id: "hp", date: "2026-11-20", source: "", cls: "consumptive" as const, category: "Elektronik", note: "HP", principal: 300_000, installment: 110_000, tenor: 3, firstDue: "2026-12-10", assetGroup: "personal" as const, liabPid: "kdv" };
+  let b = must(addPurchase(b0, hp, newId));
+  const rows = (ym: string, today = "") => planDueRows(b.txs, ym, today).map((r) => `${r.due.due}:${r.due.amount}:${r.paid}:${r.state}`);
+  eq("3 cicilan, tiap 110.000 (pokok 100.000 + bunga 10.000)", planDueRows(b.txs, "2027-02", "").map((r) => [r.due.due, r.due.amount, r.k]), [["2026-12-10", 110_000, 0], ["2027-01-10", 110_000, 1], ["2027-02-10", 110_000, 2]]);
+  eq("lewat jatuh tempo tanpa bayar = overdue", rows("2026-12", "2026-12-15")[0], "2026-12-10:110000:0:overdue");
+  // bayar sebagian 50.000 → bunga cicilan itu dulu
+  eq("pecahan bayar 50.000: bunga 10.000 dulu, pokok 40.000", planPaySplit(b.txs.find((t) => t.id === "hp")!, 0, 0, 50_000), { principal: 40_000, interest: 10_000 });
+  b = { ...b, txs: [...b.txs, makePayment({ id: "c1a", date: "2026-12-09", from: "bca", to: "kdv", principal: 40_000, interest: 10_000, fee: 0, planTx: "hp", category: "Kredivo", note: "" })] };
+  eq("sesudah 50.000: cicilan 1 sebagian", rows("2026-12", "2026-12-09")[0], "2026-12-10:110000:50000:partial");
+  eq("sisa 60.000: bunga sudah lunas → semua pokok", planPaySplit(b.txs.find((t) => t.id === "hp")!, 0, 50_000, 60_000), { principal: 60_000, interest: 0 });
+  b = { ...b, txs: [...b.txs, makePayment({ id: "c1b", date: "2026-12-10", from: "bca", to: "kdv", principal: 60_000, interest: 0, fee: 0, planTx: "hp", category: "Kredivo", note: "" })] };
+  eq("cicilan 1 lunas, cicilan 2 belum", [rows("2027-01", "2027-01-01")[0], rows("2027-01", "2027-01-01")[1]], ["2026-12-10:110000:110000:paid", "2027-01-10:110000:0:open"]);
+  // tagihan manual di pos yang sama TIDAK ikut terhitung lunas oleh pembayaran cicilan
+  const manual = dueStatus([{ id: "m", pid: "kdv", due: "2026-12-20", amount: 100_000 }], b.txs, "2026-12", "2026-12-21");
+  eq("tagihan manual tidak dilunasi pembayaran cicilan (planTx)", manual.map((x) => [x.paid, x.state]), [[0, "overdue"]]);
+  const noPlan = { ...b, txs: [...b.txs, makePayment({ id: "lain", date: "2026-12-20", from: "bca", to: "kdv", principal: 100_000, interest: 0, fee: 0, category: "Kredivo", note: "" })] };
+  eq("pembayaran tanpa planTx melunasi tagihan manual, bukan cicilan", [dueStatus([{ id: "m", pid: "kdv", due: "2026-12-20", amount: 100_000 }], noPlan.txs, "2026-12", "2026-12-21")[0].state, planDueRows(noPlan.txs, "2027-01", "").map((r) => r.paid)], ["paid", [110_000, 0, 0]]);
+  eq("belanja tanpa jadwal tidak menghasilkan cicilan", planDueRows(must(addPurchase(b0, { ...hp, id: "x", installment: 0, tenor: 0, firstDue: "" }, newId)).txs, "2027-12", ""), []);
+}
+
+// ── Uji 12 — JADWAL TIDAK RATA (jumlah/tanggal tiap cicilan berbeda) ──
+console.log("\n# Uji 12 — Jadwal cicilan tidak rata");
+{
+  const b0: Books = { ...start(), balances: [...start().balances, { id: "kdv", pid: "kdv", ym: "2026-11", kind: "liability", group: "paylater", name: "Kredivo", sub: "", category: "", total: 0, paid: 0 }] };
+  // pokok 700.000; bayar 450.000 lalu 150.000 × 2 = 750.000 → bunga 50.000
+  const schedule = [{ due: "2027-01-05", amount: 150_000 }, { due: "2026-12-05", amount: 450_000 }, { due: "2027-02-05", amount: 150_000 }];
+  const tv = { id: "tv", date: "2026-11-20", source: "", cls: "consumptive" as const, category: "Elektronik", note: "TV", principal: 700_000, installment: 0, tenor: 0, firstDue: "", schedule, assetGroup: "personal" as const, liabPid: "kdv" };
+  let b = must(addPurchase(b0, tv, newId));
+  const c = b.txs.find((t) => t.id === "tv")!.credit!;
+  eq("tersimpan urut tanggal, tenor = 3, tanggal pertama = baris pertama, tanpa cicilan rata", [c.schedule!.map((r) => r.amount), c.tenor, c.firstDue, c.installment], [[450_000, 150_000, 150_000], 3, "2026-12-05", undefined]);
+  const plan = customPlan(700_000, c.schedule!);
+  eq("bunga 50.000 dibagi sebanding: 30.000 / 10.000 / 10.000", plan.interestParts, [30_000, 10_000, 10_000]);
+  eq("pokok per cicilan: 420.000 / 140.000 / 140.000 (total pas 700.000)", [plan.principalParts, plan.principalParts.reduce((s, x) => s + x, 0)], [[420_000, 140_000, 140_000], 700_000]);
+  const odd = customPlan(1_000, [{ due: "2026-12-01", amount: 333 }, { due: "2027-01-01", amount: 333 }, { due: "2027-02-01", amount: 335 }]);
+  check("pembulatan: tiap bunga 0..jumlah, total bunga & pokok pas", odd.ok && odd.interestParts.every((x, k) => x >= 0 && x <= [333, 333, 335][k]) && odd.interestParts.reduce((s, x) => s + x, 0) === 1 && odd.principalParts.reduce((s, x) => s + x, 0) === 1_000, JSON.stringify(odd));
+  eq("Pembayaran Utang: 3 tagihan sesuai jadwal", planDueRows(b.txs, "2027-02", "").map((r) => [r.due.due, r.due.amount]), [["2026-12-05", 450_000], ["2027-01-05", 150_000], ["2027-02-05", 150_000]]);
+  eq("Bayar utang (isi otomatis) cicilan 1: pokok 420.000 + bunga 30.000", planStatus(b.txs.find((t) => t.id === "tv")!, b.txs).next, { k: 0, principal: 420_000, interest: 30_000, due: "2026-12-05" });
+  // bayar cicilan 1 SEBAGIAN dua kali (200.000 + 250.000) → baru 1 cicilan lunas (bukan 2)
+  const pay = (id: string, date: string, n: number, k: number, already: number) => { const sp = planPaySplit(b.txs.find((t) => t.id === "tv")!, k, already, n); return makePayment({ id, date, from: "bca", to: "kdv", principal: sp.principal, interest: sp.interest, fee: 0, planTx: "tv", category: "Kredivo", note: "" }); };
+  b = { ...b, txs: [...b.txs, pay("p1", "2026-12-03", 200_000, 0, 0)] };
+  eq("sesudah 200.000: 0 cicilan lunas, sisa cicilan 1 = 250.000 (semua pokok, bunga sudah)", [planStatus(b.txs.find((t) => t.id === "tv")!, b.txs).paid, planStatus(b.txs.find((t) => t.id === "tv")!, b.txs).next], [0, { k: 0, principal: 250_000, interest: 0, due: "2026-12-05" }]);
+  b = { ...b, txs: [...b.txs, pay("p2", "2026-12-05", 250_000, 0, 200_000)] };
+  const st = planStatus(b.txs.find((t) => t.id === "tv")!, b.txs);
+  eq("dua pembayaran sebagian = 1 cicilan lunas; berikutnya cicilan 2 (140.000 + 10.000)", [st.paid, st.next], [1, { k: 1, principal: 140_000, interest: 10_000, due: "2027-01-05" }]);
+  const s = snap(b, "2026-12");
+  eq("Wealth: utang Kredivo berkurang tepat 420.000 (pokok), Biaya utang 30.000", [s.pos.find((p) => p.pid === "kdv")!.amount, s.debtCost], [700_000 - 420_000, 30_000]);
+  // validasi
+  eq("jadwal tidak rata kurang dari pokok ditolak", (() => { const r = addPurchase(b0, { ...tv, schedule: [{ due: "2026-12-05", amount: 300_000 }] }, newId); return failed(r) ? r.error : "diterima"; })(), "short");
+  eq("baris tanpa tanggal / jumlah 0 ditolak", (() => { const r = addPurchase(b0, { ...tv, schedule: [{ due: "", amount: 700_000 }] }, newId); return failed(r) ? r.error : "diterima"; })(), "needPlan");
+  // edit: rata → tidak rata → rata (belum dicicil)
+  const flat = must(addPurchase(b0, { ...tv, id: "flat", schedule: undefined, installment: 250_000, tenor: 3, firstDue: "2026-12-05" }, newId));
+  const toCustom = must(editPurchase(flat, "flat", { cls: "consumptive", source: "Kredivo", category: "Elektronik", note: "TV", amount: 700_000, schedule, assetGroup: "personal" }, newId));
+  const c2 = toCustom.txs.find((t) => t.id === "flat")!.credit!;
+  eq("ubah rata → tidak rata: schedule terisi, cicilan rata dihapus", [c2.schedule?.length, c2.installment, c2.tenor], [3, undefined, 3]);
+  const back = must(editPurchase(toCustom, "flat", { cls: "consumptive", source: "Kredivo", category: "Elektronik", note: "TV", amount: 700_000, installment: 250_000, tenor: 3, firstDue: "2026-12-05", assetGroup: "personal" }, newId));
+  eq("ubah kembali ke rata: schedule hilang", [back.txs.find((t) => t.id === "flat")!.credit!.schedule, back.txs.find((t) => t.id === "flat")!.credit!.installment], [undefined, 250_000]);
+  const lockedEdit = must(editPurchase(b, "tv", { cls: "consumptive", source: "Kredivo", category: "Elektronik", note: "TV", amount: 999, installment: 1, tenor: 1, firstDue: "2030-01-01", assetGroup: "personal" }, newId));
+  eq("sudah dicicil: jadwal tidak rata terkunci", lockedEdit.txs.find((t) => t.id === "tv")!.credit!.schedule, c.schedule);
+  // simpan–muat
+  const saved = cleanFinance(JSON.parse(JSON.stringify({ transactions: [...b.txs, { ...b.txs.find((t) => t.id === "tv")!, id: "kotor", credit: { ...c, schedule: [...c.schedule!, { due: "bukan", amount: 5 }, { due: "2027-03-05", amount: -1 }] } }], balances: b.balances })));
+  const ts = saved.transactions as FinanceTx[];
+  eq("simpan–muat: schedule utuh", ts.find((t) => t.id === "tv")!.credit!.schedule, c.schedule);
+  eq("simpan–muat: baris jadwal tidak sah dibuang", ts.find((t) => t.id === "kotor")!.credit!.schedule, c.schedule);
+}
+
+// ── Uji 13 — Cara hitung "pay": utang dihitung pengeluaran SAAT BAYAR ──
+console.log("\n# Uji 13 — Utang dihitung saat bayar");
+{
+  const liab = (pid: string, name: string, group: "paylater" | "debt", amount = 0): BalanceItem =>
+    ({ id: pid, pid, ym: "2026-11", kind: "liability", group, name, sub: "", category: "", total: amount, paid: 0 });
+  const b0: Books = { ...start(), balances: [...start().balances, liab("kdv", "Kredivo", "paylater"), liab("budi", "Budi", "debt"), liab("gpl", "GPay Later", "paylater", 200_000)] };
+  const liabs = new Set(["kdv", "budi", "gpl"]);
+  // belanja konsumtif HP 300.000 di Kredivo (3 × 110.000), laptop produktif di pos baru, pinjam tunai dari Budi
+  let b = must(addPurchase(b0, { id: "hp", date: "2026-11-20", source: "", cls: "consumptive", category: "Elektronik", note: "HP", principal: 300_000, installment: 110_000, tenor: 3, firstDue: "2026-12-10", assetGroup: "personal", liabPid: "kdv" }, newId));
+  b = must(addPurchase(b, laptop("productive"), newId));
+  b = { ...b, txs: normalizeTxs([...b.txs, { id: "pinjam", date: "2026-11-10", type: "transfer", from: "budi", to: "jago", category: "Pinjaman", amount: 1_000_000, note: "" }], liabs) };
+  const cfg = () => configureDebt("pay", b.txs, new Set([...liabs, b.txs.find((t) => t.id === "laptop")!.from!]));
+  cfg();
+  eq("belanja paylater konsumtif: BUKAN pengeluaran", expenseParts(b.txs.find((t) => t.id === "hp")!), []);
+  check("belanja paylater: tanda ⇄ (bukan −)", !isSpend(b.txs.find((t) => t.id === "hp")!));
+  eq("Nov: pengeluaran hanya makan 50.000", snap(b, "2026-11").expense, 50_000);
+  // bayar cicilan HP 110.000 = pokok 100.000 + bunga 10.000
+  const hpPay = makePayment({ id: "hp1", date: "2026-12-10", from: "bca", to: "kdv", principal: 100_000, interest: 10_000, fee: 0, planTx: "hp", category: "Kredivo", note: "" });
+  // laptop produktif: cicilan 1.050.000 = pokok 1.000.000 + bunga 50.000
+  const lapPay = makePayment({ id: "lap1", date: "2026-12-26", from: "bca", to: b.txs.find((t) => t.id === "laptop")!.from!, principal: 1_000_000, interest: 50_000, fee: 0, planTx: "laptop", category: "SPayLater", note: "" });
+  // kembalikan pinjaman Budi 1.000.000 + bunga 20.000
+  const budiPay = makePayment({ id: "budi1", date: "2026-12-15", from: "jago", to: "budi", principal: 1_000_000, interest: 20_000, fee: 0, category: "Budi", note: "" });
+  // tagihan GPay Later dari saldo awal (tanpa belanja tercatat), dibayar tanpa pecahan
+  const gplPay: FinanceTx = { id: "gpl1", date: "2026-12-01", type: "debt", from: "bca", to: "gpl", category: "GPay Later", amount: 134_198, note: "" };
+  b = { ...b, txs: [...b.txs, hpPay, lapPay, budiPay, gplPay] };
+  cfg();
+  eq("bayar cicilan konsumtif: pokok = pengeluaran \"Kredivo\", bunga = Biaya utang", expenseParts(hpPay), [{ amount: 100_000, category: "Kredivo" }, { amount: 10_000, category: "Biaya utang" }]);
+  check("bayar cicilan konsumtif: tanda −", isSpend(hpPay));
+  eq("cicilan belanja PRODUKTIF: hanya bunga (pokok jadi aset)", expenseParts(lapPay), [{ amount: 50_000, category: "Biaya utang" }]);
+  eq("kembalikan PINJAMAN TUNAI: hanya bunga (uangnya sudah dihitung saat dibelanjakan)", expenseParts(budiPay), [{ amount: 20_000, category: "Biaya utang" }]);
+  check("kembalikan pinjaman tunai: tanda ⇄", !isSpend(budiPay));
+  eq("utang dari saldo awal, tanpa pecahan: seluruhnya pengeluaran", expenseParts(gplPay), [{ amount: 134_198, category: "GPay Later" }]);
+  eq("Des: total pengeluaran = 110.000 + 50.000 + 20.000 + 134.198", snap(b, "2026-12").expense - snap(b, "2026-11").expense, 314_198);
+  eq("Pemindahan Dana Des: hanya pokok yang bukan pengeluaran (laptop + Budi)", monthMoves(b.txs, "2026-12", liabs).debt, 1_000_000 + 1_000_000);
+  eq("gerak utang Nov: utang baru = HP + laptop + pinjaman", debtFlow(b.txs, "2026-11", liabs), { added: 300_000 + 3_000_000 + 1_000_000, paid: 0 });
+  eq("gerak utang Des: pokok dibayar", debtFlow(b.txs, "2026-12", liabs).paid, 100_000 + 1_000_000 + 1_000_000 + 134_198);
+  eq("Wealth tidak berubah oleh cara hitung: kas & utang sama di kedua mode", (() => { const p = snap(b, "2026-12"); configureDebt("buy", b.txs, liabs); const q = snap(b, "2026-12"); cfg(); return [p.cash, p.liab] .map(canon).join() === [q.cash, q.liab].map(canon).join(); })(), true);
+  // anggaran: baris "Kredivo" di Pengeluaran Tetap terisi otomatis
+  const lines = [{ id: "K", ym: "2026-12", section: "fixed" as const, item: "Kredivo", sub: "", qty: 1, price: 110_000 }];
+  eq("Cash Flow: Actual \"Kredivo\" Des = pokok yang dibayar", allocateActuals(lines, b.txs, "2026-12").actual.get("K"), 100_000);
+  // pindah balik ke cara lama = angka lama lagi (data sama)
+  configureDebt("buy", b.txs, liabs);
+  eq("dibalik ke \"buy\": belanja HP kembali jadi pengeluaran", expenseOf(b.txs.find((t) => t.id === "hp")!), 300_000);
+  eq("dibalik ke \"buy\": bayar cicilan HP hanya bunga", expenseParts(hpPay), [{ amount: 10_000, category: "Biaya utang" }]);
+}
+
+// ── Uji 14: ringkasan Arus Kas, candlestick, Sisa Aman & Saran untukmu (mode "pay") ──
+{
+  console.log("\n— Uji 14: Pembayaran Utang, tidak teranggarkan, candlestick, Sisa Aman, Saran untukmu —");
+  const tx = (o: Partial<FinanceTx>): FinanceTx => ({ id: newId(), date: "2026-12-01", type: "out", category: "", amount: 0, note: "", ...o }) as FinanceTx;
+  const pos = (pid: string, kind: "asset" | "liability", o: Partial<BalanceItem>): BalanceItem => ({ id: pid, pid, ym: "2026-12", kind, group: kind === "asset" ? "current" : "paylater", name: pid, sub: "", category: "", ...o }) as BalanceItem;
+  const balances = [pos("bca", "asset", { amount: 1_000_000 }), pos("kdv", "liability", { total: 500_000, paid: 0 }), pos("stifin", "liability", { group: "debt", total: 300_000, paid: 0 }), pos("budi", "liability", { group: "debt", total: 0, paid: 0 })];
+  const liabs = new Set(["kdv", "stifin", "budi"]);
+  const txs: FinanceTx[] = [
+    tx({ type: "in", to: "bca", amount: 2_000_000, category: "Gaji", date: "2026-12-01" }),
+    tx({ type: "out", from: "bca", amount: 100_000, category: "Makan", date: "2026-12-02" }),
+    tx({ type: "out", from: "bca", amount: 30_000, category: "jajan", date: "2026-12-02" }),
+    tx({ type: "out", from: "bca", amount: 20_000, category: "Jajan", date: "2026-12-03" }),
+    tx({ type: "debt", from: "bca", to: "kdv", amount: 200_000, category: "Lainnya", date: "2026-12-03" }), // ada tagihan
+    tx({ type: "debt", from: "bca", to: "stifin", amount: 102_500, category: "Lainnya", date: "2026-12-03", split: { principal: 100_000, interest: 0, fee: 2_500 } }), // tanpa tagihan
+    tx({ type: "transfer", from: "budi", to: "bca", amount: 400_000, category: "Pinjaman", date: "2026-11-20" }), // pinjaman tunai
+    tx({ type: "debt", from: "bca", to: "budi", amount: 400_000, category: "Budi", date: "2026-12-04" }), // pengembalian pinjaman tunai
+  ];
+  const dues: DebtDue[] = [
+    { id: "d1", pid: "kdv", due: "2026-12-01", amount: 200_000 }, // lunas
+    { id: "d2", pid: "kdv", due: "2026-12-05", amount: 150_000 }, // 1 hari lagi
+    { id: "d3", pid: "budi", due: "2026-12-04", amount: 400_000 }, // pinjaman tunai → tidak masuk anggaran
+  ];
+  configureDebt("pay", txs, liabs);
+  const lines = [{ id: "M", ym: "2026-12", section: "variable" as const, item: "Makan", sub: "", qty: 1, price: 600_000 }];
+  // Pembayaran Utang
+  const d = debtPaySummary(dues, txs, "2026-12")!;
+  eq("Pembayaran Utang: anggaran = tagihan kecuali pinjaman tunai", d.projected, 350_000);
+  eq("Pembayaran Utang: sesuai tagihan = bayar ke Kredivo", d.scheduled, 200_000);
+  eq("Pembayaran Utang: STIFIn (tanpa tagihan) dirinci terpisah, termasuk biaya", d.unscheduled, [{ pid: "stifin", amount: 102_500 }]);
+  eq("Pembayaran Utang: pengembalian pinjaman tunai bukan pengeluaran", d.actual, 302_500);
+  // tidak teranggarkan per kategori (Jajan/jajan digabung) & bayar utang tidak ikut
+  const al = allocateActuals(lines, cfBudgetTxs(txs), "2026-12", []);
+  eq("Tidak teranggarkan: Jajan + jajan digabung, bayar utang tidak ikut", al.unbudgetedBy.out, [{ category: "jajan", amount: 50_000 }]);
+  // candlestick saldo
+  eq("Candlestick: buka/tertinggi/terendah/tutup Des", balanceCandles(txs, [{ key: "12", from: "2026-12-01", to: "2027-01-01" }]).map((c) => [c.open, c.high, c.low, c.close]), [[0, 2_000_000, 0, 1_547_500]]); // terendah = saldo awal 0 (sebelum gaji masuk)
+  // Sisa Aman (4 Des): kas (saldo BCA Des + mutasi Des) − sisa tagihan (Kredivo 150rb; Budi lunas) − sisa anggaran Makan (500rb)
+  const positions = wealthSeries(balances, txs, "2026-12", "2026-12").get("2026-12")!;
+  const o = monthOutlook({ ym: "2026-12", today: "2026-12-04", txs, dues, lines, actual: al.actual, positions });
+  eq("Sisa Aman: kas − tagihan − anggaran", [o.cash, o.billsLeft, o.budgetLeft, o.safe, o.daysLeft], [1_000_000 + 2_000_000 - 150_000 - 200_000 - 102_500 - 400_000, 150_000, 500_000, 2_147_500 - 150_000 - 500_000, 28]); // pinjaman Nov sebelum saldo BCA dicatat (Des) → tidak ikut
+  // Saran untukmu
+  const tips = buildTips({ lang: "id", today: "2026-12-04", txs, dues, budget: lines, dict: [], positions, money: (n) => `Rp${n}`, dayMonth: (s) => s.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
+  const ids = tips.map((t) => t.id.split(":")[0]);
+  eq("Saran: tagihan Kredivo 1 hari lagi", ids.includes("soon"), true);
+  eq("Saran: tidak ada tagihan terlambat", ids.includes("late"), false);
+  eq("Saran: urut terpenting dulu", tips.map((t) => LEVEL_ORDER.indexOf(t.level)).every((v, i, a) => !i || a[i - 1] <= v), true);
+  const late = buildTips({ lang: "id", today: "2026-12-07", txs, dues, budget: lines, dict: [], positions, money: (n) => `Rp${n}`, dayMonth: (s) => s.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
+  eq("Saran: lewat jatuh tempo → terlambat (penting)", late[0]?.level === "urgent" && late[0].id.startsWith("late:"), true);
+  const short = buildTips({ lang: "id", today: "2026-12-04", txs, dues, budget: [{ ...lines[0], price: 5_000_000 }], dict: [], positions, money: (n) => `Rp${n}`, dayMonth: (s) => s, monthName: (m) => m, billName: () => "?" });
+  eq("Saran: sisa aman minus → peringatan penting", short.some((t) => t.id.startsWith("short:") && t.level === "urgent"), true);
+  eq("Saran: tips umum bergilir 3 per hari", generalTips("id", "2026-12-04").length, 3);
+  // Tagihan tunggal: baris berjatuh tempo menerima pembayaran berkategori sama walau Keterangan tak menyebut Sub-item
+  const bill = [
+    { id: "NET", ym: "2026-12", section: "fixed" as const, item: "Tagihan Internet", sub: "Biznet Home 0D", due: "2026-12-17", qty: 1, price: 166_500 },
+    { id: "HIB", ym: "2026-12", section: "other" as const, item: "Lainnya", sub: "Hibah", qty: 1, price: 40_000 },
+  ];
+  const billTx = [
+    tx({ type: "out", from: "bca", amount: 166_500, category: "Tagihan Internet", note: "bayar wifi", date: "2026-12-10" }),
+    tx({ type: "in", to: "bca", amount: 1_839, category: "Lainnya", note: "Sisa Saldo BCA", date: "2026-12-01" }),
+  ];
+  const ab = allocateActuals(bill, billTx, "2026-12", []);
+  eq("Tagihan tunggal: bayar wifi masuk ke baris Biznet", ab.actual.get("NET"), 166_500);
+  eq("Tagihan tunggal: baris tanpa jatuh tempo (Hibah) tidak menyedot kategori serba-guna", [ab.actual.get("HIB"), ab.unbudgeted.in], [undefined, 1_839]);
+}
+
+console.log(`\n${pass} lulus, ${fail} gagal`);
+process.exit(fail ? 1 : 0);

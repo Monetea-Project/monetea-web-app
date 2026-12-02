@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#F59E0B"/>
+  <g transform="translate(256 262) scale(1.14) translate(-256 -262)">
+  <!-- uang terselip di atas seperti pembatas buku -->
+  <g transform="rotate(8 300 120)">
+    <rect x="236" y="50" width="104" height="170" rx="10" fill="#15803D"/>
+  </g>
+  <g transform="rotate(-6 250 120)">
+    <rect x="196" y="40" width="104" height="170" rx="10" fill="#22C55E"/>
+    <rect x="208" y="52" width="80" height="146" rx="6" fill="none" stroke="#DCFCE7" stroke-width="6"/>
+    <circle cx="248" cy="92" r="18" fill="none" stroke="#DCFCE7" stroke-width="6"/>
+  </g>
+  <!-- halaman -->
+  <rect x="148" y="130" width="236" height="290" rx="14" fill="#FEF3C7"/>
+  <path d="M160 412 H372" stroke="#E7D7A8" stroke-width="4"/>
+  <!-- sampul cokelat -->
+  <rect x="128" y="120" width="240" height="290" rx="18" fill="#6B4423"/>
+  <rect x="128" y="120" width="42" height="290" rx="18" fill="#4A2E14"/>
+  <rect x="156" y="120" width="14" height="290" fill="#4A2E14"/>
+  <!-- label -->
+  <rect x="204" y="178" width="128" height="40" rx="8" fill="#F59E0B"/>
+  <rect x="204" y="242" width="128" height="10" rx="5" fill="#8B5E34"/>
+  <rect x="204" y="266" width="96" height="10" rx="5" fill="#8B5E34"/>
+  </g>
+</svg>

@@ -1,0 +1,78 @@
+{
+  "name": "finance-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "start": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "guide:shots": "node scripts/capture-guide.mjs",
+    "test:finance": "rolldown scripts/test-finance-credit.ts -p node -f esm -o node_modules/.cache/test-finance-credit.mjs && node node_modules/.cache/test-finance-credit.mjs",
+    "build:electron": "rolldown electron/main.ts -p node -f cjs -o electron/dist/main.cjs --external electron --external exceljs --external pdfkit && rolldown electron/preload.ts -p node -f cjs -o electron/dist/preload.cjs --external electron",
+    "app": "npm run build && npm run build:electron && electron .",
+    "dist": "npm run build && npm run build:electron && electron-builder --win"
+  },
+  "dependencies": {
+    "@fontsource/google-sans": "^5.3.2",
+    "@fontsource/old-standard-tt": "^5.3.0",
+    "@fontsource/playfair-display": "^5.3.0",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
+    "pdfkit": "^0.20.2"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^20",
+    "@types/pdfkit": "^0.17.7",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.0",
+    "electron": "^45.5.0",
+    "electron-builder": "^26.18.0",
+    "react": "^19.3.0",
+    "react-dom": "^19.3.0",
+    "react-router": "^8.5.3",
+    "tailwindcss": "4.3.3",
+    "typescript": "^5",
+    "vite": "^8.3.8"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
+  "main": "electron/dist/main.cjs",
+  "description": "Kasbook — keuangan pribadi",
+  "author": "Kasbook",
+  "build": {
+    "appId": "local.finance.app",
+    "productName": "Kasbook",
+    "directories": {
+      "output": "release/${version}"
+    },
+    "files": [
+      "build/icon.png",
+      "build/icon.ico",
+      "dist/**",
+      "electron/dist/**",
+      "package.json"
+    ],
+    "asar": true,
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  }
+}

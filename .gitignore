@@ -1,0 +1,15 @@
+node_modules
+dist
+.vite
+*.tsbuildinfo
+# data keuangan pribadi: JANGAN di-commit
+data/*.json
+data/*.csv
+# cadangan data (bisa berisi data keuangan asli): JANGAN di-commit
+.backup/
+Finance.exe
+release/
+electron/dist/
+
+# konfigurasi aplikasi lokal (daftar vault terakhir) saat mode dev
+.kasbook/

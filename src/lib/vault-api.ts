@@ -1,0 +1,56 @@
+// Pemanggil API vault (server/vault.ts) + jembatan desktop (electron/preload.ts).
+
+export type Vault = { id: string; name: string; path: string };
+export type RecentVault = { path: string; name: string; openedAt: string; missing: boolean };
+export type VaultState = { current: Vault | null; autoOpenLast: boolean; recent: RecentVault[]; defaultParent: string; sep: string };
+type Res<T> = { ok: true } & T | { ok: false; message: string; noVault?: boolean };
+
+const H = { "Content-Type": "application/json" };
+
+async function post<T>(path: string, body: unknown = {}): Promise<T> {
+  const r = await fetch(`/api${path}`, { method: "POST", headers: H, body: JSON.stringify(body) });
+  const j = (await r.json()) as Res<T>;
+  if (!j.ok) throw new Error(j.message);
+  return j as T;
+}
+
+export const vaultApi = {
+  state: async (): Promise<VaultState> => {
+    const j = (await (await fetch("/api/vault")).json()) as Res<VaultState>;
+    if (!j.ok) throw new Error(j.message);
+    return j;
+  },
+  open: (path: string) => post<{ current: Vault }>("/vault/open", { path }),
+  create: (parent: string, name: string) => post<{ current: Vault }>("/vault/create", { parent, name }),
+  close: () => post<object>("/vault/close"),
+  forget: (path: string) => post<object>("/vault/forget", { path }),
+  setAutoOpen: (value: boolean) => post<object>("/vault/auto-open", { value }),
+  restore: async (file: File, parent: string, name: string) => {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return post<{ current: Vault }>("/vault/restore", { zip: btoa(bin), parent, name });
+  },
+  /** Unduh backup .zip vault aktif (finance.json + kasbook.json + settings.json). */
+  backup: async () => {
+    const r = await fetch("/api/vault/backup");
+    const type = r.headers.get("Content-Type") ?? "";
+    if (!r.ok || !type.includes("zip")) {
+      const j = await r.json().catch(() => null);
+      throw new Error(j?.message ?? `Backup gagal (${r.status}).`);
+    }
+    const cd = r.headers.get("Content-Disposition") ?? "";
+    const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(cd)?.[1] ?? "Kasbook-backup.zip");
+    const url = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return name;
+  },
+};
+
+// ── jembatan desktop: hanya ada di aplikasi Electron ──
+type Bridge = { pickFolder: (title?: string) => Promise<string | null>; revealFolder: (dir: string) => Promise<void>; setTitleBar?: (theme: "light" | "dark") => Promise<void> };
+export const desktop: Bridge | null = (globalThis as { kasbook?: Bridge }).kasbook ?? null;

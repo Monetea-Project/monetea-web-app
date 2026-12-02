@@ -1,0 +1,21 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { LangProvider } from "@/components/i18n/LangProvider";
+import FinancePage from "@/pages/FinancePage";
+import HomePage from "@/pages/HomePage";
+
+export function App() {
+  return (
+    <LangProvider>
+      <BrowserRouter>
+        <Routes>
+          {/* halaman utama: pilih / buat / pulihkan vault (langsung ke Dasbor bila vault terakhir sudah terbuka otomatis) */}
+          <Route path="/" element={<HomePage />} />
+          <Route path="/finance" element={<FinancePage />} />
+          {/* panduan lama → sekarang tab Guide di dalam /finance */}
+          <Route path="/finance/guide" element={<Navigate to="/finance#guide" replace />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    </LangProvider>
+  );
+}

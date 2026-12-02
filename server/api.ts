@@ -1,0 +1,137 @@
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
+import type { Connect, Plugin } from "vite";
+import { cleanFinance } from "./finance-clean.ts";
+import { cleanDoc, renderPdf, renderXlsx } from "./finance-export.ts";
+import { getMarket } from "./market.ts";
+
+import { backupZip, closeVault, createVault, DATA, dailyBackup, forgetVault, openVault, readVaultSettings, restoreZip, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
+
+// API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
+const API = "/api";
+
+const file = () => path.join(vaultDir(), DATA);
+const rev = () => { const f = file(); return existsSync(f) ? createHash("sha1").update(readFileSync(f)).digest("hex") : ""; };
+const read = (): unknown => { const f = file(); return existsSync(f) ? JSON.parse(readFileSync(f, "utf-8")) : { transactions: [] }; };
+function write(data: unknown) {
+  const dir = vaultDir();
+  mkdirSync(dir, { recursive: true });
+  dailyBackup(dir); // salinan harian sebelum penulisan pertama hari ini
+  writeFileSync(path.join(dir, DATA), JSON.stringify(data, null, 2) + "\n");
+}
+
+function readJson(req: IncomingMessage, max = 1_000_000): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    let size = 0;
+    req.on("data", (c: Buffer) => {
+      size += c.length;
+      if (size > max) {
+        reject(new Error("Data terlalu besar."));
+        req.destroy();
+        return;
+      }
+      chunks.push(c);
+    });
+    req.on("end", () => {
+      try {
+        const text = Buffer.concat(chunks).toString("utf-8");
+        resolve(text ? JSON.parse(text) : null);
+      } catch {
+        reject(new Error("JSON tidak valid."));
+      }
+    });
+    req.on("error", reject);
+  });
+}
+
+function send(res: ServerResponse, status: number, data: unknown) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.end(JSON.stringify(data));
+}
+
+function isSameOrigin(req: IncomingMessage): boolean {
+  const origin = req.headers.origin;
+  const host = req.headers.host ?? "";
+  if (origin && origin !== `http://${host}`) return false;
+  if (req.method !== "GET" && !(req.headers["content-type"] ?? "").startsWith("application/json")) return false;
+  return true;
+}
+
+function save(raw: unknown) {
+  // PENGAMAN TIMPA: klien mengirim baseRev (versi berkas saat dimuat); berkas sudah berubah → ditolak.
+  const base = (raw as { baseRev?: unknown } | null)?.baseRev;
+  if (typeof base !== "string" || base !== rev()) {
+    return { ok: false, stale: true, message: "Berkas keuangan sudah berubah sejak halaman ini dimuat. Muat ulang halaman supaya data terbaru tidak tertimpa." };
+  }
+  write(cleanFinance(raw));
+  return { ok: true, message: "Keuangan tersimpan.", rev: rev() };
+}
+
+export const handler: Connect.NextHandleFunction = async (req, res) => {
+  req.url = API + (req.url ?? "");
+  if (!isSameOrigin(req)) return send(res, 403, { ok: false, message: "Ditolak." });
+  const p = new URL(req.url, "http://localhost").pathname.slice(API.length);
+  try {
+    // ── vault ──
+    if (p === "/vault" && req.method === "GET") return send(res, 200, { ok: true, ...vaultState() });
+    if (p === "/vault/open" && req.method === "POST") return send(res, 200, { ok: true, current: openVault(((await readJson(req)) as { path?: unknown })?.path) });
+    if (p === "/vault/create" && req.method === "POST") {
+      const b = (await readJson(req)) as { parent?: unknown; name?: unknown };
+      return send(res, 200, { ok: true, current: createVault(b?.parent, b?.name) });
+    }
+    if (p === "/vault/close" && req.method === "POST") { closeVault(); return send(res, 200, { ok: true }); }
+    if (p === "/vault/forget" && req.method === "POST") { forgetVault(((await readJson(req)) as { path?: unknown })?.path); return send(res, 200, { ok: true }); }
+    if (p === "/vault/auto-open" && req.method === "POST") { setAutoOpen(((await readJson(req)) as { value?: unknown })?.value); return send(res, 200, { ok: true }); }
+    if (p === "/vault/settings" && req.method === "GET") return send(res, 200, { ok: true, settings: readVaultSettings() });
+    if (p === "/vault/settings" && req.method === "PUT") return send(res, 200, { ok: true, settings: writeVaultSettings(await readJson(req)) });
+    if (p === "/vault/restore" && req.method === "POST") {
+      const b = (await readJson(req, 30_000_000)) as { zip?: unknown; parent?: unknown; name?: unknown };
+      return send(res, 200, { ok: true, current: await restoreZip(b?.zip, b?.parent, b?.name) });
+    }
+    if (p === "/vault/backup" && req.method === "GET") {
+      const { name, buf } = await backupZip();
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(name)}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+      res.setHeader("Cache-Control", "no-store");
+      res.end(buf);
+      return;
+    }
+    // widget pasar (kurs & logam mulia) — tidak butuh vault; ?refresh=1 = abaikan simpanan 5 menit
+    if (p === "/market" && req.method === "GET") return send(res, 200, await getMarket(new URL(req.url, "http://localhost").searchParams.get("refresh") === "1"));
+    if (p === "/finance" && req.method === "GET") return send(res, 200, { ...(read() as object), rev: rev() });
+    if (p === "/finance" && req.method === "PUT") return send(res, 200, save(await readJson(req)));
+    if (p === "/finance/export" && req.method === "POST") {
+      const body = (await readJson(req, 8_000_000)) as { format?: string; doc?: unknown };
+      const format = body?.format === "pdf" ? "pdf" : body?.format === "xlsx" ? "xlsx" : null;
+      if (!format) throw new Error("Format ekspor tidak dikenal.");
+      const doc = cleanDoc(body.doc);
+      const buf = format === "pdf" ? await renderPdf(doc) : await renderXlsx(doc);
+      res.statusCode = 200;
+      res.setHeader("Content-Type", format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+      res.setHeader("Cache-Control", "no-store");
+      res.end(buf);
+      return;
+    }
+    send(res, 404, { ok: false, message: "Endpoint tidak ditemukan." });
+  } catch (err) {
+    send(res, 200, { ok: false, noVault: (err as { noVault?: boolean })?.noVault === true, message: err instanceof Error ? err.message : String(err) });
+  }
+};
+
+export function financeApi(): Plugin {
+  return {
+    name: "finance-api",
+    configureServer(server) {
+      server.middlewares.use(API, handler);
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use(API, handler);
+    },
+  };
+}

@@ -1,0 +1,225 @@
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import JSZip from "jszip";
+
+// ── VAULT ──
+// Satu vault = satu FOLDER berisi semua data satu buku keuangan → backup cukup menyalin folder itu.
+//   <vault>/kasbook.json   penanda vault (id, nama, versi, tanggal dibuat)
+//   <vault>/finance.json   semua data keuangan (format sama seperti sebelumnya)
+//   <vault>/settings.json  pengaturan milik vault (mis. saran kategori)
+//   <vault>/backups/       salinan otomatis finance.json, satu per hari, 14 terakhir disimpan
+// Konfigurasi APLIKASI (daftar vault terakhir, buka-otomatis) ada di luar vault: <config>/config.json.
+//   config = env KASBOOK_CONFIG_DIR (Electron: folder userData) · bawaan dev: <proyek>/.kasbook
+// MIGRASI: folder data lama (env FINANCE_DATA_DIR / <proyek>/data) yang berisi finance.json dijadikan vault pertama
+// (hanya menambah kasbook.json; tidak ada berkas yang dipindah atau dihapus).
+
+export const MARKER = "kasbook.json";
+export const DATA = "finance.json";
+export const SETTINGS = "settings.json";
+const BACKUPS = "backups";
+const KEEP_BACKUPS = 14;
+const VERSION = 1;
+
+export type VaultInfo = { id: string; name: string; path: string };
+type Recent = { path: string; name: string; openedAt: string };
+type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean };
+
+const configDir = () => process.env.KASBOOK_CONFIG_DIR ?? path.join(process.cwd(), ".kasbook");
+const configFile = () => path.join(configDir(), "config.json");
+const legacyDir = () => process.env.FINANCE_DATA_DIR ?? path.join(process.cwd(), "data");
+
+function readConfig(): Config {
+  try {
+    const c = JSON.parse(readFileSync(configFile(), "utf-8"));
+    return { recent: Array.isArray(c.recent) ? c.recent.filter((r: Recent) => r && typeof r.path === "string") : [], autoOpenLast: c.autoOpenLast !== false, migrated: !!c.migrated };
+  } catch {
+    return { recent: [], autoOpenLast: true };
+  }
+}
+function writeConfig(c: Config) {
+  mkdirSync(configDir(), { recursive: true });
+  writeFileSync(configFile(), JSON.stringify(c, null, 2) + "\n");
+}
+
+const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+const cleanName = (s: unknown) => (typeof s === "string" ? s.replace(/[\\/:*?"<>|]/g, "").replace(/\s+/g, " ").trim().slice(0, 60) : "");
+
+function readMarker(dir: string): { id: string; name: string } | null {
+  try {
+    const m = JSON.parse(readFileSync(path.join(dir, MARKER), "utf-8"));
+    return typeof m.id === "string" ? { id: m.id, name: typeof m.name === "string" && m.name ? m.name : path.basename(dir) } : null;
+  } catch {
+    return null;
+  }
+}
+function writeMarker(dir: string, name: string) {
+  const m = { app: "Kasbook", version: VERSION, id: newId(), name, createdAt: new Date().toISOString() };
+  writeFileSync(path.join(dir, MARKER), JSON.stringify(m, null, 2) + "\n");
+  return m;
+}
+
+/** Path absolut yang dirapikan; selain absolut ditolak (klien harus mengirim path lengkap). */
+function absDir(p: unknown): string {
+  if (typeof p !== "string" || !p.trim()) throw new Error("Lokasi folder kosong.");
+  const s = p.trim();
+  if (!path.isAbsolute(s)) throw new Error("Tulis lokasi folder lengkap, mis. D:\\Kasbook\\Pribadi.");
+  return path.resolve(s);
+}
+
+// ── vault aktif ──
+let current: VaultInfo | null = null;
+let started = false;
+
+/** Dipanggil sekali saat server pertama melayani: migrasi data lama + buka otomatis vault terakhir. */
+function boot() {
+  if (started) return;
+  started = true;
+  const c = readConfig();
+  if (!c.migrated) {
+    const old = legacyDir();
+    if (existsSync(path.join(old, DATA))) {
+      const m = readMarker(old) ?? writeMarker(old, "Kasbook");
+      if (!c.recent.some((r) => path.resolve(r.path) === path.resolve(old))) c.recent.unshift({ path: old, name: m.name, openedAt: new Date().toISOString() });
+    }
+    c.migrated = true;
+    writeConfig(c);
+  }
+  if (c.autoOpenLast && c.recent[0]) {
+    try { openVault(c.recent[0].path); } catch { /* folder hilang → tampil di halaman utama */ }
+  }
+}
+
+export function vaultState() {
+  boot();
+  const c = readConfig();
+  return {
+    current,
+    autoOpenLast: c.autoOpenLast,
+    recent: c.recent.map((r) => ({ ...r, missing: !existsSync(path.join(r.path, MARKER)) })),
+    defaultParent: path.join(os.homedir(), "Documents", "Kasbook"),
+    sep: path.sep,
+  };
+}
+
+function remember(v: VaultInfo) {
+  const c = readConfig();
+  c.recent = [{ path: v.path, name: v.name, openedAt: new Date().toISOString() }, ...c.recent.filter((r) => path.resolve(r.path) !== path.resolve(v.path))].slice(0, 12);
+  writeConfig(c);
+}
+
+export function openVault(p: unknown): VaultInfo {
+  const dir = absDir(p);
+  if (!existsSync(dir) || !statSync(dir).isDirectory()) throw new Error("Folder tidak ditemukan.");
+  let m = readMarker(dir);
+  if (!m) {
+    // folder data lama (ada finance.json tanpa penanda) boleh dibuka → dijadikan vault
+    if (!existsSync(path.join(dir, DATA))) throw new Error("Folder ini bukan vault Kasbook (tidak ada kasbook.json).");
+    m = writeMarker(dir, path.basename(dir));
+  }
+  current = { id: m.id, name: m.name, path: dir };
+  remember(current);
+  return current;
+}
+
+export function createVault(parent: unknown, rawName: unknown): VaultInfo {
+  const name = cleanName(rawName);
+  if (!name) throw new Error("Nama vault kosong.");
+  const dir = path.join(absDir(parent), name);
+  if (existsSync(dir) && readdirSync(dir).length > 0) throw new Error("Folder itu sudah ada dan tidak kosong. Pilih nama atau lokasi lain.");
+  mkdirSync(dir, { recursive: true });
+  writeMarker(dir, name);
+  writeFileSync(path.join(dir, DATA), JSON.stringify({ transactions: [], balances: [], budget: [], spelling: [], dues: [] }, null, 2) + "\n");
+  return openVault(dir);
+}
+
+export function closeVault() {
+  current = null;
+}
+
+export function forgetVault(p: unknown) {
+  const dir = absDir(p);
+  const c = readConfig();
+  c.recent = c.recent.filter((r) => path.resolve(r.path) !== dir);
+  writeConfig(c);
+}
+
+export function setAutoOpen(v: unknown) {
+  const c = readConfig();
+  c.autoOpenLast = v === true;
+  writeConfig(c);
+}
+
+/** Folder vault aktif; tanpa vault → galat ber-kode supaya klien kembali ke halaman utama. */
+export function vaultDir(): string {
+  boot();
+  if (!current) throw Object.assign(new Error("Belum ada vault yang dibuka."), { noVault: true });
+  if (!existsSync(path.join(current.path, MARKER))) {
+    current = null;
+    throw Object.assign(new Error("Folder vault tidak ditemukan lagi (dipindah atau dihapus?)."), { noVault: true });
+  }
+  return current.path;
+}
+
+/** Salinan harian: sebelum penulisan pertama tiap hari, finance.json lama disalin ke backups/; simpan 14 terakhir. */
+export function dailyBackup(dir: string) {
+  const src = path.join(dir, DATA);
+  if (!existsSync(src)) return;
+  const bdir = path.join(dir, BACKUPS);
+  const today = new Date().toISOString().slice(0, 10);
+  const dest = path.join(bdir, `finance-${today}.json`);
+  if (existsSync(dest)) return;
+  mkdirSync(bdir, { recursive: true });
+  copyFileSync(src, dest);
+  const old = readdirSync(bdir).filter((f) => /^finance-\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().reverse().slice(KEEP_BACKUPS);
+  for (const f of old) rmSync(path.join(bdir, f), { force: true });
+}
+
+// ── pengaturan milik vault ──
+export function readVaultSettings(): Record<string, unknown> {
+  try { return JSON.parse(readFileSync(path.join(vaultDir(), SETTINGS), "utf-8")); } catch (e) { if ((e as { noVault?: boolean }).noVault) throw e; return {}; }
+}
+export function writeVaultSettings(raw: unknown) {
+  // GABUNG dengan pengaturan yang ada: tiap pemanggil hanya mengirim bagiannya (catPrefs dari saran kategori, debtMode dari Buku Kas)
+  const prev = readVaultSettings() as { catPrefs?: unknown; debtMode?: unknown };
+  const r = { ...prev, ...((raw ?? {}) as object) } as { catPrefs?: { hideDefaults?: unknown; hidden?: unknown }; debtMode?: unknown };
+  const hidden = Array.isArray(r.catPrefs?.hidden) ? r.catPrefs.hidden.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)).slice(0, 500) : [];
+  const clean = {
+    catPrefs: { hideDefaults: r.catPrefs?.hideDefaults === true, hidden },
+    // cara hitung utang: "pay" (saat bayar, bawaan) · "buy" (saat belanja, cara lama)
+    ...(r.debtMode === "pay" || r.debtMode === "buy" ? { debtMode: r.debtMode } : {}),
+  };
+  writeFileSync(path.join(vaultDir(), SETTINGS), JSON.stringify(clean, null, 2) + "\n");
+  return clean;
+}
+
+// ── backup .zip & pulihkan ──
+const ZIP_FILES = [MARKER, DATA, SETTINGS];
+
+export async function backupZip(): Promise<{ name: string; buf: Buffer }> {
+  const dir = vaultDir();
+  const zip = new JSZip();
+  for (const f of ZIP_FILES) if (existsSync(path.join(dir, f))) zip.file(f, readFileSync(path.join(dir, f)));
+  const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
+  const buf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+  return { name: `${cleanName(current?.name) || "Kasbook"}-backup-${stamp}.zip`, buf };
+}
+
+export async function restoreZip(base64: unknown, parent: unknown, rawName: unknown): Promise<VaultInfo> {
+  if (typeof base64 !== "string" || !base64) throw new Error("Berkas backup kosong.");
+  const name = cleanName(rawName);
+  if (!name) throw new Error("Nama vault kosong.");
+  const zip = await JSZip.loadAsync(Buffer.from(base64, "base64"));
+  const data = zip.file(DATA);
+  if (!data) throw new Error("Berkas ini bukan backup Kasbook (tidak ada finance.json).");
+  const json = await data.async("string");
+  try { JSON.parse(json); } catch { throw new Error("finance.json di dalam backup rusak."); }
+  const dir = path.join(absDir(parent), name);
+  if (existsSync(dir) && readdirSync(dir).length > 0) throw new Error("Folder tujuan sudah ada dan tidak kosong. Pilih nama atau lokasi lain.");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(path.join(dir, DATA), json);
+  const settings = zip.file(SETTINGS);
+  if (settings) writeFileSync(path.join(dir, SETTINGS), await settings.async("string"));
+  writeMarker(dir, name); // id baru: hasil pulihan = vault tersendiri
+  return openVault(dir);
+}

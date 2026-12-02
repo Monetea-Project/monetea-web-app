@@ -1,0 +1,363 @@
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { useLang } from "@/components/i18n/lang-context";
+import { LANG_NAMES, UI_LANGS, type Lang } from "@/lib/i18n";
+import { useDim, useTheme } from "@/lib/theme";
+import { useCatPrefs } from "@/lib/cat-prefs";
+import { ACCENTS, useAccent } from "@/lib/accent";
+import { useChartStyle, type ChartStyle } from "@/lib/chart-style";
+
+/**
+ * Pengaturan sebagai POP-UP di tengah layar: menu bagian + kotak cari di kiri, isi bagian di kanan.
+ * Tiap baris: judul + keterangan di kiri, kontrol di kanan. Kotak cari menyaring baris dari SEMUA bagian.
+ * Ditutup lewat ×, Esc, atau klik di luar kotak.
+ */
+
+const UI = {
+  title: { en: "Settings", id: "Pengaturan" },
+  search: { en: "Search", id: "Cari" },
+  noMatch: { en: "No settings match “{q}”.", id: "Tidak ada pengaturan yang cocok dengan “{q}”." },
+  close: { en: "Close", id: "Tutup" },
+  // bagian
+  appearance: { en: "Appearance", id: "Tampilan" },
+  chart: { en: "Charts", id: "Diagram" },
+  language: { en: "Language", id: "Bahasa" },
+  categories: { en: "Categories", id: "Kategori" },
+  // baris
+  theme: { en: "Theme", id: "Tema" },
+  themeDesc: { en: "Light or dark interface.", id: "Antarmuka terang atau gelap." },
+  light: { en: "Light", id: "Terang" },
+  dark: { en: "Dark", id: "Gelap" },
+  dim: { en: "Darkness", id: "Kegelapan" },
+  dimDesc: { en: "Dims the background. Saved separately for Light and Dark.", id: "Meredupkan latar. Tersimpan terpisah untuk Terang dan Gelap." },
+  dimLight: { en: "Bright", id: "Terang" },
+  dimLightMax: { en: "Soft", id: "Lembut" },
+  dimDark: { en: "Dark grey", id: "Abu gelap" },
+  dimDarkMax: { en: "Pure black", id: "Hitam pekat" },
+  accent: { en: "Accent colour", id: "Warna aksen" },
+  accentDesc: { en: "Colour of buttons, tabs and highlights.", id: "Warna tombol, tab, dan sorotan." },
+  chartType: { en: "Dashboard chart", id: "Jenis diagram dashboard" },
+  chartTypeDesc: { en: "How income and expenses are drawn on the dashboard.", id: "Cara pemasukan dan pengeluaran digambar di dashboard." },
+  line: { en: "Line", id: "Garis" },
+  lineDesc: { en: "Income vs expenses per period.", id: "Pemasukan vs pengeluaran per periode." },
+  candle: { en: "Candlestick", id: "Candlestick" },
+  candleDesc: { en: "Balance per period, trading style. Hover a candle for open / high / low / close.", id: "Saldo per periode, gaya trading. Arahkan kursor ke lilin untuk buka / tertinggi / terendah / tutup." },
+  lang: { en: "Interface language", id: "Bahasa antarmuka" },
+  langDesc: { en: "Menus, labels and number format.", id: "Menu, label, dan format angka." },
+  showDefaults: { en: "Show default categories", id: "Tampilkan kategori bawaan" },
+  showDefaultsDesc: { en: "Built-in categories appear in the category suggestions.", id: "Kategori bawaan muncul di saran kategori." },
+  hidden: { en: "Hidden categories", id: "Kategori tersembunyi" },
+  hiddenDesc: { en: "{n} categories hidden from suggestions.", id: "{n} kategori disembunyikan dari saran." },
+  hiddenNone: { en: "No categories are hidden.", id: "Tidak ada kategori yang disembunyikan." },
+  unhide: { en: "Show again", id: "Tampilkan lagi" },
+} satisfies Record<string, Record<Lang, string>>;
+
+type SectionId = "appearance" | "chart" | "language" | "categories";
+const SECTIONS: SectionId[] = ["appearance", "chart", "language", "categories"];
+/** bagian terakhir yang dibuka diingat selama app berjalan */
+let lastSection: SectionId = "appearance";
+
+const ICON: Record<SectionId, ReactNode> = {
+  appearance: <><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" /></>,
+  chart: <><path d="M7 4v16M17 6v12" /><rect x="5" y="8" width="4" height="7" rx="0.5" /><rect x="15" y="10" width="4" height="5" rx="0.5" fill="currentColor" /></>,
+  language: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></>,
+  categories: <><path d="M4 4h7l9 9-7 7-9-9Z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" /></>,
+};
+const Icon = ({ id }: { id: SectionId }) => (
+  <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">{ICON[id]}</svg>
+);
+
+/** Satu baris pengaturan: judul + keterangan di kiri, kontrol di kanan (turun ke bawah bila sempit). */
+function Row({ title, desc, children, htmlFor }: { title: string; desc?: ReactNode; children: ReactNode; htmlFor?: string }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-fog py-4 last:border-b-0">
+      <div className="min-w-0 flex-1 basis-56">
+        {htmlFor ? <label htmlFor={htmlFor} className="text-[14px] font-medium">{title}</label> : <p className="text-[14px] font-medium">{title}</p>}
+        {desc && <p className="mt-0.5 text-[12.5px] text-umber">{desc}</p>}
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      onClick={() => onChange(!checked)}
+      className={`relative h-6 w-11 rounded-full transition-colors duration-150 ${checked ? "bg-brass" : "bg-fog"}`}
+    >
+      <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-5" : ""}`} />
+    </button>
+  );
+}
+
+/** Pratinjau mini jenis diagram (dipakai di kartu pilihan). */
+function ChartPreview({ kind }: { kind: ChartStyle }) {
+  const G = "#059669", R = "#e11d48";
+  if (kind === "line") {
+    return (
+      <svg aria-hidden viewBox="0 0 120 56" className="h-14 w-full">
+        <polyline points="6,40 30,30 54,34 78,18 102,22 116,12" fill="none" stroke={G} strokeWidth="2.5" strokeLinejoin="round" />
+        <polyline points="6,46 30,42 54,26 78,36 102,30 116,34" fill="none" stroke={R} strokeWidth="2.5" strokeLinejoin="round" />
+      </svg>
+    );
+  }
+  // [x, open, close, high, low]
+  const c: [number, number, number, number, number][] = [[12, 40, 30, 26, 44], [30, 30, 36, 24, 40], [48, 36, 22, 18, 38], [66, 22, 26, 16, 30], [84, 26, 12, 8, 30], [102, 12, 18, 6, 22]];
+  return (
+    <svg aria-hidden viewBox="0 0 120 56" className="h-14 w-full">
+      {c.map(([x, o, cl, h, l]) => {
+        const col = cl <= o ? G : R; // y kecil = nilai tinggi
+        return (
+          <g key={x}>
+            <line x1={x} x2={x} y1={h} y2={l} stroke={col} strokeWidth="1.5" />
+            <rect x={x - 5} y={Math.min(o, cl)} width="10" height={Math.max(Math.abs(o - cl), 1.5)} rx="1" fill={col} />
+          </g>
+        );
+      })}
+      <line x1="2" x2="118" y1="52" y2="52" stroke="currentColor" strokeOpacity="0.2" />
+    </svg>
+  );
+}
+
+export function SettingsDialog({ onClose }: { onClose: () => void }) {
+  const { lang, setLang } = useLang();
+  const t = (k: keyof typeof UI) => UI[k][lang];
+  const [theme, setTheme] = useTheme();
+  const [dim, setDim] = useDim(theme);
+  const catPrefs = useCatPrefs();
+  const [accent, setAccent] = useAccent();
+  const [chartStyle, setChartStyle] = useChartStyle();
+  const [section, setSectionState] = useState<SectionId>(lastSection);
+  const setSection = (s: SectionId) => { lastSection = s; setSectionState(s); };
+  const [q, setQ] = useState("");
+  const boxRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { onClose(); return; }
+      // fokus TERKUNCI di dalam pop-up: Tab di elemen terakhir → kembali ke pertama (Shift+Tab sebaliknya)
+      if (e.key !== "Tab" || !boxRef.current) return;
+      const els = [...boxRef.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+        .filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+      if (!els.length) return;
+      const first = els[0], last = els[els.length - 1];
+      const at = document.activeElement;
+      if (e.shiftKey && (at === first || !boxRef.current.contains(at))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (at === last || !boxRef.current.contains(at))) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [onClose]);
+  // saat dibuka: fokus ke pop-up · saat ditutup: fokus kembali ke tombol yang membukanya (⚙ / status bar)
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    boxRef.current?.focus();
+    return () => opener?.focus?.();
+  }, []);
+
+  const seg = (on: boolean) => `rounded px-3 py-1.5 text-[13px] transition-colors duration-150 ${on ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`;
+
+  // Semua baris, per bagian. `find` = teks yang dicocokkan kotak cari (judul + keterangan + kata kunci).
+  const rows: { section: SectionId; key: string; find: string; node: ReactNode }[] = [
+    {
+      section: "appearance", key: "theme", find: `${t("theme")} ${t("themeDesc")} ${t("light")} ${t("dark")} theme`,
+      node: (
+        <Row title={t("theme")} desc={t("themeDesc")}>
+          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("theme")}>
+            <button type="button" role="radio" aria-checked={theme === "light"} className={seg(theme === "light")} onClick={() => setTheme("light")}>☀ {t("light")}</button>
+            <button type="button" role="radio" aria-checked={theme === "dark"} className={seg(theme === "dark")} onClick={() => setTheme("dark")}>☾ {t("dark")}</button>
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "appearance", key: "dim", find: `${t("dim")} ${t("dimDesc")}`,
+      node: (
+        <Row title={t("dim")} desc={t("dimDesc")} htmlFor="s-dim">
+          <div className="w-60">
+            <div className="flex items-center gap-3">
+              <input id="s-dim" type="range" min={0} max={100} step={5} value={dim} onChange={(e) => setDim(Number(e.target.value))} className="w-full accent-brass" aria-valuetext={`${dim}%`} />
+              <span className="w-9 text-right text-xs tabular-nums text-umber">{dim}%</span>
+            </div>
+            <div className="mr-12 flex justify-between text-[11px] text-umber">
+              <span>{t(theme === "dark" ? "dimDark" : "dimLight")}</span>
+              <span>{t(theme === "dark" ? "dimDarkMax" : "dimLightMax")}</span>
+            </div>
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "appearance", key: "accent", find: `${t("accent")} ${t("accentDesc")} ${ACCENTS.map((a) => a.name[lang]).join(" ")}`,
+      node: (
+        <Row title={t("accent")} desc={t("accentDesc")}>
+          <div className="flex max-w-72 flex-wrap justify-end gap-2" role="radiogroup" aria-label={t("accent")}>
+            {ACCENTS.map((a) => {
+              const on = a.id === accent;
+              const nm = a.name[lang];
+              const c = theme === "dark" ? a.dark : a.light;
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  title={nm}
+                  aria-label={nm}
+                  onClick={() => setAccent(a.id)}
+                  className={`grid h-7 w-7 place-items-center rounded-full text-xs ring-offset-2 ring-offset-chrome-2 transition-shadow duration-150 ${on ? "ring-2 ring-ink" : "hover:ring-2 hover:ring-fog"}`}
+                  style={{ background: c.accent, color: c.on }}
+                >
+                  {on ? "✓" : ""}
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "chart", key: "chartType", find: `${t("chartType")} ${t("chartTypeDesc")} ${t("line")} ${t("candle")} ${t("candleDesc")} grafik chart diagram trading`,
+      node: (
+        <Row title={t("chartType")} desc={t("chartTypeDesc")}>
+          <div className="flex gap-3" role="radiogroup" aria-label={t("chartType")}>
+            {(["line", "candle"] as const).map((k) => {
+              const on = chartStyle === k;
+              return (
+                <button
+                  key={k}
+                  type="button"
+                  role="radio"
+                  aria-checked={on}
+                  onClick={() => setChartStyle(k)}
+                  className={`w-44 rounded-md border p-2 text-left transition-colors duration-150 ${on ? "border-brass bg-hover ring-1 ring-brass" : "border-fog hover:bg-hover"}`}
+                >
+                  <ChartPreview kind={k} />
+                  <span className="mt-1 flex items-center justify-between text-[13px] font-medium">
+                    {t(k)}
+                    <span aria-hidden className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] ${on ? "border-brass bg-brass text-on-brass" : "border-fog"}`}>{on ? "✓" : ""}</span>
+                  </span>
+                  <span className="mt-0.5 block text-[11.5px] leading-snug text-umber">{t(k === "line" ? "lineDesc" : "candleDesc")}</span>
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "language", key: "lang", find: `${t("lang")} ${t("langDesc")} language bahasa ${UI_LANGS.map((l) => LANG_NAMES[l]).join(" ")}`,
+      node: (
+        <Row title={t("lang")} desc={t("langDesc")} htmlFor="s-lang">
+          <select id="s-lang" className="field !w-auto !py-1.5 pr-8" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+            {UI_LANGS.map((l) => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
+          </select>
+        </Row>
+      ),
+    },
+    {
+      section: "categories", key: "showDefaults", find: `${t("showDefaults")} ${t("showDefaultsDesc")}`,
+      node: (
+        <Row title={t("showDefaults")} desc={t("showDefaultsDesc")}>
+          <Switch label={t("showDefaults")} checked={!catPrefs.prefs.hideDefaults} onChange={(v) => catPrefs.setHideDefaults(!v)} />
+        </Row>
+      ),
+    },
+    {
+      section: "categories", key: "hidden", find: `${t("hidden")} ${t("unhide")}`,
+      node: (
+        <Row title={t("hidden")} desc={catPrefs.prefs.hidden.length ? t("hiddenDesc").replace("{n}", String(catPrefs.prefs.hidden.length)) : t("hiddenNone")}>
+          <button type="button" disabled={!catPrefs.prefs.hidden.length} onClick={catPrefs.unhideAll} className="rounded-md border border-fog px-3 py-1.5 text-[13px] hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent">
+            {t("unhide")}
+          </button>
+        </Row>
+      ),
+    },
+  ];
+
+  const needle = q.trim().toLowerCase();
+  const matches = needle ? rows.filter((r) => `${UI[r.section][lang]} ${r.find}`.toLowerCase().includes(needle)) : [];
+  const hitSections = new Set(matches.map((r) => r.section));
+
+  return (
+    <div
+      // app-no-drag: lapisan ini menutupi title bar (area seret jendela Electron) — klik di sana menutup pop-up, bukan menyeret jendela
+      className="app-no-drag fixed inset-0 z-50 grid place-items-center bg-black/45 p-4 transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div
+        ref={boxRef}
+        data-shot="settings"
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        className="flex h-[min(40rem,88vh)] w-[min(62rem,96vw)] flex-col overflow-hidden rounded-lg border border-fog bg-chrome-2 text-ink shadow-2xl outline-none transition-[opacity,transform] duration-150 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+      >
+        <header className="flex h-12 shrink-0 items-center justify-between border-b border-fog px-4">
+          <h2 id="settings-title" className="text-[15px] font-semibold">{t("title")}</h2>
+          <button type="button" aria-label={t("close")} title={`${t("close")} (Esc)`} onClick={onClose} className="grid h-8 w-8 place-items-center rounded text-xl leading-none text-umber hover:bg-hover hover:text-ink">×</button>
+        </header>
+
+        <div className="flex min-h-0 flex-1">
+          {/* kiri: cari + menu bagian */}
+          <nav className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-fog bg-chrome p-3" aria-label={t("title")}>
+            <label className="mb-2 flex items-center gap-2 rounded-md border border-fog bg-paper px-2.5 py-1.5 text-umber focus-within:border-brass">
+              <svg aria-hidden viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder={t("search")}
+                aria-label={t("search")}
+                className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-umber"
+              />
+            </label>
+            {SECTIONS.map((s) => {
+              const on = needle ? hitSections.has(s) : section === s;
+              const dimmed = !!needle && !hitSections.has(s);
+              return (
+                <button
+                  key={s}
+                  type="button"
+                  data-section={s}
+                  aria-current={!needle && section === s ? "page" : undefined}
+                  onClick={() => { setQ(""); setSection(s); }}
+                  className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${on ? "bg-hover font-medium text-ink" : "text-umber hover:bg-hover hover:text-ink"} ${dimmed ? "opacity-50" : ""}`}
+                >
+                  <Icon id={s} />
+                  {UI[s][lang]}
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* kanan: isi bagian (atau hasil pencarian dari semua bagian) */}
+          <div className="min-w-0 flex-1 overflow-y-auto px-6 py-4">
+            {needle ? (
+              matches.length ? (
+                SECTIONS.filter((s) => hitSections.has(s)).map((s) => (
+                  <section key={s} className="mb-4">
+                    <h3 className="text-[15px] font-semibold">{UI[s][lang]}</h3>
+                    {matches.filter((r) => r.section === s).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
+                  </section>
+                ))
+              ) : (
+                <p className="py-10 text-center text-sm text-umber">{t("noMatch").replace("{q}", q.trim())}</p>
+              )
+            ) : (
+              <section>
+                <h3 className="text-[15px] font-semibold">{UI[section][lang]}</h3>
+                {rows.filter((r) => r.section === section).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
+              </section>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
