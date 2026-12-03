@@ -1,19 +1,19 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { T } from "@/components/i18n/LangProvider";
 import { balanceCandles, shiftYm, type BalanceCandle, type FinanceTx } from "@/lib/finance";
 import { DICT, LANG_HTML } from "@/lib/i18n";
 import { useChartStyle } from "@/lib/chart-style";
+import { useSignal } from "@/lib/signal-color";
 
 // Diagram dashboard. JENIS dipilih di Pengaturan → Diagram:
 //  · GARIS       — pemasukan vs pengeluaran, satu titik per periode.
+//  · AREA        — sama dengan garis, tetapi kurva halus + isian gradasi di bawah pemasukan, pengeluaran putus-putus.
 //  · CANDLESTICK — gaya diagram trading: lilin SALDO (open = saldo awal periode · close = saldo akhir ·
 //                  sumbu atas/bawah = saldo tertinggi/terendah selama periode) + panel bawah batang pemasukan/pengeluaran.
 // Rentang dipilih di atas diagram: 3 / 6 / 12 bulan → per BULAN · 3 / 5 / 10 tahun → per TAHUN.
 // Rentang dihitung MUNDUR dari bulan terpilih di kalender (`month`); periode tanpa transaksi = 0 / lilin datar.
 
-const INCOME = "#059669";
-const EXPENSE = "#e11d48";
 
 type Range = { id: string; unit: "month" | "year"; n: number; short: { en: string; id: string }; full: { en: string; id: string } };
 const RANGES: Range[] = [
@@ -58,7 +58,8 @@ function useFmt() {
 }
 
 export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpilih "YYYY-MM": ujung kanan rentang */ month: string }) {
-  const { lang, loc, L } = useFmt();
+  const { lang, loc, L, money } = useFmt();
+  const { pos: INCOME, neg: EXPENSE } = useSignal();
   const [style] = useChartStyle();
   const [rangeId, setRangeId] = useState(initialRange);
   const [customSaved, setCustomSaved] = useState(initialCustom);
@@ -107,9 +108,42 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
   const aria = `${DICT[lang]["fin.chart"]} — ${rangeLabel}`;
   const unitWord = style === "candle" ? { en: "candle", id: "lilin" } : { en: "point", id: "titik" };
 
+  // judul tetap; jenis diagram (garis / area / candlestick) + isinya disebut di bawah judul
+  const title = { en: "Balance Movement Chart", id: "Grafik Pergerakan Saldo" };
+  const kindName =
+    style === "candle"
+      ? { en: "Candlestick chart · opening → closing balance per period, with income & expense bars below", id: "Grafik candlestick · saldo awal → akhir tiap periode, dengan batang pemasukan & pengeluaran di bawahnya" }
+      : style === "area"
+        ? { en: "Area chart · income vs expenses per period", id: "Grafik area · pemasukan vs pengeluaran tiap periode" }
+        : { en: "Line chart · income vs expenses per period", id: "Grafik garis · pemasukan vs pengeluaran tiap periode" };
+  // ringkasan rentang terpilih: total, selisih, rasio (chip di kanan judul + legenda bertotal)
+  const tIn = candles.reduce((s, p) => s + p.income, 0);
+  const tOut = candles.reduce((s, p) => s + p.expense, 0);
+  const tNet = tIn - tOut;
+  const ratio = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 });
+  const chip = "rounded-md bg-fog/50 px-2.5 py-1 text-xs text-umber";
+
   return (
+    <section>
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-fog pb-2">
+      <div>
+        <h2 className="type-title-lg font-display">{L(title)}</h2>
+        <p className="mt-0.5 text-xs text-umber">{L(kindName)}</p>
+      </div>
+      <div className="flex flex-wrap gap-2" title={rangeLabel}>
+        <span className={chip}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}>{tNet > 0 ? "+" : tNet < 0 ? "−" : ""}{money.format(Math.abs(tNet))}</b></span>
+        <span className={chip}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink">{tOut > 0 ? `${ratio.format(tIn / tOut)} : 1` : "—"}</b></span>
+      </div>
+    </div>
     <figure className="rounded-md border border-fog p-4">
-      <div role="tablist" aria-label={lang === "id" ? "Rentang diagram" : "Chart range"} className="mb-3 flex flex-wrap items-center justify-center gap-1">
+      <div className={`mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 ${style === "candle" ? "justify-center" : "justify-between"}`}>
+      {style !== "candle" && (
+        <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
+          <span className="flex items-center gap-2"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: INCOME }} /><T k="home.finance.income" /> <b className="font-semibold tabular-nums" style={{ color: INCOME }}>{money.format(tIn)}</b></span>
+          <span className="flex items-center gap-2 text-umber"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: EXPENSE }} /><T k="home.finance.expense" /> <b className="font-semibold tabular-nums" style={{ color: EXPENSE }}>{money.format(tOut)}</b></span>
+        </figcaption>
+      )}
+      <div role="tablist" aria-label={lang === "id" ? "Rentang diagram" : "Chart range"} className="flex flex-wrap items-center justify-center gap-1">
         {RANGES.map((r, i) => (
           <span key={r.id} className="flex items-center gap-1">
             {i === 3 && <span aria-hidden className="mx-1 h-4 w-px bg-fog" />}
@@ -136,6 +170,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
         >
           {L({ en: "Custom", id: "Rentang sendiri" })}
         </button>
+      </div>
       </div>
       {/* selalu dirender: tinggi + transparansi bergeser halus (tanpa blur / morph); inert saat tertutup supaya tidak bisa difokus */}
       <div
@@ -165,9 +200,10 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
       {style === "candle" ? (
         <CandleView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} />
       ) : (
-        <LineView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} />
+        <LineView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} area={style === "area"} />
       )}
     </figure>
+    </section>
   );
 }
 
@@ -183,66 +219,147 @@ function EmptyNote({ W, H, left, top, bottom }: { W: number; H: number; left: nu
   );
 }
 
-/** GARIS: pemasukan vs pengeluaran, satu titik per periode, nilai tertulis di tiap titik. */
-function LineView({ candles, periods, empty, ariaLabel }: ViewProps) {
-  const { compact } = useFmt();
-  // PAD_T memberi ruang label nilai di atas titik tertinggi; PAD_B memberi ruang label nilai DI BAWAH titik + label sumbu
-  const W = 1000, H = 300, PAD_L = 64, PAD_B = 58, PAD_T = 30;
-  // sumbu kosong (belum ada nilai) diberi skala bawaan 10 jt supaya angka sumbunya rapi
-  const top = Math.max(...candles.flatMap((p) => [p.income, p.expense]), 0);
-  const max = top > 0 ? top : 10_000_000;
+/** Skala sumbu yang rapi: langkah 1 · 2 · 2,5 · 5 × 10^n, `n` langkah dari 0 sampai ≥ puncak. */
+function niceMax(top: number, n = 4) {
+  if (!(top > 0)) return 10_000_000;
+  const raw = top / n;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? 10 * p;
+  return step * n;
+}
+
+/** Kurva halus melewati semua titik (monotone cubic / Fritsch–Carlson): tidak melampaui titik di antaranya,
+ *  jadi kurva tidak turun di bawah 0 atau naik melebihi puncak sebenarnya. */
+function smoothPath(pts: (readonly [number, number])[]) {
+  const n = pts.length;
+  if (n < 2) return n ? `M${pts[0][0]},${pts[0][1]}` : "";
+  const dx = pts.slice(1).map((p, i) => p[0] - pts[i][0]);
+  const sl = pts.slice(1).map((p, i) => (p[1] - pts[i][1]) / dx[i]);
+  const m = pts.map((_, i) => (i === 0 ? sl[0] : i === n - 1 ? sl[n - 2] : sl[i - 1] * sl[i] <= 0 ? 0 : (sl[i - 1] + sl[i]) / 2));
+  for (let i = 0; i < n - 1; i++) {
+    if (sl[i] === 0) { m[i] = 0; m[i + 1] = 0; continue; }
+    const a = m[i] / sl[i], b = m[i + 1] / sl[i];
+    const s = a * a + b * b;
+    if (s > 9) { const t = 3 / Math.sqrt(s); m[i] = t * a * sl[i]; m[i + 1] = t * b * sl[i]; }
+  }
+  let d = `M${pts[0][0]},${pts[0][1]}`;
+  for (let i = 0; i < n - 1; i++) {
+    const h = dx[i] / 3;
+    d += ` C${pts[i][0] + h},${pts[i][1] + m[i] * h} ${pts[i + 1][0] - h},${pts[i + 1][1] - m[i + 1] * h} ${pts[i + 1][0]},${pts[i + 1][1]}`;
+  }
+  return d;
+}
+
+/** GARIS / AREA: pemasukan vs pengeluaran, satu titik per periode. Angka TIDAK ditulis di titik — arahkan kursor (atau Tab)
+ *  ke satu periode → garis vertikal + cincin di kedua garis + tooltip (pemasukan, pengeluaran, selisih).
+ *  AREA = kurva halus, isian gradasi di bawah pemasukan, pengeluaran putus-putus. */
+function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProps & { area?: boolean }) {
+  const { L, compact, money } = useFmt();
+  const { pos: INCOME, neg: EXPENSE } = useSignal();
+  const [hover, setHover] = useState<number | null>(null);
+  const gradId = `fin-area-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const W = 1000, H = 280, PAD_L = 64, PAD_B = 34, PAD_T = 14;
+  const STEPS = 4;
+  const max = niceMax(Math.max(...candles.flatMap((p) => [p.income, p.expense]), 0), STEPS);
   const innerH = H - PAD_B - PAD_T;
   const slot = (W - PAD_L) / candles.length;
+  const xOf = (i: number) => PAD_L + slot * i + slot / 2;
   const yOf = (v: number) => PAD_T + innerH - (v / max) * innerH;
-  const ticks = [0, 0.25, 0.5, 0.75, 1];
-  const dense = candles.length > 6; // banyak titik → huruf label sedikit lebih kecil
+  const pts = (k: "income" | "expense") => candles.map((p, i) => [xOf(i), yOf(p[k])] as const);
+  const dense = candles.length > 12;
+  const h = hover != null && hover < candles.length ? hover : null;
+  const hp = h != null ? candles[h] : null;
+  // tooltip di kanan garis; di seperempat kanan diagram pindah ke kiri supaya tidak terpotong
+  const flip = h != null && xOf(h) > W * 0.72;
+  const net = hp ? hp.income - hp.expense : 0;
 
   return (
-    <>
-      <div className="relative">
-        <svg viewBox={`0 0 ${W} ${H}`} className="block w-full h-auto" role="img" aria-label={ariaLabel}>
-          {ticks.map((t) => {
-            const y = yOf(max * t);
-            return (
-              <g key={t}>
-                <line x1={PAD_L} x2={W} y1={y} y2={y} stroke="currentColor" strokeOpacity={0.15} />
-                <text x={PAD_L - 8} y={y + 4} textAnchor="end" fontSize={12} fill="currentColor" opacity={0.7}>{compact.format(max * t)}</text>
-              </g>
-            );
-          })}
-          {(["income", "expense"] as const).map((k) => {
-            const col = k === "income" ? INCOME : EXPENSE;
-            const pts = candles.map((p, i) => [PAD_L + slot * i + slot / 2, yOf(p[k])] as const);
-            return (
-              <g key={k}>
-                <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke={col} strokeWidth={2.5} strokeLinejoin="round" />
-                {candles.map((p, i) => (
-                  <g key={p.key}>
-                    <circle cx={pts[i][0]} cy={pts[i][1]} r={dense ? 3.5 : 4.5} fill={col} />
-                    {/* nilai yang lebih tinggi di titik itu → label di atas; yang lebih rendah → di bawah (tidak saling tumpuk) */}
-                    <text x={pts[i][0]} y={pts[i][1] + ((k === "income" ? p.income >= p.expense : p.expense > p.income) ? -12 : 21)} textAnchor="middle" fontSize={dense ? 11 : 12} fill="currentColor">{compact.format(p[k])}</text>
-                  </g>
-                ))}
-              </g>
-            );
-          })}
-          {periods.map((p, i) => (
-            <text key={p.key} x={PAD_L + slot * i + slot / 2} y={H - 8} textAnchor="middle" fontSize={dense ? 11 : 13} fontWeight={600} fill="currentColor">{p.label}</text>
-          ))}
-        </svg>
-        {empty && <EmptyNote W={W} H={H} left={PAD_L} top={PAD_T} bottom={H - PAD_B} />}
-      </div>
-      <figcaption className="mt-2 flex justify-center gap-6 text-xs text-umber">
-        <span className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-5" style={{ background: INCOME }} /><T k="home.finance.income" /></span>
-        <span className="flex items-center gap-1.5"><i className="inline-block h-0.5 w-5" style={{ background: EXPENSE }} /><T k="home.finance.expense" /></span>
-      </figcaption>
-    </>
+    <div className="relative" onMouseLeave={() => setHover(null)}>
+      <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={ariaLabel}>
+        {Array.from({ length: STEPS + 1 }, (_, k) => {
+          const v = (max * k) / STEPS;
+          const y = yOf(v);
+          return (
+            <g key={k}>
+              <line x1={PAD_L} x2={W} y1={y} y2={y} stroke="currentColor" strokeOpacity={0.14} strokeDasharray="4 5" />
+              <text x={PAD_L - 10} y={y + 4} textAnchor="end" fontSize={12} fill="currentColor" opacity={0.6}>{compact.format(v)}</text>
+            </g>
+          );
+        })}
+        {h != null && <line x1={xOf(h)} x2={xOf(h)} y1={PAD_T} y2={H - PAD_B} stroke="currentColor" strokeOpacity={0.45} />}
+        {area && (
+          <defs>
+            <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
+              <stop offset="0%" stopColor={INCOME} stopOpacity={0.32} />
+              <stop offset="100%" stopColor={INCOME} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+        )}
+        {area && candles.length > 1 && (
+          <path d={`${smoothPath(pts("income"))} L${xOf(candles.length - 1)},${yOf(0)} L${xOf(0)},${yOf(0)} Z`} fill={`url(#${gradId})`} />
+        )}
+        {(["expense", "income"] as const).map((k) => (
+          <path
+            key={k}
+            d={area ? smoothPath(pts(k)) : `M${pts(k).map((p) => p.join(",")).join(" L")}`}
+            fill="none"
+            stroke={k === "income" ? INCOME : EXPENSE}
+            strokeWidth={k === "income" ? 2.5 : 2.25}
+            strokeDasharray={area && k === "expense" ? "6 6" : undefined}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+        ))}
+        {hp && h != null && (
+          <g>
+            <circle cx={xOf(h)} cy={yOf(hp.expense)} r={5.5} className="fill-paper" stroke={EXPENSE} strokeWidth={2.5} />
+            <circle cx={xOf(h)} cy={yOf(hp.income)} r={11} fill={INCOME} fillOpacity={0.15} />
+            <circle cx={xOf(h)} cy={yOf(hp.income)} r={6.5} className="fill-paper" stroke={INCOME} strokeWidth={3} />
+          </g>
+        )}
+        {periods.map((p, i) => (
+          <text key={p.key} x={xOf(i)} y={H - 10} textAnchor="middle" fontSize={dense ? 11 : 13} fontWeight={h === i ? 700 : 500} fill="currentColor" opacity={h === i ? 1 : 0.7}>{p.label}</text>
+        ))}
+        {/* area hover per periode — juga bisa difokus dengan Tab (pembaca layar membaca nilainya) */}
+        {candles.map((p, i) => (
+          <rect
+            key={p.key}
+            x={PAD_L + slot * i}
+            y={0}
+            width={slot}
+            height={H}
+            fill="transparent"
+            tabIndex={0}
+            aria-label={`${periods[i].full}: ${L({ en: "income", id: "pemasukan" })} ${money.format(p.income)}, ${L({ en: "expenses", id: "pengeluaran" })} ${money.format(p.expense)}`}
+            className="cursor-crosshair outline-none focus-visible:stroke-brass"
+            onMouseEnter={() => setHover(i)}
+            onFocus={() => setHover(i)}
+            onBlur={() => setHover(null)}
+          />
+        ))}
+      </svg>
+      {hp && h != null && (
+        <div
+          role="presentation"
+          className="pointer-events-none absolute top-1 z-10 min-w-52 rounded-lg border border-white/10 bg-[#18181b] px-3 py-2.5 text-xs text-zinc-200 shadow-xl"
+          style={{ left: `calc(${(xOf(h) / W) * 100}% ${flip ? "- 14px" : "+ 14px"})`, transform: flip ? "translateX(-100%)" : undefined }}
+        >
+          <p className="mb-2 text-[11px] text-zinc-400">{periods[h].full}</p>
+          <p className="flex justify-between gap-5"><span className="flex items-center gap-2"><i className="inline-block h-3 w-[3px] rounded-sm" style={{ background: INCOME }} />{L({ en: "Income", id: "Pemasukan" })}</span><b className="font-semibold tabular-nums text-white">{money.format(hp.income)}</b></p>
+          <p className="mt-1 flex justify-between gap-5"><span className="flex items-center gap-2"><i className="inline-block h-3 w-[3px] rounded-sm" style={{ background: EXPENSE }} />{L({ en: "Expenses", id: "Pengeluaran" })}</span><b className="font-semibold tabular-nums text-white">{money.format(hp.expense)}</b></p>
+          <hr className="my-2 border-white/10" />
+          <p className="flex justify-between gap-5"><span className="text-zinc-400">{L({ en: "Difference", id: "Selisih" })}</span><b className={`font-semibold tabular-nums ${net > 0 ? "text-emerald-400" : net < 0 ? "text-rose-400" : "text-white"}`}>{net > 0 ? "+" : net < 0 ? "−" : ""}{money.format(Math.abs(net))}</b></p>
+        </div>
+      )}
+      {empty && <EmptyNote W={W} H={H} left={PAD_L} top={PAD_T} bottom={H - PAD_B} />}
+    </div>
   );
 }
 
 /** CANDLESTICK: lilin saldo per periode + panel bawah batang pemasukan/pengeluaran; arahkan kursor → rincian OHLC. */
 function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
   const { lang, L, compact, money } = useFmt();
+  const { pos: INCOME, neg: EXPENSE } = useSignal();
   // dua panel: atas = lilin saldo, bawah = batang pemasukan/pengeluaran; label bulan/tahun di paling bawah
   const W = 1000, H = 360, PAD_L = 64;
   const P_TOP = 28, P_BOT = 246; // panel lilin
@@ -287,7 +404,7 @@ function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
             const y = yOf(v);
             return (
               <g key={i}>
-                <line x1={PAD_L} x2={W} y1={y} y2={y} stroke="currentColor" strokeOpacity={0.15} />
+                <line x1={PAD_L} x2={W} y1={y} y2={y} stroke="currentColor" strokeOpacity={0.14} strokeDasharray="4 5" />
                 <text x={PAD_L - 8} y={y + 4} textAnchor="end" fontSize={12} fill="currentColor" opacity={0.7}>{compact.format(v)}</text>
               </g>
             );

@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from "react";
 
 /** Jenis diagram pemasukan/pengeluaran di dashboard (dipilih di Pengaturan → Diagram). Preferensi tampilan per perangkat (localStorage). */
-export type ChartStyle = "line" | "candle";
-export const CHART_STYLES: ChartStyle[] = ["line", "candle"];
+export type ChartStyle = "line" | "area" | "candle";
+export const CHART_STYLES: ChartStyle[] = ["line", "area", "candle"];
 const KEY = "finance-chart-style";
 const DEFAULT: ChartStyle = "candle";
 

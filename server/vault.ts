@@ -129,7 +129,7 @@ export function createVault(parent: unknown, rawName: unknown): VaultInfo {
   if (existsSync(dir) && readdirSync(dir).length > 0) throw new Error("Folder itu sudah ada dan tidak kosong. Pilih nama atau lokasi lain.");
   mkdirSync(dir, { recursive: true });
   writeMarker(dir, name);
-  writeFileSync(path.join(dir, DATA), JSON.stringify({ transactions: [], balances: [], budget: [], spelling: [], dues: [] }, null, 2) + "\n");
+  writeFileSync(path.join(dir, DATA), JSON.stringify({ transactions: [], balances: [], budget: [], spelling: [], dues: [], goals: [] }, null, 2) + "\n");
   return openVault(dir);
 }
 

@@ -22,7 +22,7 @@ async function action<T extends ActionResult>(path: string, method: string, body
 }
 
 export const adminApi = {
-  getFinance: () => call<{ transactions?: unknown[]; balances?: unknown[]; budget?: unknown[]; spelling?: unknown[]; dues?: unknown[]; rev?: string }>("/finance"),
+  getFinance: () => call<{ transactions?: unknown[]; balances?: unknown[]; budget?: unknown[]; spelling?: unknown[]; dues?: unknown[]; goals?: unknown[]; rev?: string }>("/finance"),
   saveFinance: (data: unknown) => action<ActionResult & { rev?: string; stale?: boolean }>("/finance", "PUT", data),
   /** Ekspor → berkas XLSX/PDF dibuat server (server/finance-export.ts). */
   exportFinance: async (format: "xlsx" | "pdf", doc: unknown): Promise<Blob> => {

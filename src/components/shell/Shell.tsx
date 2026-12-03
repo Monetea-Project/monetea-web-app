@@ -98,7 +98,7 @@ export function Shell({
   const inDocs = docs.some((d) => d.id === active);
   const activeTab = [...tabs, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-paper text-ink">
+    <div className="relative flex h-screen flex-col overflow-hidden bg-paper text-ink">
       {/* title bar */}
       {/* app-drag: baris ini menyeret jendela (desktop) · app-titlebar: ruang kanan untuk tombol _ □ X */}
       <div className="app-drag app-titlebar grid h-9 shrink-0 grid-cols-[1fr_minmax(0,36rem)_1fr] items-center border-b border-fog bg-chrome pl-2">
@@ -176,14 +176,14 @@ export function Shell({
 
         {/* sidebar */}
         {/* flex kolom: bagian ber-`mt-auto` (mis. widget Pasar) menempel di bawah sidebar */}
-        {sideOpen && <aside className="flex w-64 shrink-0 flex-col overflow-y-auto border-r border-fog bg-chrome">{sidebar}</aside>}
+        {sideOpen && <aside className="relative flex w-64 shrink-0 flex-col overflow-y-auto border-r border-fog bg-chrome">{sidebar}</aside>}
 
         {/* editor */}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-6 shrink-0 items-center gap-1.5 px-4 text-xs text-umber">
             <span>{root}</span><span aria-hidden>›</span><span className="text-ink">{activeTab.label}</span>
           </div>
-          <main className="min-h-0 flex-1 overflow-y-auto px-6 pb-10 pt-2 lg:px-10">
+          <main className="relative min-h-0 flex-1 overflow-y-auto px-6 pb-10 pt-2 lg:px-10">
             <div className="mx-auto max-w-[88rem]">{children}</div>
           </main>
         </div>

@@ -137,5 +137,20 @@ export function cleanFinance(raw: unknown) {
     .filter((d) => d && typeof d.id === "string" && typeof d.pid === "string" && d.pid && typeof d.due === "string" && day.test(d.due) && typeof d.amount === "number" && Number.isFinite(d.amount) && d.amount >= 0 && d.amount < 1e13)
     .slice(0, 5000)
     .map((d) => ({ id: String(d.id).slice(0, 40), pid: String(d.pid).slice(0, 40), due: d.due as string, amount: Math.round(d.amount as number) }));
-  return { transactions, balances, budget, spelling, dues };
+  // Tujuan Keuangan (urutan = prioritas): nama + nominal wajib; keterangan, tenggat "YYYY-MM", tanggal tercapai opsional
+  const rawGoal = Array.isArray((raw as { goals?: unknown })?.goals) ? ((raw as { goals: unknown[] }).goals) : [];
+  const goals = rawGoal
+    .map((g) => g as Record<string, unknown>)
+    .filter((g) => g && typeof g.id === "string" && typeof g.name === "string" && g.name.trim() && typeof g.amount === "number" && Number.isFinite(g.amount) && g.amount > 0 && g.amount < 1e13)
+    .slice(0, 500)
+    .map((g) => ({
+      id: String(g.id).slice(0, 40),
+      name: (g.name as string).replace(/\s+/g, " ").trim().slice(0, 80),
+      ...(typeof g.note === "string" && g.note.trim() ? { note: g.note.trim().slice(0, 120) } : {}),
+      amount: Math.round(g.amount as number),
+      ...(typeof g.target === "string" && /^\d{4}-\d{2}$/.test(g.target) ? { target: g.target } : {}),
+      ...(typeof g.doneAt === "string" && day.test(g.doneAt) ? { doneAt: g.doneAt } : {}),
+      createdAt: typeof g.createdAt === "string" && day.test(g.createdAt) ? g.createdAt : "",
+    }));
+  return { transactions, balances, budget, spelling, dues, goals };
 }

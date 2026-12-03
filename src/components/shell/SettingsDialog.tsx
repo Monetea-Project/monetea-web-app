@@ -5,6 +5,7 @@ import { useDim, useTheme } from "@/lib/theme";
 import { useCatPrefs } from "@/lib/cat-prefs";
 import { ACCENTS, useAccent } from "@/lib/accent";
 import { useChartStyle, type ChartStyle } from "@/lib/chart-style";
+import { SATURATIONS, SIGNAL, useSaturation, useSignal, type Saturation } from "@/lib/signal-color";
 
 /**
  * Pengaturan sebagai POP-UP di tengah layar: menu bagian + kotak cari di kiri, isi bagian di kanan.
@@ -35,10 +36,16 @@ const UI = {
   dimDarkMax: { en: "Pure black", id: "Hitam pekat" },
   accent: { en: "Accent colour", id: "Warna aksen" },
   accentDesc: { en: "Colour of buttons, tabs and highlights.", id: "Warna tombol, tab, dan sorotan." },
+  sat: { en: "Up / down colours", id: "Warna naik / turun" },
+  satDesc: { en: "Green and red for income, assets, expenses and debts — in charts, bars and numbers.", id: "Hijau dan merah untuk pemasukan, aset, pengeluaran, dan utang — di grafik, batang, dan angka." },
+  soft: { en: "Soft", id: "Lembut" },
+  vivid: { en: "Vivid", id: "Tegas" },
   chartType: { en: "Dashboard chart", id: "Jenis diagram dashboard" },
   chartTypeDesc: { en: "How income and expenses are drawn on the dashboard.", id: "Cara pemasukan dan pengeluaran digambar di dashboard." },
   line: { en: "Line", id: "Garis" },
   lineDesc: { en: "Income vs expenses per period.", id: "Pemasukan vs pengeluaran per periode." },
+  area: { en: "Area", id: "Area" },
+  areaDesc: { en: "Smooth curves, shaded income, dashed expenses.", id: "Kurva halus, pemasukan berarsir, pengeluaran putus-putus." },
   candle: { en: "Candlestick", id: "Candlestick" },
   candleDesc: { en: "Balance per period, trading style. Hover a candle for open / high / low / close.", id: "Saldo per periode, gaya trading. Arahkan kursor ke lilin untuk buka / tertinggi / terendah / tutup." },
   lang: { en: "Interface language", id: "Bahasa antarmuka" },
@@ -96,7 +103,22 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 
 /** Pratinjau mini jenis diagram (dipakai di kartu pilihan). */
 function ChartPreview({ kind }: { kind: ChartStyle }) {
-  const G = "#059669", R = "#e11d48";
+  const { pos: G, neg: R } = useSignal();
+  if (kind === "area") {
+    return (
+      <svg aria-hidden viewBox="0 0 120 56" className="h-14 w-full">
+        <defs>
+          <linearGradient id="settings-area-prev" x1="0" x2="0" y1="0" y2="1">
+            <stop offset="0%" stopColor={G} stopOpacity="0.35" />
+            <stop offset="100%" stopColor={G} stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        <path d="M6,40 C14,40 22,28 30,28 C38,28 46,36 54,34 C62,32 70,16 78,16 C86,16 94,24 102,22 C108,20 112,14 116,12 L116,52 L6,52 Z" fill="url(#settings-area-prev)" />
+        <path d="M6,40 C14,40 22,28 30,28 C38,28 46,36 54,34 C62,32 70,16 78,16 C86,16 94,24 102,22 C108,20 112,14 116,12" fill="none" stroke={G} strokeWidth="2.5" />
+        <path d="M6,46 C14,46 22,42 30,42 C38,42 46,26 54,26 C62,26 70,36 78,36 C86,36 94,30 102,30 C108,30 112,34 116,34" fill="none" stroke={R} strokeWidth="2" strokeDasharray="4 4" />
+      </svg>
+    );
+  }
   if (kind === "line") {
     return (
       <svg aria-hidden viewBox="0 0 120 56" className="h-14 w-full">
@@ -130,6 +152,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [dim, setDim] = useDim(theme);
   const catPrefs = useCatPrefs();
   const [accent, setAccent] = useAccent();
+  const [sat, setSat] = useSaturation();
   const [chartStyle, setChartStyle] = useChartStyle();
   const [section, setSectionState] = useState<SectionId>(lastSection);
   const setSection = (s: SectionId) => { lastSection = s; setSectionState(s); };
@@ -221,11 +244,32 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
       ),
     },
     {
-      section: "chart", key: "chartType", find: `${t("chartType")} ${t("chartTypeDesc")} ${t("line")} ${t("candle")} ${t("candleDesc")} grafik chart diagram trading`,
+      section: "appearance", key: "saturation", find: `${t("sat")} ${t("satDesc")} ${t("soft")} ${t("vivid")} saturasi saturation hijau merah green red warna`,
+      node: (
+        <Row title={t("sat")} desc={t("satDesc")}>
+          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("sat")}>
+            {SATURATIONS.map((s: Saturation) => {
+              const c = SIGNAL[s][theme];
+              return (
+                <button key={s} type="button" role="radio" aria-checked={sat === s} className={seg(sat === s)} onClick={() => setSat(s)}>
+                  <span aria-hidden className="inline-flex gap-0.5 align-middle">
+                    <i className="inline-block h-3 w-3 rounded-sm" style={{ background: c.pos }} />
+                    <i className="inline-block h-3 w-3 rounded-sm" style={{ background: c.neg }} />
+                  </span>{" "}
+                  {t(s)}
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "chart", key: "chartType", find: `${t("chartType")} ${t("chartTypeDesc")} ${t("line")} ${t("area")} ${t("areaDesc")} ${t("candle")} ${t("candleDesc")} grafik chart diagram trading kurva`,
       node: (
         <Row title={t("chartType")} desc={t("chartTypeDesc")}>
-          <div className="flex gap-3" role="radiogroup" aria-label={t("chartType")}>
-            {(["line", "candle"] as const).map((k) => {
+          <div className="flex flex-wrap justify-end gap-3" role="radiogroup" aria-label={t("chartType")}>
+            {(["line", "area", "candle"] as const).map((k) => {
               const on = chartStyle === k;
               return (
                 <button
@@ -241,7 +285,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                     {t(k)}
                     <span aria-hidden className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] ${on ? "border-brass bg-brass text-on-brass" : "border-fog"}`}>{on ? "✓" : ""}</span>
                   </span>
-                  <span className="mt-0.5 block text-[11.5px] leading-snug text-umber">{t(k === "line" ? "lineDesc" : "candleDesc")}</span>
+                  <span className="mt-0.5 block text-[11.5px] leading-snug text-umber">{t(k === "line" ? "lineDesc" : k === "area" ? "areaDesc" : "candleDesc")}</span>
                 </button>
               );
             })}

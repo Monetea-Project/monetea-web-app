@@ -5,6 +5,7 @@ import { FinanceChart } from "@/components/finance/FinanceChart";
 import { GlossaryView, GuideView } from "@/components/finance/GuideViews";
 import { LearnView, type DocTarget } from "@/components/finance/LearnView";
 import { TipsPanel } from "@/components/finance/TipsPanel";
+import { NowPanel, type NowData, type NowTab } from "@/components/finance/NowPanel";
 import { buildTips, generalTips, type Tip } from "@/lib/tips";
 import { Combo, DefaultCatsFooter } from "@/components/finance/Combo";
 import { catKey, loadCatPrefs, useCatPrefs } from "@/lib/cat-prefs";
@@ -14,7 +15,11 @@ import { GroupAllButtons, GroupToggle } from "@/components/finance/RowGroups";
 import { groupRows, useOpenGroups } from "@/lib/finance-groups";
 import { addPurchase, deleteTx as deleteFrom, editDropsAsset, editPurchase, failed, makePayment, noSchedule, purchaseLocked, type CreditError, type Result as BooksResult } from "@/lib/finance-credit";
 import { MonthlyCharts } from "@/components/finance/MonthlyCharts";
+import { useSignal } from "@/lib/signal-color";
 import { MarketWidget } from "@/components/finance/MarketWidget";
+import { CategorySummary } from "@/components/finance/CategorySummary";
+import { GoalsView } from "@/components/finance/GoalsView";
+import { avgSurplus, planGoals, type Goal } from "@/lib/finance-goals";
 import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
 import { allocateActuals, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
@@ -39,7 +44,7 @@ import { useServerNow, wibDate } from "@/lib/server-time";
 // dan BUKU KAS (form catat: 4 jenis + pos Dari/Ke → saldo pos Wealth ikut bergeser). Aset & kewajiban diisi di tab WEALTH SYSTEM (tabel per golongan). Semua teks lewat kamus `fin.*` (5 bahasa).
 
 // Urutan tab (kiri → kanan); Buku Kas selalu PALING KANAN. Kamus Ejaan (dictionary) = daftar ejaan baku, tidak ikut ekspor.
-const TABS = ["dashboard", "cashflow", "wealth", "journal", "dictionary", "ledger", "learn", "guide", "glossary"] as const;
+const TABS = ["dashboard", "cashflow", "wealth", "journal", "goals", "dictionary", "ledger", "learn", "guide", "glossary"] as const;
 type Tab = (typeof TABS)[number];
 const DOC_TABS: Tab[] = ["learn", "guide", "glossary"]; // tombol buku di activity bar membuka Belajar (pintu ke Panduan & Glosarium)
 const TAB_LABEL: Record<Tab, DictKey> = {
@@ -47,6 +52,7 @@ const TAB_LABEL: Record<Tab, DictKey> = {
   cashflow: "fin.tab.cashflow",
   wealth: "fin.tab.wealth",
   journal: "fin.tab.journal",
+  goals: "fin.tab.goals",
   dictionary: "fin.tab.dictionary",
   ledger: "fin.tab.ledger",
   learn: "fin.tab.learn",
@@ -55,7 +61,7 @@ const TAB_LABEL: Record<Tab, DictKey> = {
 };
 
 /** Nama tempat pemakaian tulisan (tab Kamus Ejaan). */
-const TAB_ICON: Record<Tab, string> = { dashboard: "▦", cashflow: "⇅", wealth: "◈", journal: "✎", dictionary: "Aa", ledger: "☰", learn: "✦", guide: "?", glossary: "§" };
+const TAB_ICON: Record<Tab, string> = { dashboard: "▦", cashflow: "⇅", wealth: "◈", journal: "✎", goals: "◎", dictionary: "Aa", ledger: "☰", learn: "✦", guide: "?", glossary: "§" };
 const FIELD_LABEL: Record<SpellField, DictKey> = { item: "fin.cf.item", sub: "fin.cf.sub", category: "fin.category", pos: "fin.d.field.pos" };
 
 const field = "w-full border border-fog bg-paper px-2 py-1.5 text-base";
@@ -344,11 +350,16 @@ export default function FinancePage() {
 
   const tab = useSyncExternalStore(subscribeHash, readTab, () => "dashboard" as Tab);
   const now = useServerNow();
+  const signal = useSignal(); // warna naik/turun (Pengaturan → Tampilan)
   const td = now != null ? wibDate(now) : null;
   const todayIso = td ? `${td.y}-${String(td.m + 1).padStart(2, "0")}-${String(td.d).padStart(2, "0")}` : "";
 
   const [txs, setTxs] = useState<FinanceTx[] | null>(null);
   const [dues, setDues] = useState<DebtDue[]>([]); // tagihan utang berjadwal (Cash Flow → Debt payments)
+  const [goals, setGoals] = useState<Goal[]>([]); // Tujuan Keuangan (urutan = prioritas)
+  // Tujuan: ikutkan Investasi ke kas bebas — dipakai tab Tujuan DAN panel kanan (Tujuan #1), jadi state-nya di sini
+  const [goalsInv, setGoalsInvState] = useState(() => { try { return localStorage.getItem("finance-goals-inv") === "1"; } catch { return false; } });
+  const setGoalsInv = (v: boolean) => { try { localStorage.setItem("finance-goals-inv", v ? "1" : "0"); } catch { /* */ } setGoalsInvState(v); };
   const [ddFrom, setDdFrom] = useState(""); // Debt payments → "Bayar dari" (pos kas)
   const [balances, setBalances] = useState<BalanceItem[]>([]); // posisi aset / kewajiban per bulan
   const [budget, setBudget] = useState<BudgetLine[]>([]); // anggaran Monthly Cash Flow (berantai: lihat budgetAt)
@@ -416,8 +427,10 @@ export default function FinancePage() {
         setSpelling(spellNew);
         const duesNew = Array.isArray(d.dues) ? (d.dues as DebtDue[]) : [];
         setDues(duesNew);
+        const goalsNew = Array.isArray(d.goals) ? (d.goals as Goal[]) : [];
+        setGoals(goalsNew);
         revRef.current = d.rev ?? "";
-        syncedRef.current = JSON.stringify({ transactions: txsNew, balances: bal, budget: budgetNew, spelling: spellNew, dues: duesNew });
+        syncedRef.current = JSON.stringify({ transactions: txsNew, balances: bal, budget: budgetNew, spelling: spellNew, dues: duesNew, goals: goalsNew });
         setStatus("ok");
       })
       .catch(() => setStatus("error"));
@@ -451,14 +464,14 @@ export default function FinancePage() {
   }, [saveNow]);
   // SIMPAN SAAT JENDELA DITUTUP: Electron (electron/main.ts) memanggil window.__kasbookFlush lalu menunggu hasilnya
   // sebelum menutup → perubahan yang masih dalam jeda 0,5 dtk tidak hilang.
-  const latestRef = useRef({ txs, balances, budget, spelling, dues, status });
-  latestRef.current = { txs, balances, budget, spelling, dues, status };
+  const latestRef = useRef({ txs, balances, budget, spelling, dues, goals, status });
+  latestRef.current = { txs, balances, budget, spelling, dues, goals, status };
   // ANTREAN SIMPAN: semua penyimpanan (otomatis, Ctrl+S, tutup jendela) berjalan SATU PER SATU, dan versi berkas (revRef)
   // SELALU dicatat dari tiap simpan yang berhasil. Dulu: perubahan baru saat simpan masih berjalan membuat hasil simpan
   // itu diabaikan → simpan berikutnya membawa versi lama → server menolak ("berkas berubah") → penyimpanan berhenti.
   const saveChain = useRef<Promise<unknown>>(Promise.resolve());
   type SaveResult = { ok: boolean; stale?: boolean; skipped?: boolean };
-  const persist = useCallback((payload: { transactions: FinanceTx[]; balances: BalanceItem[]; budget: BudgetLine[]; spelling: SpellEntry[]; dues: DebtDue[] }): Promise<SaveResult> => {
+  const persist = useCallback((payload: { transactions: FinanceTx[]; balances: BalanceItem[]; budget: BudgetLine[]; spelling: SpellEntry[]; dues: DebtDue[]; goals: Goal[] }): Promise<SaveResult> => {
     const run = async (): Promise<SaveResult> => {
       const snapshot = JSON.stringify(payload);
       if (snapshot === syncedRef.current) return { ok: true, skipped: true };
@@ -478,26 +491,26 @@ export default function FinancePage() {
     w.__kasbookFlush = async () => {
       const L = latestRef.current;
       if (L.txs == null || L.status === "stale") return;
-      await persist({ transactions: L.txs, balances: L.balances, budget: L.budget, spelling: L.spelling, dues: L.dues });
+      await persist({ transactions: L.txs, balances: L.balances, budget: L.budget, spelling: L.spelling, dues: L.dues, goals: L.goals });
     };
     return () => { delete w.__kasbookFlush; };
   }, [persist]);
   const dirty = useMemo(
-    () => txs != null && JSON.stringify({ transactions: txs, balances, budget, spelling, dues }) !== syncedRef.current,
+    () => txs != null && JSON.stringify({ transactions: txs, balances, budget, spelling, dues, goals }) !== syncedRef.current,
     // status ikut: berubah setelah simpan berhasil (syncedRef bukan state)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [txs, balances, budget, spelling, dues, status, retry],
+    [txs, balances, budget, spelling, dues, goals, status, retry],
   );
   useEffect(() => {
     if (txs == null || status === "stale") return;
     // tidak ada perubahan nyata sejak dimuat/disimpan → JANGAN menulis berkas (dulu: membuka halaman saja sudah menimpa berkas)
-    const snapshot = JSON.stringify({ transactions: txs, balances, budget, spelling, dues });
+    const snapshot = JSON.stringify({ transactions: txs, balances, budget, spelling, dues, goals });
     if (snapshot === syncedRef.current) return;
     const urgent = flushSeen.current !== flush;
     flushSeen.current = flush;
     let alive = true;
     const id = setTimeout(() => {
-      void persist({ transactions: txs, balances, budget, spelling, dues }).then((r) => {
+      void persist({ transactions: txs, balances, budget, spelling, dues, goals }).then((r) => {
         // hasil simpan SELALU dicatat (di persist); status hanya diperbarui oleh simpan yang masih terbaru
         if (r.ok) {
           if (alive) setStatus("ok");
@@ -513,7 +526,7 @@ export default function FinancePage() {
       alive = false;
       clearTimeout(id);
     };
-  }, [txs, balances, budget, spelling, dues, retry, status, flush, persist]);
+  }, [txs, balances, budget, spelling, dues, goals, retry, status, flush, persist]);
 
   // Escape menutup panel Ubah
   useEffect(() => {
@@ -876,7 +889,7 @@ export default function FinancePage() {
               ))}
             </tr>
             <tr className="border-t border-fog">
-              <th className="px-2 py-1.5 text-left text-xs text-umber">{t["fin.changeRow"]}</th>
+              <th className="px-2 py-1.5 text-left text-xs text-umber" title={t["fin.changeRowHint"]}>{t["fin.changeRow"]}</th>
               {change.map((c, i) => (
                 <td key={i} className={`px-2 py-1.5 text-right text-xs ${c > 0 ? (goodUp ? "text-olive" : "text-red-800") : c < 0 ? (goodUp ? "text-red-800" : "text-olive") : "text-umber"}`}>
                   {fmt.pct.format(c)}
@@ -1004,7 +1017,7 @@ export default function FinancePage() {
             </tbody>
           </table>
         </div>
-        <MonthlyCharts values={values} color={kind === "asset" ? "#059669" : "#e11d48"} title={t[title]} />
+        <MonthlyCharts values={values} color={kind === "asset" ? signal.pos : signal.neg} title={t[title]} />
         {monthTable(kind === "asset" ? "fin.assetGrowth" : "fin.liabilityGrowth", values, monthlyChange(values, prevDec), [["fin.latest", latest], ["fin.average", avg]], kind === "asset", false)}
       </section>
     );
@@ -1822,8 +1835,8 @@ export default function FinancePage() {
         <p className="mt-2 text-xs text-umber">{t["fin.w.note"]}</p>
         <p className="mt-1 text-xs text-umber">{t["fin.w.carryNote"]}</p>
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          {shareList("fin.assets", byGroup, "#059669")}
-          {shareList("fin.liabilities", byDebt, "#e11d48")}
+          {shareList("fin.assets", byGroup, signal.pos)}
+          {shareList("fin.liabilities", byDebt, signal.neg)}
         </div>
 
 
@@ -1909,6 +1922,32 @@ export default function FinancePage() {
           </table>
         </div>
       </>
+    );
+  };
+  /** TUJUAN KEUANGAN — selalu memakai posisi BULAN BERJALAN (bukan bulan yang dibuka): kas bebas = kas dapat dipakai di
+   *  Aset Lancar − tagihan − sisa anggaran Pengeluaran bulan ini (hitungan sama dengan Sisa Aman, tanpa Investasi). */
+  const goalsView = () => {
+    if (!todayIso) return null;
+    const pos = posAt(thisMonth);
+    const lines = budgetAt(budget, thisMonth).lines;
+    const { actual } = allocateActuals(lines, cfBudgetTxs(all), thisMonth, spelling);
+    const o = monthOutlook({ ym: thisMonth, today: todayIso, txs: all, dues, lines, actual, positions: pos });
+    const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
+    return (
+      <GoalsView
+        t={t}
+        money={(n) => fmt.money.format(n)}
+        monthLabel={(m) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(0, 4)}`}
+        asOf={new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${todayIso}T00:00:00Z`))}
+        thisMonth={thisMonth}
+        todayIso={todayIso}
+        goals={goals}
+        onChange={setGoals}
+        cash={{ usable: usableIn("current"), bills: o.billsLeft, budget: o.budgetLeft, inv: usableIn("investment") }}
+        surplus={avgSurplus(all, thisMonth)}
+        useInv={goalsInv}
+        onUseInv={setGoalsInv}
+      />
     );
   };
   /** KAMUS EJAAN — ejaan baku untuk Item, Sub-item, Kategori & nama pos (lihat makeSpeller di finance.ts). Tulisan yang dianggap
@@ -2283,6 +2322,77 @@ export default function FinancePage() {
   const toggleTips = () => setTipsOpen((o) => { try { localStorage.setItem("finance-tips-open", o ? "0" : "1"); } catch { /* */ } return !o; });
   const hideTip = (id: string) => setHiddenTips((h) => { const n = [...h.filter((x) => x !== id), id].slice(-300); try { localStorage.setItem("finance-tips-hidden", JSON.stringify(n)); } catch { /* */ } return n; });
   const restoreTips = () => { const ids = new Set([...situational, ...generalTips(tipsLang, todayIso)].map((x) => x.id)); setHiddenTips((h) => { const n = h.filter((x) => !ids.has(x)); try { localStorage.setItem("finance-tips-hidden", JSON.stringify(n)); } catch { /* */ } return n; }); };
+  // ── KEADAAN BULAN INI di bawah saran (NowPanel) — juga selalu BULAN BERJALAN; hitungan sama dengan Arus Kas & Tujuan ──
+  const nowData: NowData | null = (() => {
+    if (!tipsOpen || !vault || txs == null || !todayIso) return null;
+    const pos = posAt(thisMonth);
+    const lines = budgetAt(budget, thisMonth).lines;
+    const { actual } = allocateActuals(lines, cfBudgetTxs(all), thisMonth, spelling);
+    const o = monthOutlook({ ym: thisMonth, today: todayIso, txs: all, dues, lines, actual, positions: pos });
+    const outLines = lines.filter((l) => cfType(l.section) === "out");
+    const T = (l: BudgetLine) => l.qty * l.price;
+    // kategori = Item anggaran (dijumlah bila Item sama di beberapa baris/Sub-item)
+    const byItem = new Map<string, { name: string; used: number; budget: number }>();
+    for (const l of outLines) {
+      const name = l.item.trim() || l.sub.trim() || "—";
+      const k = looseKey(name) || name;
+      const c = byItem.get(k) ?? { name, used: 0, budget: 0 };
+      c.used += actual.get(l.id) ?? 0;
+      c.budget += T(l);
+      byItem.set(k, c);
+    }
+    const cats = [...byItem.values()].filter((c) => c.budget > 0).sort((a, b) => b.used / b.budget - a.used / a.budget).slice(0, 3);
+    // tagihan: yang lewat jatuh tempo + sampai 7 hari ke depan (dalam bulan berjalan)
+    const d7 = new Date(Date.parse(`${todayIso}T00:00:00Z`) + 7 * 86_400_000).toISOString().slice(0, 10);
+    const bills = o.bills.filter((b) => b.date <= d7).map((b) => ({ key: b.key, name: billName(b, thisMonth), date: b.date, left: b.left }));
+    // tujuan #1: kas bebas sama dengan tab Tujuan (ikutkan Investasi mengikuti pilihan di tab itu)
+    const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
+    const kas = usableIn("current") - o.billsLeft - o.budgetLeft + (goalsInv ? usableIn("investment") : 0);
+    const goal = planGoals(goals, kas, avgSurplus(all, thisMonth).avg, thisMonth).find((r) => r.status !== "done") ?? null;
+    return {
+      day: Number(todayIso.slice(8, 10)),
+      daysInMonth: o.daysInMonth,
+      daysLeft: o.daysLeft,
+      budget: outLines.reduce((s, l) => s + T(l), 0),
+      spent: outLines.reduce((s, l) => s + (actual.get(l.id) ?? 0), 0),
+      safe: o.safe,
+      income: monthTotal(all, thisMonth, "in"),
+      expense: monthTotal(all, thisMonth, "out"),
+      bills,
+      cats,
+      goal,
+      cashPos: pos.filter((p) => p.kind === "asset" && p.group === "current").map((p) => ({ pid: p.pid, label: posLabel(p) })),
+    };
+  })();
+  const openFromPanel = (target: NowTab, shot?: string) => {
+    setYm(thisMonth);
+    setTab(target);
+    if (shot) for (const ms of [80, 300, 700]) setTimeout(() => document.querySelector(`[data-shot="${shot}"]`)?.scrollIntoView({ block: "start" }), ms);
+  };
+  /** CATAT CEPAT dari panel kanan: pemasukan/pengeluaran tanggal hari ini lewat pos kas terpilih (kolom jurnal ikut terisi) */
+  const quickAdd = (type: "in" | "out", amount: number, category: string, pid: string): boolean => {
+    if (!todayIso || now == null || !(amount > 0) || !category.trim()) return false;
+    const cash = posAt(thisMonth).find((p) => p.pid === pid);
+    const isJago = !!cash && /jago/i.test(cash.name);
+    const isBsi = !!cash && /^bsi$/i.test(cash.name.trim());
+    const tx: FinanceTx = {
+      id: crypto.randomUUID().slice(0, 12),
+      ts: new Date(now).toISOString(),
+      date: todayIso,
+      type,
+      from: type === "out" ? cash?.pid : undefined,
+      to: type === "in" ? cash?.pid : undefined,
+      category: speller.canon(category),
+      amount,
+      note: "",
+      qty: 1,
+      account: cash?.name || undefined,
+      jagoPocket: isJago ? cash!.sub || undefined : undefined,
+      bsiAccount: isBsi ? cash!.sub || undefined : undefined,
+    };
+    setTxs([...all, tx]);
+    return true;
+  };
   /** aksi tips: buka tab yang sesuai di BULAN BERJALAN, lalu gulir ke bagian [data-shot] bila ada */
   const tipAction = (tip: Tip) => {
     if (!tip.action) return;
@@ -2346,7 +2456,22 @@ export default function FinancePage() {
       active={tab}
       onTab={(id) => setTab(id as Tab)}
       // sidebar kanan = Saran untukmu (toggle di title bar; titik merah bila ada saran penting). Simpan ada di File → Simpan (Ctrl+S).
-      aside={<TipsPanel lang={tipsLang} tips={shownTips} hiddenCount={hiddenNow} onDismiss={hideTip} onRestore={restoreTips} onAction={tipAction} onClose={toggleTips} />}
+      aside={
+        <TipsPanel lang={tipsLang} tips={shownTips} hiddenCount={hiddenNow} onDismiss={hideTip} onRestore={restoreTips} onAction={tipAction} onClose={toggleTips}>
+          {nowData && (
+            <NowPanel
+              lang={tipsLang}
+              today={todayIso}
+              data={nowData}
+              money={(n) => fmt.money.format(n)}
+              monthShort={(iso) => fmt.monthShort.format(ymDate(iso.slice(0, 7)))}
+              monthLabel={(m) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(0, 4)}`}
+              onOpen={openFromPanel}
+              onQuickAdd={quickAdd}
+            />
+          )}
+        </TipsPanel>
+      }
       asideOpen={tipsOpen}
       onAsideToggle={toggleTips}
       asideLabel={(tipsLang === "id" ? "Saran untukmu" : "For you") + (urgentTips ? (tipsLang === "id" ? ` — ${urgentTips} penting` : ` — ${urgentTips} important`) : "")}
@@ -2459,11 +2584,16 @@ export default function FinancePage() {
             </div>
           </section>
 
-          {/* 5. ringkasan pemasukan & pengeluaran — sumber data menyusul */}
-          <section className="mt-10 text-center">
-            <h2 className="type-title-lg font-display">{t["fin.ieSummary"]}</h2>
-            <p className="mt-2 text-sm text-umber">{t["fin.ieSoon"]}</p>
-          </section>
+          {/* 5. ringkasan pemasukan & pengeluaran per kategori bulan terpilih (vs rata-rata 3 bulan, tren 6 bulan) */}
+          <CategorySummary
+            t={t}
+            txs={all}
+            ym={sMonth}
+            dict={spelling}
+            locale={loc}
+            money={(n) => fmt.money.format(n)}
+            monthLabel={(m) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(0, 4)}`}
+          />
 
           {/* 6. neraca saldo (saldo akumulatif) tahun terpilih */}
           <section className="mt-10">
@@ -2514,6 +2644,7 @@ export default function FinancePage() {
       {tab === "cashflow" && cashflowView()}
       {tab === "wealth" && wealthView()}
       {tab === "journal" && journalView()}
+      {tab === "goals" && goalsView()}
       {tab === "dictionary" && dictionaryView()}
       {tab === "learn" && <LearnView lang={lang} onOpen={openDoc} />}
       {tab === "guide" && <GuideView lang={lang} onBack={() => setTab("learn")} />}

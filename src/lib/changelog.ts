@@ -7,6 +7,44 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "1.1.0",
+    date: "2026-12-03",
+    items: [
+      {
+        icon: "◎",
+        title: { en: "Financial goals", id: "Tujuan keuangan" },
+        text: {
+          en: "List what you're saving for, in priority order. Free cash fills goal #1 first, then the next; see when each is reached and how much to save per month.",
+          id: "Catat yang sedang kamu tabung, urut prioritas. Kas bebas mengisi tujuan #1 dulu, lalu berikutnya; lihat kapan tiap tujuan tercapai dan berapa yang perlu ditabung per bulan.",
+        },
+      },
+      {
+        icon: "◧",
+        title: { en: "This month at a glance", id: "Keadaan bulan ini" },
+        text: {
+          en: "The right panel now shows spending pace, bills in the next 7 days, budgets running low, your top goal and a quick entry box.",
+          id: "Panel kanan kini menampilkan laju belanja, tagihan 7 hari ke depan, anggaran yang hampir habis, tujuan utama, dan kotak catat cepat.",
+        },
+      },
+      {
+        icon: "▤",
+        title: { en: "Income & expenses by category", id: "Pemasukan & pengeluaran per kategori" },
+        text: {
+          en: "The dashboard compares each category with your 3-month average and shows which spending rose or fell most.",
+          id: "Dasbor membandingkan tiap kategori dengan rata-rata 3 bulan dan menunjukkan pengeluaran yang paling naik atau turun.",
+        },
+      },
+      {
+        icon: "▮",
+        title: { en: "Area chart & colour choice", id: "Grafik area & pilihan warna" },
+        text: {
+          en: "A new area chart style with hover details, and Soft or Vivid colours for up and down in Settings → Appearance.",
+          id: "Gaya grafik area baru dengan rincian saat kursor diarahkan, serta warna naik/turun Lembut atau Tegas di Pengaturan → Tampilan.",
+        },
+      },
+    ],
+  },
+  {
     version: "1.0.0",
     date: "2026-12-02",
     items: [
