@@ -1,4 +1,5 @@
 // Pemanggil API vault (server/vault.ts) + jembatan desktop (electron/preload.ts).
+import { BRAND } from "@/lib/brand";
 
 export type Vault = { id: string; name: string; path: string };
 export type RecentVault = { path: string; name: string; openedAt: string; missing: boolean };
@@ -40,7 +41,7 @@ export const vaultApi = {
       throw new Error(j?.message ?? `Backup gagal (${r.status}).`);
     }
     const cd = r.headers.get("Content-Disposition") ?? "";
-    const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(cd)?.[1] ?? "Kasbook-backup.zip");
+    const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(cd)?.[1] ?? `${BRAND}-backup.zip`);
     const url = URL.createObjectURL(await r.blob());
     const a = Object.assign(document.createElement("a"), { href: url, download: name });
     document.body.append(a);

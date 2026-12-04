@@ -1,6 +1,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import https from "node:https";
 import path from "node:path";
+import { BRAND } from "../src/lib/brand.ts";
+import { configDir } from "./vault.ts";
 
 // WIDGET PASAR (sidebar). Hanya MEMBACA harga publik — tidak ada data pengguna yang dikirim. Sumber gratis tanpa kunci API:
 //  · kurs USD/SGD/EUR → IDR: Frankfurter (kurs harian Bank Sentral Eropa, hari kerja)        [resmi]
@@ -32,10 +34,10 @@ export type Market = {
 };
 type Store = { last?: Market; at?: Partial<Record<Section, number>>; days?: Record<string, { gold: number; silver: number }> };
 
-const file = () => path.join(process.env.KASBOOK_CONFIG_DIR ?? path.join(process.cwd(), ".kasbook"), "market.json");
+const file = () => path.join(configDir(), "market.json");
 const load = (): Store => { try { return existsSync(file()) ? (JSON.parse(readFileSync(file(), "utf-8")) as Store) : {}; } catch { return {}; } };
 const save = (s: Store) => { try { mkdirSync(path.dirname(file()), { recursive: true }); writeFileSync(file(), JSON.stringify(s)); } catch { /* cadangan saja */ } };
-const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36 Kasbook";
+const UA = `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140 Safari/537.36 ${BRAND}`;
 
 async function get(url: string, kind: "json" | "text" = "json"): Promise<unknown> {
   const r = await fetch(url, { signal: AbortSignal.timeout(10_000), headers: { Accept: kind === "json" ? "application/json" : "text/html", "User-Agent": UA } });

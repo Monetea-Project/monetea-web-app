@@ -2,6 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync,
 import os from "node:os";
 import path from "node:path";
 import JSZip from "jszip";
+import { BRAND } from "../src/lib/brand.ts";
 
 // ── VAULT ──
 // Satu vault = satu FOLDER berisi semua data satu buku keuangan → backup cukup menyalin folder itu.
@@ -10,10 +11,14 @@ import JSZip from "jszip";
 //   <vault>/settings.json  pengaturan milik vault (mis. saran kategori)
 //   <vault>/backups/       salinan otomatis finance.json, satu per hari, 14 terakhir disimpan
 // Konfigurasi APLIKASI (daftar vault terakhir, buka-otomatis) ada di luar vault: <config>/config.json.
-//   config = env KASBOOK_CONFIG_DIR (Electron: folder userData) · bawaan dev: <proyek>/.kasbook
+//   config = env MONETEA_CONFIG_DIR, atau nama lama KASBOOK_CONFIG_DIR (Electron: folder userData = %APPDATA%\Finance)
+//            · bawaan dev: <proyek>/.monetea (atau <proyek>/.kasbook bila folder lama itu yang sudah ada)
 // MIGRASI: folder data lama (env FINANCE_DATA_DIR / <proyek>/data) yang berisi finance.json dijadikan vault pertama
 // (hanya menambah kasbook.json; tidak ada berkas yang dipindah atau dihapus).
 
+// KOMPATIBILITAS: nama berkas penanda SENGAJA tetap "kasbook.json" walau aplikasi sudah bernama Monetea.
+// Semua vault buatan Kasbook berisi berkas ini, dan backup .zip lama juga menyimpannya. Mengganti namanya berarti
+// vault lama tidak dikenali lagi (atau harus dimigrasi). Isinya (app, nama vault) boleh berubah; NAMA BERKASNYA JANGAN.
 export const MARKER = "kasbook.json";
 export const DATA = "finance.json";
 export const SETTINGS = "settings.json";
@@ -27,7 +32,15 @@ export type VaultInfo = { id: string; name: string; path: string };
 type Recent = { path: string; name: string; openedAt: string };
 type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean };
 
-const configDir = () => process.env.KASBOOK_CONFIG_DIR ?? path.join(process.cwd(), ".kasbook");
+/** Folder konfigurasi aplikasi. Env baru MONETEA_CONFIG_DIR; nama lama KASBOOK_CONFIG_DIR tetap diterima (KOMPATIBILITAS).
+ *  Mode dev tanpa env: <proyek>/.monetea, kecuali folder lama <proyek>/.kasbook sudah ada dan .monetea belum. */
+export function configDir(): string {
+  const env = process.env.MONETEA_CONFIG_DIR || process.env.KASBOOK_CONFIG_DIR;
+  if (env) return env;
+  const dev = path.join(process.cwd(), ".monetea");
+  const devOld = path.join(process.cwd(), ".kasbook");
+  return !existsSync(dev) && existsSync(devOld) ? devOld : dev;
+}
 const configFile = () => path.join(configDir(), "config.json");
 const legacyDir = () => process.env.FINANCE_DATA_DIR ?? path.join(process.cwd(), "data");
 
@@ -56,7 +69,7 @@ function readMarker(dir: string): { id: string; name: string } | null {
   }
 }
 function writeMarker(dir: string, name: string) {
-  const m = { app: "Kasbook", version: VERSION, id: newId(), name, createdAt: new Date().toISOString() };
+  const m = { app: BRAND, version: VERSION, id: newId(), name, createdAt: new Date().toISOString() };
   writeFileSync(path.join(dir, MARKER), JSON.stringify(m, null, 2) + "\n");
   return m;
 }
@@ -65,7 +78,7 @@ function writeMarker(dir: string, name: string) {
 function absDir(p: unknown): string {
   if (typeof p !== "string" || !p.trim()) throw new Error("Lokasi folder kosong.");
   const s = p.trim();
-  if (!path.isAbsolute(s)) throw new Error("Tulis lokasi folder lengkap, mis. D:\\Kasbook\\Pribadi.");
+  if (!path.isAbsolute(s)) throw new Error(`Tulis lokasi folder lengkap, mis. D:\\${BRAND}\\Pribadi.`);
   return path.resolve(s);
 }
 
@@ -81,7 +94,7 @@ function boot() {
   if (!c.migrated) {
     const old = legacyDir();
     if (existsSync(path.join(old, DATA))) {
-      const m = readMarker(old) ?? writeMarker(old, "Kasbook");
+      const m = readMarker(old) ?? writeMarker(old, BRAND);
       if (!c.recent.some((r) => path.resolve(r.path) === path.resolve(old))) c.recent.unshift({ path: old, name: m.name, openedAt: new Date().toISOString() });
     }
     c.migrated = true;
@@ -99,7 +112,7 @@ export function vaultState() {
     current,
     autoOpenLast: c.autoOpenLast,
     recent: c.recent.map((r) => ({ ...r, missing: !existsSync(path.join(r.path, MARKER)) })),
-    defaultParent: path.join(os.homedir(), "Documents", "Kasbook"),
+    defaultParent: path.join(os.homedir(), "Documents", BRAND),
     sep: path.sep,
   };
 }
@@ -116,7 +129,7 @@ export function openVault(p: unknown): VaultInfo {
   let m = readMarker(dir);
   if (!m) {
     // folder data lama (ada finance.json tanpa penanda) boleh dibuka → dijadikan vault
-    if (!existsSync(path.join(dir, DATA))) throw new Error("Folder ini bukan vault Kasbook (tidak ada kasbook.json).");
+    if (!existsSync(path.join(dir, DATA))) throw new Error(`Folder ini belum berisi vault ${BRAND} (tidak ada kasbook.json maupun finance.json). Coba pilih folder vault-nya langsung.`);
     m = writeMarker(dir, path.basename(dir));
   }
   current = { id: m.id, name: m.name, path: dir };
@@ -232,6 +245,8 @@ export function invoicePath(rawName: unknown): string | null {
 }
 
 // ── backup .zip & pulihkan ──
+// KOMPATIBILITAS: backup buatan Kasbook berisi kasbook.json + finance.json (+ settings.json, invoices/). Pemulihan hanya
+// mewajibkan finance.json dan selalu menulis penanda baru, jadi backup lama dan baru sama-sama bisa dipulihkan.
 const ZIP_FILES = [MARKER, DATA, SETTINGS];
 
 export async function backupZip(): Promise<{ name: string; buf: Buffer }> {
@@ -243,7 +258,7 @@ export async function backupZip(): Promise<{ name: string; buf: Buffer }> {
   if (existsSync(inv)) for (const f of readdirSync(inv)) if (invoicePath(f)) zip.file(`${INVOICES}/${f}`, readFileSync(path.join(inv, f)));
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
   const buf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
-  return { name: `${cleanName(current?.name) || "Kasbook"}-backup-${stamp}.zip`, buf };
+  return { name: `${cleanName(current?.name) || BRAND}-backup-${stamp}.zip`, buf };
 }
 
 export async function restoreZip(base64: unknown, parent: unknown, rawName: unknown): Promise<VaultInfo> {
@@ -252,7 +267,7 @@ export async function restoreZip(base64: unknown, parent: unknown, rawName: unkn
   if (!name) throw new Error("Nama vault kosong.");
   const zip = await JSZip.loadAsync(Buffer.from(base64, "base64"));
   const data = zip.file(DATA);
-  if (!data) throw new Error("Berkas ini bukan backup Kasbook (tidak ada finance.json).");
+  if (!data) throw new Error(`Berkas ini bukan backup ${BRAND} atau Kasbook (tidak ada finance.json di dalamnya).`);
   const json = await data.async("string");
   try { JSON.parse(json); } catch { throw new Error("finance.json di dalam backup rusak."); }
   const dir = path.join(absDir(parent), name);

@@ -4,17 +4,19 @@ import path from "node:path";
 import { BRAND } from "../src/lib/brand.ts";
 import { startServer } from "./server.ts";
 
-// Folder userData DIKUNCI ke "Finance" (nama lama). Sejak berganti nama jadi Kasbook (productName), Electron akan memakai
-// %APPDATA%\Kasbook → data lama tidak terbaca. Jangan hapus baris setPath ini.
+// KOMPATIBILITAS: folder userData DIKUNCI ke "Finance" (nama paling awal). productName sudah berganti dua kali (Kasbook,
+// lalu Monetea); tanpa baris ini Electron memakai %APPDATA%\Monetea → daftar vault terakhir, pengaturan, dan localStorage
+// (tema, bahasa) lama tidak terbaca. Jangan hapus atau ubah baris setPath ini.
 app.setPath("userData", path.join(app.getPath("appData"), "Finance"));
 // Data ada di VAULT (folder pilihan pengguna, lihat server/vault.ts). Di sini hanya dua lokasi bawaan:
 //  · FINANCE_DATA_DIR = folder data LAMA → dijadikan vault pertama secara otomatis (migrasi, tanpa memindah berkas)
 //    (terpasang: %APPDATA%\Finance\data · `npm run app`: folder data/ di proyek)
-//  · KASBOOK_CONFIG_DIR = konfigurasi aplikasi (daftar vault terakhir) → terpasang: %APPDATA%\Finance · dev: <proyek>/.kasbook
+//  · MONETEA_CONFIG_DIR = konfigurasi aplikasi (daftar vault terakhir) → terpasang: %APPDATA%\Finance · dev: <proyek>/.monetea
+//    (nama lama KASBOOK_CONFIG_DIR tetap diterima, lihat configDir() di server/vault.ts)
 if (!process.env.FINANCE_DATA_DIR) {
   process.env.FINANCE_DATA_DIR = app.isPackaged ? path.join(app.getPath("userData"), "data") : path.join(process.cwd(), "data");
 }
-if (!process.env.KASBOOK_CONFIG_DIR && app.isPackaged) process.env.KASBOOK_CONFIG_DIR = app.getPath("userData");
+if (!process.env.MONETEA_CONFIG_DIR && !process.env.KASBOOK_CONFIG_DIR && app.isPackaged) process.env.MONETEA_CONFIG_DIR = app.getPath("userData");
 
 if (!app.requestSingleInstanceLock()) app.quit();
 

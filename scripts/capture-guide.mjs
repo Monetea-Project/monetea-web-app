@@ -40,12 +40,12 @@ const VARIANTS = [["en", "dark"], ["en", "light"], ["id", "dark"], ["id", "light
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // server contoh: folder data sementara berisi data contoh
-const demoDir = path.join(tmpdir(), `kasbook-demo-${Date.now()}`);
+const demoDir = path.join(tmpdir(), `monetea-demo-${Date.now()}`);
 mkdirSync(demoDir, { recursive: true });
 writeFileSync(path.join(demoDir, "finance.json"), JSON.stringify(demoData, null, 2));
 const vite = spawn(process.execPath, [path.resolve("node_modules/vite/bin/vite.js"), "--port", String(DEMO_PORT), "--strictPort"], {
-  // KASBOOK_CONFIG_DIR sementara: daftar vault terakhir milik Anda tidak tersentuh; folder demo otomatis jadi vault (migrasi)
-  env: { ...process.env, FINANCE_DATA_DIR: demoDir, KASBOOK_CONFIG_DIR: path.join(demoDir, ".config") },
+  // MONETEA_CONFIG_DIR sementara: daftar vault terakhir milik Anda tidak tersentuh; folder demo otomatis jadi vault (migrasi)
+  env: { ...process.env, FINANCE_DATA_DIR: demoDir, MONETEA_CONFIG_DIR: path.join(demoDir, ".config") },
   stdio: "ignore",
 });
 for (let i = 0; ; i++) {
@@ -54,7 +54,7 @@ for (let i = 0; ; i++) {
   await sleep(200);
 }
 
-const profile = path.join(tmpdir(), `kasbook-shots-${Date.now()}`);
+const profile = path.join(tmpdir(), `monetea-shots-${Date.now()}`);
 const chrome = spawn(CHROME, [`--remote-debugging-port=${PORT}`, "--headless=new", "--disable-gpu", "--hide-scrollbars", `--user-data-dir=${profile}`, `--window-size=${W},${H}`, "about:blank"], { stdio: "ignore" });
 
 async function connect() {

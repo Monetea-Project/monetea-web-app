@@ -12,4 +12,6 @@ release/
 electron/dist/
 
 # konfigurasi aplikasi lokal (daftar vault terakhir) saat mode dev
+.monetea/
+# nama lama folder dev (masih dibaca bila .monetea belum ada)
 .kasbook/
