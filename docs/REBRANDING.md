@@ -32,7 +32,7 @@ Dibuat: 3 Desember 2026 · Status: **aplikasi sudah di-rebrand di branch `rebran
   - "Catat uang sambil ngeteh."
   - "Money + Tea. Atur keuangan tanpa tegang."
   - "Seduh teh, cek sisa aman, beres."
-- **Logo (dibuat 4 Des 2026):** cangkir krem berisi teh susu di latar hijau teh, dua garis uap, dan label kantong teh berbentuk koin emas yang menggantung di bibir cangkir (Money + Tea dalam satu gambar). Sumber: `build/logo.svg`; PNG dan ICO dibuat ulang dengan `npm run icons`.
+- **Logo (dibuat 4 Des 2026):** cangkir teh cokelat tua (#412915) dengan tatakan di latar kuning (#F59E0B, sama seperti logo Kasbook), uapnya membentuk tanda dolar dengan garis tegak yang meliuk seperti asap, diapit dua gulungan asap kecil. Dirancang lewat editor logo (artifact "Editor Logo Monetea"). Sumber: `build/logo.svg`; PNG dan ICO dibuat ulang dengan `npm run icons`.
 - **Warna:** latar hijau teh (#5E9466 → #3B6844), cangkir krem (#FFF6E6), teh susu (#B9773F), koin emas (#F5B014). Koin emas sejalan dengan warna aksen bawaan aplikasi (kuning).
 - **Nada copy:** tenang, menyemangati, tidak menghakimi. Contoh di aplikasi: "Aman. Lanjut ngeteh ☕" saat semua tagihan beres.
 - **Nanti (tugas terpisah):** fitur "tangga finansial", level Bertahan → Stabil → Aman → Bertumbuh → Merdeka, sejalan dengan konsep "Meniti".
