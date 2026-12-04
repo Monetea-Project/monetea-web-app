@@ -1,6 +1,7 @@
 import { existsSync, statSync } from "node:fs";
 import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import path from "node:path";
+import { BRAND } from "../src/lib/brand.ts";
 import { startServer } from "./server.ts";
 
 // Folder userData DIKUNCI ke "Finance" (nama lama). Sejak berganti nama jadi Kasbook (productName), Electron akan memakai
@@ -22,7 +23,7 @@ app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(
 
 // warna tombol jendela (_ □ X) mengikuti tema halaman: sama dengan --color-chrome / --color-ink di globals.css
 const TITLEBAR = { dark: { color: "#181818", symbolColor: "#cccccc" }, light: { color: "#f8f8f8", symbolColor: "#3b3b3b" } } as const;
-const TITLEBAR_H = 36; // = tinggi title bar Kasbook (h-9) → tombol jendela sejajar
+const TITLEBAR_H = 36; // = tinggi title bar aplikasi (h-9) → tombol jendela sejajar
 
 // jembatan desktop (electron/preload.ts): pilih folder · buka folder di File Explorer · warna tombol jendela
 ipcMain.handle("kasbook:pick-folder", async (_e, title?: unknown) => {
@@ -43,8 +44,8 @@ app.whenReady().then(async () => {
   const { port } = await startServer(dist);
   win = new BrowserWindow({
     width: 1280, height: 860, minWidth: 900, minHeight: 600,
-    title: "Kasbook", backgroundColor: "#1f1f1f", autoHideMenuBar: true,
-    // title bar Windows disembunyikan; tombol _ □ X digambar di atas title bar Kasbook (Window Controls Overlay)
+    title: BRAND, backgroundColor: "#1f1f1f", autoHideMenuBar: true,
+    // title bar Windows disembunyikan; tombol _ □ X digambar di atas title bar aplikasi (Window Controls Overlay)
     titleBarStyle: "hidden",
     titleBarOverlay: { ...TITLEBAR.dark, height: TITLEBAR_H },
     // ikon jendela & taskbar: .ico multi-ukuran (16–256 px) supaya tajam di Windows; selain Windows pakai PNG

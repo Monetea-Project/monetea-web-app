@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useLang } from "@/components/i18n/lang-context";
+import { BRAND, TAGLINE } from "@/lib/brand";
 import { CHANGELOG, type ChangeItem } from "@/lib/changelog";
 import { LANG_NAMES, UI_LANGS } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/meta";
@@ -14,26 +15,26 @@ type Bi = { en: string; id: string };
 type Panel = null | "create" | "open" | "restore";
 
 const UI = {
-  tagline: { en: "Personal finance, stored in a folder you own.", id: "Keuangan pribadi, tersimpan di folder milik Anda." },
+  about: { en: "Personal finance, stored in a folder you own.", id: "Keuangan pribadi, tersimpan di folder milik Anda." },
   start: { en: "Start", id: "Mulai" },
   create: { en: "Create new vault", id: "Buat vault baru" },
   createHint: { en: "An empty book in a new folder", id: "Buku kosong di folder baru" },
   open: { en: "Open vault", id: "Buka vault" },
-  openHint: { en: "A Kasbook folder already on this computer", id: "Folder Kasbook yang sudah ada di komputer ini" },
+  openHint: { en: "A vault folder already on this computer", id: "Folder vault yang sudah ada di komputer ini" },
   restore: { en: "Restore from backup", id: "Pulihkan dari backup" },
   restoreHint: { en: "From a .zip made with File → Back up vault", id: "Dari .zip hasil File → Backup vault" },
   recent: { en: "Recent", id: "Terakhir dibuka" },
   noRecent: { en: "No vault yet. Create one to start.", id: "Belum ada vault. Buat satu untuk mulai." },
   missing: { en: "folder not found", id: "folder tidak ditemukan" },
   forget: { en: "Remove from list (the folder is not deleted)", id: "Hapus dari daftar (folder tidak dihapus)" },
-  auto: { en: "Open the last vault automatically when Kasbook starts", id: "Buka vault terakhir otomatis saat Kasbook dibuka" },
+  auto: { en: `Open the last vault automatically when ${BRAND} starts`, id: `Buka vault terakhir otomatis saat ${BRAND} dibuka` },
   name: { en: "Vault name", id: "Nama vault" },
   namePh: { en: "e.g. Personal Finance", id: "mis. Keuangan Pribadi" },
   location: { en: "Location", id: "Lokasi" },
   browse: { en: "Browse…", id: "Pilih…" },
   willCreate: { en: "Will be created:", id: "Akan dibuat:" },
   folder: { en: "Vault folder", id: "Folder vault" },
-  folderHint: { en: "Type the full folder path, e.g. D:\\Kasbook\\Personal", id: "Tulis lokasi folder lengkap, mis. D:\\Kasbook\\Pribadi" },
+  folderHint: { en: `Type the full folder path, e.g. D:\\${BRAND}\\Personal`, id: `Tulis lokasi folder lengkap, mis. D:\\${BRAND}\\Pribadi` },
   zip: { en: "Backup file (.zip)", id: "Berkas backup (.zip)" },
   restoreTo: { en: "Restored as a new vault in:", id: "Dipulihkan sebagai vault baru di:" },
   cancel: { en: "Cancel", id: "Batal" },
@@ -119,8 +120,9 @@ export default function HomePage() {
         <header className="mb-10 flex items-center gap-4">
           <img src="/logo.svg" alt="" aria-hidden className="h-14 w-14 shrink-0" />
           <div>
-            <h1 className="text-3xl font-semibold">Kasbook</h1>
-            <p className="text-umber">{L(UI.tagline)}</p>
+            <h1 className="text-3xl font-semibold">{BRAND}</h1>
+            <p className="text-umber">{L(TAGLINE)}</p>
+            <p className="text-xs text-umber">{L(UI.about)}</p>
           </div>
         </header>
 

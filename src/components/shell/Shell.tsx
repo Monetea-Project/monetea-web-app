@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { LANG_SHORT } from "@/lib/i18n";
+import { BRAND } from "@/lib/brand";
 import { useTheme } from "@/lib/theme";
 import { SettingsDialog } from "./SettingsDialog";
 
@@ -64,7 +65,7 @@ function Menus({ menus }: { menus: ShellMenu[] }) {
 }
 
 export function Shell({
-  menus, title, root = "Kasbook", crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, children,
+  menus, title, root = BRAND, crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, children,
 }: {
   /** tombol tambahan di kanan title bar (mis. Simpan), sebelum tombol sidebar */
   actions?: ReactNode;

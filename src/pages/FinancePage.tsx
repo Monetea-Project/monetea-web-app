@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
+import { BRAND } from "@/lib/brand";
 import { ExportDialog, type ExportChoice } from "@/components/finance/ExportDialog";
 import { FinanceChart } from "@/components/finance/FinanceChart";
 import { GlossaryView, GuideView } from "@/components/finance/GuideViews";
@@ -2967,9 +2968,9 @@ export default function FinancePage() {
   return (
     <Shell
       menus={menus}
-      root={vault?.name ?? "Kasbook"}
+      root={vault?.name ?? BRAND}
       crumb={tab === "wealth" ? t[PART_LABEL[wealthPart]] : undefined}
-      title={`${vault?.name ?? "Kasbook"} — ${t[TAB_LABEL[tab]]} — ${fmt.monthYear.format(ymDate(month))}`}
+      title={`${vault?.name ?? BRAND} — ${t[TAB_LABEL[tab]]} — ${fmt.monthYear.format(ymDate(month))}`}
       tabs={TABS.filter((id) => !DOC_TABS.includes(id) && !TOOL_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       tools={TOOL_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docs={DOC_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}

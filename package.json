@@ -42,11 +42,11 @@
     "uuid": "^11.1.1"
   },
   "main": "electron/dist/main.cjs",
-  "description": "Kasbook — keuangan pribadi",
-  "author": "Kasbook",
+  "description": "Monetea — meniti keuangan, selangkah demi selangkah",
+  "author": "Monetea",
   "build": {
     "appId": "local.finance.app",
-    "productName": "Kasbook",
+    "productName": "Monetea",
     "directories": {
       "output": "release/${version}"
     },

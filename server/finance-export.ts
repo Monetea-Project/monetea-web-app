@@ -4,6 +4,7 @@ import ExcelJS from "exceljs";
 import PDFDocument from "pdfkit";
 import { createRequire } from "node:module";
 import type { ColKind, ExportCell, ExportCol, ExportDoc, ExportSheet } from "../src/lib/finance-export.ts";
+import { BRAND } from "../src/lib/brand.ts";
 
 const KINDS: ColKind[] = ["text", "money", "number", "pct", "date"];
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
@@ -58,7 +59,7 @@ function sheetNames(sheets: ExportSheet[]) {
 
 export async function renderXlsx(doc: ExportDoc): Promise<Buffer> {
   const wb = new ExcelJS.Workbook();
-  wb.creator = "Kasbook";
+  wb.creator = BRAND;
   wb.created = new Date();
   const names = sheetNames(doc.sheets);
   doc.sheets.forEach((sh, si) => {
@@ -139,7 +140,7 @@ function show(v: ExportCell, kind: ColKind): string {
 
 export function renderPdf(doc: ExportDoc): Promise<Buffer> {
   return new Promise((resolve, reject) => {
-    const pdf = new PDFDocument({ size: "A4", layout: "landscape", margins: { top: 40, bottom: 40, left: 36, right: 36 }, bufferPages: true, info: { Title: safe(`${doc.title} · ${doc.period}`), Creator: "Kasbook" } });
+    const pdf = new PDFDocument({ size: "A4", layout: "landscape", margins: { top: 40, bottom: 40, left: 36, right: 36 }, bufferPages: true, info: { Title: safe(`${doc.title} · ${doc.period}`), Creator: BRAND } });
     const chunks: Buffer[] = [];
     pdf.on("data", (c: Buffer) => chunks.push(c));
     pdf.on("end", () => resolve(Buffer.concat(chunks)));
@@ -273,7 +274,7 @@ export function renderPdf(doc: ExportDoc): Promise<Buffer> {
       const y = pdf.page.height - pdf.page.margins.bottom + 12;
       pdf.page.margins.bottom = 0; // menulis di area margin tanpa memicu halaman baru
       pdf.font("body").fontSize(7.5).fillColor(UMBER);
-      pdf.text(safe(`Kasbook · ${doc.title}`), L, y, { width: W / 2, lineBreak: false });
+      pdf.text(safe(`${BRAND} · ${doc.title}`), L, y, { width: W / 2, lineBreak: false });
       pdf.text(safe(doc.labels.page.replace("{n}", String(i + 1)).replace("{m}", String(range.count))), L + W / 2, y, { width: W / 2, align: "right", lineBreak: false });
     }
     pdf.end();

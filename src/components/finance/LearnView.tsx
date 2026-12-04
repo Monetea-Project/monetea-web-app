@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
+import { BRAND } from "@/lib/brand";
 import { useTheme } from "@/lib/theme";
 
 // Tab BELAJAR (tombol buku di activity bar): pintu masuk ke Panduan & Glosarium.
@@ -35,7 +36,7 @@ const FEATURED: { target: DocTarget; icon: IconKey; kicker: Bi; title: Bi; body:
     target: "guide",
     icon: "book",
     kicker: { en: "Full guide", id: "Panduan lengkap" },
-    title: { en: "Kasbook Guide", id: "Panduan Kasbook" },
+    title: { en: `${BRAND} Guide`, id: `Panduan ${BRAND}` },
     body: { en: "How money flows through the app, and how to record with every feature: General Journal, Monthly Cash Flow, Wealth System, debts and more.", id: "Alur uang di aplikasi dan cara mencatat dengan setiap fitur: Jurnal Umum, Arus Kas Bulanan, Sistem Kekayaan, utang, dan lainnya." },
   },
   {
@@ -81,7 +82,7 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTa
   return (
     <div className="mx-auto max-w-5xl pb-12">
       <h1 className="font-display text-3xl font-semibold">{L({ en: "Learn", id: "Belajar" })}</h1>
-      <p className={sub}>{L({ en: "Guide, glossary and short tutorials for using Kasbook.", id: "Panduan, glosarium, dan tutorial singkat untuk memakai Kasbook." })}</p>
+      <p className={sub}>{L({ en: `Guide, glossary and short tutorials for using ${BRAND}.`, id: `Panduan, glosarium, dan tutorial singkat untuk memakai ${BRAND}.` })}</p>
 
       {/* unggulan */}
       <section className="mt-10">

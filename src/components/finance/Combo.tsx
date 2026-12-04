@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { useLang } from "@/components/i18n/lang-context";
 import { catKey } from "@/lib/cat-prefs";
 
-/** Kotak isian + dropdown saran bergaya Kasbook (pengganti <datalist> bawaan browser yang tidak bisa diberi gaya).
+/** Kotak isian + dropdown saran bergaya Monetea (pengganti <datalist> bawaan browser yang tidak bisa diberi gaya).
  *  Ketik = saring · ↑ ↓ = pilih · Enter = pakai · Esc = tutup. Teks bebas tetap boleh (tidak wajib dari daftar).
  *  Daftar dirender lewat portal (posisi fixed) supaya tidak terpotong tabel / wadah ber-overflow. */
 export function Combo({
