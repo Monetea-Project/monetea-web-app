@@ -7,7 +7,7 @@ import { join } from "node:path";
 import { cleanFinance } from "../server/finance-clean.ts";
 import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
 import { debtCostYear, debtForecast, monthDebtBills } from "../src/lib/finance-debt.ts";
-import { netWorthChange } from "../src/lib/finance-networth.ts";
+import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
 import { type Position, allocateActuals, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
 
@@ -565,6 +565,19 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   const closedSer = wealthSeries([...items, { id: "x", pid: "pc", ym: "2026-12", kind: "asset", removed: true }], nwTx, "2026-11", "2026-12");
   const ch2 = netWorthChange(closedSer.get("2026-11")!, closedSer.get("2026-12")!, nwTx, "2026-12");
   eq("Kekayaan bersih: pos ditutup = nilai terakhirnya hilang", [ch2.closed, ch2.start + ch2.tx.total + ch2.cashFix + ch2.revalue + ch2.debtFix + ch2.added + ch2.closed === ch2.end], [-5_000_000, true]);
+  // buku besar per pos: saldo akhir bulan lalu → koreksi → transaksi → saldo akhir (selalu sama dengan posisi)
+  const dec = ser.get("2026-12")!;
+  const at = (pid: string) => dec.find((x) => x.pid === pid)!;
+  const bcaL = accountLedger(at("bca"), false, nwTx, "2026-12");
+  eq("Buku besar: kas (koreksi, masuk, keluar, bayar utang penuh)", [bcaL.start, bcaL.lines.map((l) => [l.kind, l.delta, l.balance]), bcaL.end, bcaL.up, bcaL.down],
+    [1_000_000, [["adjust", 10_000, 1_010_000], ["tx", 500_000, 1_510_000], ["tx", -200_000, 1_310_000], ["tx", -110_000, 1_200_000]], 1_200_000, 510_000, 310_000]);
+  const kdvL = accountLedger(at("kdv"), false, nwTx, "2026-12");
+  eq("Buku besar: utang (belanja menambah sisa, bayar hanya pokok)", [kdvL.start, kdvL.lines.map((l) => [l.kind, l.delta, l.balance]), kdvL.end], [0, [["tx", 300_000, 300_000], ["tx", -100_000, 200_000]], 200_000]);
+  const emasL = accountLedger(at("emas"), true, nwTx, "2026-12");
+  eq("Buku besar: pos baru mulai dari saldo awalnya, tanpa koreksi", [emasL.start, emasL.lines.length, emasL.end], [50_000, 0, 50_000]);
+  const over = wealthSeries(items, [...nwTx, { id: "p2", date: "2026-12-05", type: "debt", from: "bca", to: "kdv", category: "Kredivo", amount: 500_000, note: "" }], "2026-11", "2026-12");
+  const overL = accountLedger(over.get("2026-12")!.find((x) => x.pid === "kdv")!, false, nwTx.concat({ id: "p2", date: "2026-12-05", type: "debt", from: "bca", to: "kdv", category: "Kredivo", amount: 500_000, note: "" }), "2026-12");
+  eq("Buku besar: lebih bayar dipotong ke sisa 0 lewat baris selisih", [overL.lines.at(-1)!.kind, overL.lines.at(-1)!.balance, overL.end], ["rest", 0, 0]);
 }
 
 console.log(`\n${pass} lulus, ${fail} gagal`);

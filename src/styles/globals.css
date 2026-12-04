@@ -204,6 +204,15 @@ body {
     background: var(--color-olive-deep);
     border-color: var(--color-olive-deep);
   }
+  /* nonaktif (mis. form belum lengkap): kotak bergaris abu, bukan oranye pudar yang teksnya sulit dibaca */
+  .btn-brass:disabled,
+  .btn-brass:disabled:hover {
+    background: transparent;
+    border-color: var(--color-fog);
+    color: var(--color-umber);
+    opacity: 1;
+    cursor: not-allowed;
+  }
   /* Tombol TEKS (tanpa border/latar; halaman Timeline, Gamma & pop-up gulungan): huruf kapital berjarak seperti .btn,
      warna brass, garis bawah saat hover/fokus. Varian: -muted (aksi sekunder, mis. Batal) · -danger (Hapus). */
   .gamma-illus {
@@ -278,13 +287,13 @@ body {
 
 /* ── TABEL: grid penuh ──
    Berlaku untuk SEMUA <table> di area konten (layer base → kelas utilitas pada sel tetap bisa menimpa).
-   Kotak bersudut tumpul · garis di semua sel · header tebal · baris selang-seling · sorotan saat hover. */
+   Kotak bersudut 10px (panel lain runcing) · garis di semua sel · header tebal · baris selang-seling · sorotan saat hover. */
 @layer base {
   main table {
     border-collapse: separate;
     border-spacing: 0;
     border: 1px solid var(--color-fog);
-    border-radius: 6px;
+    border-radius: 10px;
     overflow: hidden;
   }
   main table th,
@@ -319,3 +328,18 @@ body {
 
 /* bungkus berbingkai di sekitar tabel → bingkainya dilepas (di luar layer supaya menang atas utilitas .border) */
 main .border:has(> table) { border: 0; align-self: start; }
+
+/* ── FORM CATAT TRANSAKSI versi compact (panel kanan "Catat cepat", FinancePage · txForm(true)) ──
+   Kelas kolom sm:col-span-* milik form penuh dipetakan ulang untuk lebar ±20rem: 6/3/1 → satu baris penuh, 2 → setengah. */
+@media (min-width: 40rem) {
+  .form-compact .sm\:col-span-1,
+  .form-compact .sm\:col-span-3,
+  .form-compact .sm\:col-span-5,
+  .form-compact .sm\:col-span-6 { grid-column: span 6 / span 6; }
+  .form-compact .sm\:col-span-2 { grid-column: span 3 / span 3; }
+  .form-compact .q-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Pokok · Bunga · Denda · Kuantitas: 2 × 2 */
+  /* Kategori · Jumlah · Kuantitas sebaris, Keterangan di baris sendiri */
+  .form-compact .q-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3.5rem; }
+  .form-compact .q-wide { grid-column: 1 / -1; }
+  .form-compact .btn { padding-top: 0.35rem; padding-bottom: 0.35rem; font-size: 0.75rem; }
+}

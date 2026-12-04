@@ -159,7 +159,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
         }>{tOut > 0 ? `${ratio.format(tIn / tOut)} : 1` : "—"}</HoverDetail></b></span>
       </div>
     </div>
-    <figure className="rounded-md border border-fog p-4">
+    <figure className="border border-fog p-4">
       <div className={`mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 ${style === "candle" ? "justify-center" : "justify-between"}`}>
       {style !== "candle" && (
         <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
@@ -238,7 +238,7 @@ function EmptyNote({ W, H, left, top, bottom }: { W: number; H: number; left: nu
   const { lang } = useLang();
   return (
     <div className="pointer-events-none absolute flex items-center justify-center" style={{ left: `${(left / W) * 100}%`, right: 0, top: `${(top / H) * 100}%`, bottom: `${((H - bottom) / H) * 100}%` }}>
-      <p className="rounded-md bg-paper/85 px-4 py-2 text-center text-sm text-umber">{DICT[lang]["fin.empty"]}</p>
+      <p className="bg-paper/85 px-4 py-2 text-center text-sm text-umber">{DICT[lang]["fin.empty"]}</p>
     </div>
   );
 }

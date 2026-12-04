@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
-import { LANG_NAMES, UI_LANGS, type Lang } from "@/lib/i18n";
+import { DICT, LANG_NAMES, UI_LANGS, type Lang } from "@/lib/i18n";
+import { useDebtMode } from "@/lib/debt-mode";
 import { useDim, useTheme } from "@/lib/theme";
 import { useCatPrefs } from "@/lib/cat-prefs";
 import { ACCENTS, useAccent } from "@/lib/accent";
@@ -23,6 +24,7 @@ const UI = {
   chart: { en: "Charts", id: "Diagram" },
   language: { en: "Language", id: "Bahasa" },
   categories: { en: "Categories", id: "Kategori" },
+  calc: { en: "Calculation", id: "Perhitungan" },
   // baris
   theme: { en: "Theme", id: "Tema" },
   themeDesc: { en: "Light or dark interface.", id: "Antarmuka terang atau gelap." },
@@ -58,8 +60,8 @@ const UI = {
   unhide: { en: "Show again", id: "Tampilkan lagi" },
 } satisfies Record<string, Record<Lang, string>>;
 
-type SectionId = "appearance" | "chart" | "language" | "categories";
-const SECTIONS: SectionId[] = ["appearance", "chart", "language", "categories"];
+type SectionId = "appearance" | "chart" | "language" | "categories" | "calc";
+const SECTIONS: SectionId[] = ["appearance", "chart", "language", "categories", "calc"];
 /** bagian terakhir yang dibuka diingat selama app berjalan */
 let lastSection: SectionId = "appearance";
 
@@ -68,6 +70,7 @@ const ICON: Record<SectionId, ReactNode> = {
   chart: <><path d="M7 4v16M17 6v12" /><rect x="5" y="8" width="4" height="7" rx="0.5" /><rect x="15" y="10" width="4" height="5" rx="0.5" fill="currentColor" /></>,
   language: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></>,
   categories: <><path d="M4 4h7l9 9-7 7-9-9Z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" /></>,
+  calc: <><rect x="5" y="3.5" width="14" height="17" rx="1.5" /><path d="M8 7.5h8M8.5 12h1M11.5 12h1M14.5 12h1M8.5 15.5h1M11.5 15.5h1M14.5 15.5h1" /></>,
 };
 const Icon = ({ id }: { id: SectionId }) => (
   <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">{ICON[id]}</svg>
@@ -154,6 +157,8 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [accent, setAccent] = useAccent();
   const [sat, setSat] = useSaturation();
   const [chartStyle, setChartStyle] = useChartStyle();
+  const [debtMode, setDebtMode] = useDebtMode();
+  const d = DICT[lang];
   const [section, setSectionState] = useState<SectionId>(lastSection);
   const setSection = (s: SectionId) => { lastSection = s; setSectionState(s); };
   const [q, setQ] = useState("");
@@ -318,6 +323,21 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
           <button type="button" disabled={!catPrefs.prefs.hidden.length} onClick={catPrefs.unhideAll} className="rounded-md border border-fog px-3 py-1.5 text-[13px] hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent">
             {t("unhide")}
           </button>
+        </Row>
+      ),
+    },
+    {
+      // CARA HITUNG UTANG — pilihan vault (lib/debt-mode.ts), bisa dibalik kapan saja; data transaksi tidak berubah
+      section: "calc", key: "debtMode", find: `${d["fin.dm.title"]} ${d["fin.dm.pay"]} ${d["fin.dm.buy"]} ${d["fin.dm.payNote"]} ${d["fin.dm.buyNote"]} utang debt paylater cicilan pengeluaran expense`,
+      node: (
+        <Row title={d["fin.dm.title"]} desc={d[debtMode === "pay" ? "fin.dm.payNote" : "fin.dm.buyNote"]}>
+          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={d["fin.dm.title"]}>
+            {(["pay", "buy"] as const).map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={debtMode === m} className={seg(debtMode === m)} onClick={() => setDebtMode(m)}>
+                {d[m === "pay" ? "fin.dm.pay" : "fin.dm.buy"]}
+              </button>
+            ))}
+          </div>
         </Row>
       ),
     },

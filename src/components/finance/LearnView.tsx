@@ -89,7 +89,7 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTa
         <p className={sub}>{L({ en: "Start here: everything about recording and reading your money.", id: "Mulai dari sini: semua tentang mencatat dan membaca keuanganmu." })}</p>
         <div className="mt-4 space-y-3">
           {FEATURED.map((f) => (
-            <button key={f.target} type="button" onClick={() => onOpen(f.target)} className="group flex w-full items-center gap-5 rounded-lg border border-fog p-4 text-left transition-colors duration-150 hover:bg-hover">
+            <button key={f.target} type="button" onClick={() => onOpen(f.target)} className="group flex w-full items-center gap-5 border border-fog p-4 text-left transition-colors duration-150 hover:bg-hover">
               <span aria-hidden className="grid h-24 w-40 shrink-0 place-items-center rounded-md bg-brass/15 text-brass max-sm:hidden">
                 <span className="scale-[1.8]">{ICONS[f.icon]}</span>
               </span>
@@ -110,8 +110,8 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTa
         <p className={sub}>{L({ en: "Short tutorials on the basics, a few minutes each.", id: "Tutorial singkat untuk dasar-dasarnya, beberapa menit saja." })}</p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {STARTERS.map((s) => (
-            <button key={s.section} type="button" onClick={() => onOpen("guide", s.section)} className="group overflow-hidden rounded-lg border border-fog p-3 text-left transition-colors duration-150 hover:bg-hover">
-              <span className="relative block aspect-[16/9] overflow-hidden rounded-md border border-fog bg-chrome">
+            <button key={s.section} type="button" onClick={() => onOpen("guide", s.section)} className="group overflow-hidden border border-fog p-3 text-left transition-colors duration-150 hover:bg-hover">
+              <span className="relative block aspect-[16/9] overflow-hidden border border-fog bg-chrome">
                 <img src={shot(s.shot)} alt="" loading="lazy" className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
                 <span className="absolute right-2 top-2 rounded bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">{s.min} {L({ en: "min", id: "menit" })}</span>
               </span>
@@ -128,7 +128,7 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTa
         <p className={sub}>{L({ en: "Jump straight to the part of the guide for each feature.", id: "Langsung ke bagian panduan untuk tiap fitur." })}</p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {TOPICS.map((tp) => (
-            <button key={tp.section} type="button" onClick={() => onOpen("guide", tp.section)} className="group flex items-center gap-4 rounded-lg border border-fog p-3 text-left transition-colors duration-150 hover:bg-hover">
+            <button key={tp.section} type="button" onClick={() => onOpen("guide", tp.section)} className="group flex items-center gap-4 border border-fog p-3 text-left transition-colors duration-150 hover:bg-hover">
               <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-md bg-hover text-umber transition-colors duration-150 group-hover:text-brass">{ICONS[tp.icon]}</span>
               <span className="font-semibold">{L(tp.title)}</span>
             </button>

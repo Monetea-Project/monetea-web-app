@@ -44,7 +44,7 @@ function useL() {
 
 function ChartCard({ title, sub, children, className = "" }: { title: string; sub: string; children: ReactNode; className?: string }) {
   return (
-    <figure className={`rounded-xl border border-fog p-4 ${className}`}>
+    <figure className={`border border-fog p-4 ${className}`}>
       <figcaption className="mb-3">
         <p className="text-sm font-semibold text-ink">{title}</p>
         <p className="mt-0.5 text-xs leading-relaxed text-umber">{sub}</p>
@@ -111,7 +111,7 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
 
   if (!rows.length) {
     return (
-      <p className="rounded-lg bg-fog/30 px-4 py-6 text-center text-sm text-umber">
+      <p className="bg-fog/30 px-4 py-6 text-center text-sm text-umber">
         {L({ en: "No active goals yet — add a goal to see its timeline.", id: "Belum ada tujuan berjalan — tambahkan tujuan untuk melihat timeline-nya." })}
       </p>
     );
@@ -262,7 +262,7 @@ function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; m
 
   if (!vals.length) {
     return (
-      <p className="flex aspect-[560/260] items-center justify-center rounded-lg bg-fog/30 px-4 text-center text-sm text-umber">
+      <p className="flex aspect-[560/260] items-center justify-center bg-fog/30 px-4 text-center text-sm text-umber">
         {L({ en: "No full month of transactions yet.", id: "Belum ada bulan penuh yang tercatat." })}
       </p>
     );

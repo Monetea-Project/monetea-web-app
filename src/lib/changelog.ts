@@ -7,6 +7,44 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.0.0",
+    date: "2026-12-04",
+    items: [
+      {
+        icon: "⚖",
+        title: { en: "Wealth system", id: "Sistem Kekayaan" },
+        text: {
+          en: "Assets, Liabilities and Equity in one place. Net worth = assets − liabilities, with a monthly breakdown of what changed it.",
+          id: "Aset, Kewajiban, dan Ekuitas dalam satu tempat. Kekayaan bersih = aset − kewajiban, lengkap dengan rincian apa yang mengubahnya tiap bulan.",
+        },
+      },
+      {
+        icon: "▤",
+        title: { en: "Account ledger & general journal", id: "Buku besar & Jurnal Umum" },
+        text: {
+          en: "Click any asset or debt to see its ledger for the month: opening balance, every transaction and the closing balance. The General Journal lists all entries, newest first.",
+          id: "Klik nama aset atau utang untuk melihat buku besarnya bulan itu: saldo awal, tiap transaksi, dan saldo akhir. Jurnal Umum menampilkan semua catatan, terbaru di atas.",
+        },
+      },
+      {
+        icon: "📎",
+        title: { en: "Invoice as link or file", id: "Invoice: tautan atau file" },
+        text: {
+          en: "Attach a receipt link or upload a PDF/image. Files are stored inside your vault and included in backups.",
+          id: "Lampirkan tautan nota atau unggah PDF/gambar. File disimpan di dalam vault dan ikut dicadangkan.",
+        },
+      },
+      {
+        icon: "✎",
+        title: { en: "Quick entry = full form", id: "Catat cepat = form lengkap" },
+        text: {
+          en: "Quick entry in the right panel now works exactly like the main form, just more compact. How debts count as spending moved to Settings → Calculation.",
+          id: "Catat cepat di panel kanan kini sama persis dengan form utama, hanya lebih ringkas. Cara hitung utang pindah ke Pengaturan → Perhitungan.",
+        },
+      },
+    ],
+  },
+  {
     version: "1.1.0",
     date: "2026-12-03",
     items: [

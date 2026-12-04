@@ -61,3 +61,46 @@ export function netWorthChange(prev: Position[], now: Position[], txs: FinanceTx
   tx.other += flow - (tx.income + tx.expense + tx.debtNew + tx.debtCost + tx.other);
   return { start: netOf(prev), end: netOf(now), tx, cashFix, revalue, debtFix, added, closed };
 }
+
+/** Satu baris buku besar pos: `delta` = perubahan saldo pos (kewajiban: perubahan SISA utang), `balance` = saldo sesudahnya. */
+export type LedgerLine = { kind: "adjust" | "tx" | "rest"; delta: number; balance: number; tx?: FinanceTx };
+export type AccountLedger = {
+  /** saldo akhir bulan lalu (pos baru: saldo awal yang dicatat) */
+  start: number;
+  isNew: boolean;
+  lines: LedgerLine[];
+  end: number;
+  /** jumlah semua kenaikan / penurunan saldo di `lines` */
+  up: number;
+  down: number;
+};
+
+/**
+ * Buku besar satu pos untuk bulan `ym` (posisi `p` dari wealthSeries): saldo akhir bulan lalu → koreksi/perubahan nilai
+ * (`adjust`) → tiap transaksi yang Dari/Ke-nya pos ini (urut tanggal lalu waktu catat) → saldo akhir. Aturan efek sama dengan
+ * wealthSeries (Dari −jumlah, Ke +jumlah / +pokok; kewajiban: Dari = utang baru, Ke = pembayaran pokok). Selisih dari batas
+ * (mis. utang terbayar melebihi totalnya) masuk satu baris `rest`, jadi saldo akhir selalu sama dengan posisi.
+ */
+export function accountLedger(p: Position, isNew: boolean, txs: FinanceTx[], ym: string): AccountLedger {
+  const liab = p.kind === "liability";
+  const start = isNew ? p.opening : p.opening - p.adjust;
+  const lines: LedgerLine[] = [];
+  let bal = start;
+  const push = (kind: LedgerLine["kind"], delta: number, tx?: FinanceTx) => { bal += delta; lines.push({ kind, delta, balance: bal, tx }); };
+  if (!isNew && p.adjust) push("adjust", p.adjust);
+  const mine = txs
+    .filter((t) => t.date.startsWith(ym) && (t.from === p.pid || t.to === p.pid))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.ts ?? "").localeCompare(b.ts ?? ""));
+  for (const t of mine) {
+    const inAmt = t.split ? t.split.principal : t.amount;
+    let d = 0;
+    if (t.from === p.pid) d += liab ? t.amount : -t.amount;
+    if (t.to === p.pid) d += liab ? -inAmt : inAmt;
+    push("tx", d, t);
+  }
+  // toleransi setengah sen: sisa pecahan floating-point bukan selisih sungguhan
+  if (Math.abs(p.amount - bal) > 0.005) push("rest", p.amount - bal);
+  const up = lines.reduce((s, l) => s + Math.max(0, l.delta), 0);
+  const down = lines.reduce((s, l) => s + Math.max(0, -l.delta), 0);
+  return { start, isNew, lines, end: p.amount, up, down };
+}

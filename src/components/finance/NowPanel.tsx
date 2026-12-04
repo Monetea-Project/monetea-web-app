@@ -1,5 +1,4 @@
 import { useState, type ReactNode } from "react";
-import { parseRupiah } from "@/lib/finance";
 import type { GoalRow } from "@/lib/finance-goals";
 
 // Bagian "keadaan bulan ini" di panel kanan Saran untukmu, di bawah kartu saran:
@@ -23,8 +22,6 @@ export type NowData = {
   /** 3 kategori Pengeluaran dengan persentase terpakai tertinggi */
   cats: { name: string; used: number; budget: number }[];
   goal: GoalRow | null;
-  /** pos kas (Aset Lancar) untuk Catat cepat */
-  cashPos: { pid: string; label: string }[];
 };
 
 type Props = {
@@ -35,8 +32,8 @@ type Props = {
   monthShort: (iso: string) => string;
   monthLabel: (ym: string) => string;
   onOpen: (tab: NowTab, shot?: string) => void;
-  /** true = tersimpan */
-  onQuickAdd: (type: "in" | "out", amount: number, category: string, pid: string) => boolean;
+  /** form Catat transaksi versi compact (dibuat FinancePage, sama dengan form Jurnal Umum); tanpa = bagian disembunyikan */
+  quickForm?: ReactNode;
 };
 
 const pctOf = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
@@ -90,7 +87,7 @@ const Row = ({ label, value, tone = "", small = false }: { label: ReactNode; val
   </div>
 );
 
-export function NowPanel({ lang, today, data: d, money, monthShort, monthLabel, onOpen, onQuickAdd }: Props) {
+export function NowPanel({ lang, today, data: d, money, monthShort, monthLabel, onOpen, quickForm }: Props) {
   const L = (v: { en: string; id: string }) => (lang === "id" ? v.id : v.en);
   const signed = (n: number) => `${n < 0 ? "−" : ""}${money(Math.abs(n))}`;
 
@@ -110,21 +107,6 @@ export function NowPanel({ lang, today, data: d, money, monthShort, monthLabel, 
         ? L({ en: "Slightly ahead of the month.", id: "Sedikit lebih cepat dari jalannya bulan." })
         : L({ en: "On pace or slower than the month.", id: "Sesuai atau lebih lambat dari jalannya bulan." });
 
-  // ── catat cepat ──
-  const [qa, setQa] = useState({ amount: "", cat: "", pid: d.cashPos[0]?.pid ?? "" });
-  const [qaMsg, setQaMsg] = useState<"" | "ok" | "err">("");
-  const pid = d.cashPos.some((p) => p.pid === qa.pid) ? qa.pid : (d.cashPos[0]?.pid ?? "");
-  const submit = (type: "in" | "out") => {
-    const amount = parseRupiah(qa.amount);
-    if (!(amount > 0) || !qa.cat.trim()) { setQaMsg("err"); return; }
-    if (onQuickAdd(type, amount, qa.cat, pid)) {
-      setQa({ amount: "", cat: "", pid });
-      setQaMsg("ok");
-      setTimeout(() => setQaMsg(""), 2500);
-    }
-  };
-  const field = "w-full rounded border border-fog bg-paper px-2 py-1 text-[13px] text-ink outline-none focus:border-brass";
-  const btn = "rounded border border-fog bg-chrome-2 py-1 text-[13px] font-semibold hover:bg-hover";
   const pill = "ml-1.5 rounded-full px-1.5 text-[10px] font-semibold";
 
   return (
@@ -220,37 +202,12 @@ export function NowPanel({ lang, today, data: d, money, monthShort, monthLabel, 
         )}
       </PanelSection>
 
-      {/* 5 · CATAT CEPAT */}
-      <PanelSection id="quick" title={L({ en: "Quick entry", id: "Catat cepat" })} link={L({ en: "General Journal", id: "Jurnal Umum" })} onLink={() => onOpen("ledger", "ledger-form")}>
-        {/* Enter sengaja tidak mencatat: pilih Masuk / Keluar */}
-        <form onSubmit={(e) => e.preventDefault()} className="grid grid-cols-2 gap-1.5">
-          <input
-            inputMode="numeric"
-            aria-label={L({ en: "Amount", id: "Nominal" })}
-            placeholder={L({ en: "Amount, e.g. 25000", id: "Nominal, mis. 25000" })}
-            className={`${field} col-span-2 tabular-nums`}
-            value={qa.amount}
-            onChange={(e) => { setQa({ ...qa, amount: e.target.value }); setQaMsg(""); }}
-          />
-          <input
-            aria-label={L({ en: "Item / category", id: "Item / kategori" })}
-            placeholder={L({ en: "Item, e.g. Lunch", id: "Item, mis. Makan siang" })}
-            className={`${field} col-span-2`}
-            maxLength={80}
-            value={qa.cat}
-            onChange={(e) => { setQa({ ...qa, cat: e.target.value }); setQaMsg(""); }}
-          />
-          {d.cashPos.length > 1 && (
-            <select aria-label={L({ en: "Cash account", id: "Pos kas" })} className={`${field} col-span-2`} value={pid} onChange={(e) => setQa({ ...qa, pid: e.target.value })}>
-              {d.cashPos.map((p) => <option key={p.pid} value={p.pid}>{p.label}</option>)}
-            </select>
-          )}
-          <button type="button" className={`${btn} text-olive`} onClick={() => submit("in")}>+ {L({ en: "In", id: "Masuk" })}</button>
-          <button type="button" className={`${btn} text-red-800`} onClick={() => submit("out")}>− {L({ en: "Out", id: "Keluar" })}</button>
-        </form>
-        {qaMsg === "ok" && <p role="status" className="mt-1.5 text-[11px] text-olive">✓ {L({ en: "Recorded for today.", id: "Tercatat untuk hari ini." })}</p>}
-        {qaMsg === "err" && <p role="alert" className="mt-1.5 text-[11px] text-red-800">{L({ en: "Fill in an amount and an item.", id: "Isi nominal dan item dulu." })}</p>}
-      </PanelSection>
+      {/* 5 · CATAT CEPAT — form yang sama dengan Catat transaksi (Jurnal Umum), versi compact; disembunyikan di tab Jurnal Umum */}
+      {quickForm && (
+        <PanelSection id="quick" title={L({ en: "Quick entry", id: "Catat cepat" })} link={L({ en: "General Journal", id: "Jurnal Umum" })} onLink={() => onOpen("ledger", "ledger-form")}>
+          {quickForm}
+        </PanelSection>
+      )}
     </>
   );
 }

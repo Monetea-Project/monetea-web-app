@@ -140,7 +140,7 @@ export default function HomePage() {
             <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${panel ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} inert={!panel}>
               <div className="min-h-0 overflow-hidden">
                 <form
-                  className="mt-4 space-y-3 rounded-md border border-fog p-4"
+                  className="mt-4 space-y-3 border border-fog p-4"
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (panel === "create") void run(() => vaultApi.create(parent, name));
@@ -262,7 +262,7 @@ export default function HomePage() {
           )}
         </section>
 
-        <p className="mt-10 rounded-md border border-fog p-4 text-sm text-umber">{L(UI.backupTip)}</p>
+        <p className="mt-10 border border-fog p-4 text-sm text-umber">{L(UI.backupTip)}</p>
       </main>
     </div>
   );

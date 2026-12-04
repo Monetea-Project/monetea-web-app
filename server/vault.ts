@@ -18,6 +18,8 @@ export const MARKER = "kasbook.json";
 export const DATA = "finance.json";
 export const SETTINGS = "settings.json";
 const BACKUPS = "backups";
+/** berkas invoice (struk/nota) yang diunggah dari form transaksi: <vault>/invoices/<nama> */
+export const INVOICES = "invoices";
 const KEEP_BACKUPS = 14;
 const VERSION = 1;
 
@@ -193,6 +195,42 @@ export function writeVaultSettings(raw: unknown) {
   return clean;
 }
 
+// ── berkas invoice ──
+/** jenis berkas yang diterima (gambar struk & PDF) → Content-Type saat dibuka */
+export const INVOICE_MIME: Record<string, string> = {
+  ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif",
+};
+const INVOICE_MAX = 10_000_000; // 10 MB per berkas
+/** nama aman: hanya huruf/angka/._- , tanpa folder; ekstensi harus dikenal */
+const safeInvoiceName = (n: string) => path.basename(n).replace(/[^\w.-]+/g, "_").replace(/^\.+/, "").slice(-80);
+
+/** Simpan berkas invoice (base64) ke <vault>/invoices/ → nama berkas yang disimpan (unik). */
+export function saveInvoice(base64: unknown, rawName: unknown): string {
+  if (typeof base64 !== "string" || !base64) throw new Error("Berkas kosong.");
+  const orig = safeInvoiceName(typeof rawName === "string" ? rawName : "") || "invoice";
+  const ext = path.extname(orig).toLowerCase();
+  if (!INVOICE_MIME[ext]) throw new Error("Jenis berkas tidak didukung (PDF, PNG, JPG, WEBP, GIF).");
+  const buf = Buffer.from(base64, "base64");
+  if (!buf.length) throw new Error("Berkas kosong.");
+  if (buf.length > INVOICE_MAX) throw new Error("Berkas terlalu besar (maks. 10 MB).");
+  const dir = path.join(vaultDir(), INVOICES);
+  mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().slice(0, 19).replace(/[-:]/g, "").replace("T", "-");
+  const base = path.basename(orig, path.extname(orig)).slice(0, 50);
+  let name = `${stamp}-${base}${ext}`;
+  for (let i = 2; existsSync(path.join(dir, name)); i++) name = `${stamp}-${base}-${i}${ext}`;
+  writeFileSync(path.join(dir, name), buf);
+  return name;
+}
+
+/** Jalur berkas invoice di vault aktif, atau null bila nama tidak sah / tidak ada. */
+export function invoicePath(rawName: unknown): string | null {
+  if (typeof rawName !== "string" || !rawName || safeInvoiceName(rawName) !== rawName) return null;
+  if (!INVOICE_MIME[path.extname(rawName).toLowerCase()]) return null;
+  const f = path.join(vaultDir(), INVOICES, rawName);
+  return existsSync(f) && statSync(f).isFile() ? f : null;
+}
+
 // ── backup .zip & pulihkan ──
 const ZIP_FILES = [MARKER, DATA, SETTINGS];
 
@@ -200,6 +238,9 @@ export async function backupZip(): Promise<{ name: string; buf: Buffer }> {
   const dir = vaultDir();
   const zip = new JSZip();
   for (const f of ZIP_FILES) if (existsSync(path.join(dir, f))) zip.file(f, readFileSync(path.join(dir, f)));
+  // berkas invoice ikut dibackup (invoices/<nama>)
+  const inv = path.join(dir, INVOICES);
+  if (existsSync(inv)) for (const f of readdirSync(inv)) if (invoicePath(f)) zip.file(`${INVOICES}/${f}`, readFileSync(path.join(inv, f)));
   const stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, "").replace("T", "-");
   const buf = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
   return { name: `${cleanName(current?.name) || "Kasbook"}-backup-${stamp}.zip`, buf };
@@ -220,6 +261,13 @@ export async function restoreZip(base64: unknown, parent: unknown, rawName: unkn
   writeFileSync(path.join(dir, DATA), json);
   const settings = zip.file(SETTINGS);
   if (settings) writeFileSync(path.join(dir, SETTINGS), await settings.async("string"));
+  // berkas invoice: hanya nama yang sah, langsung di invoices/ (tanpa sub-folder / "..")
+  for (const e of Object.values(zip.files)) {
+    const m = /^invoices\/([^/]+)$/.exec(e.name);
+    if (e.dir || !m || safeInvoiceName(m[1]) !== m[1] || !INVOICE_MIME[path.extname(m[1]).toLowerCase()]) continue;
+    mkdirSync(path.join(dir, INVOICES), { recursive: true });
+    writeFileSync(path.join(dir, INVOICES, m[1]), await e.async("nodebuffer"));
+  }
   writeMarker(dir, name); // id baru: hasil pulihan = vault tersendiri
   return openVault(dir);
 }

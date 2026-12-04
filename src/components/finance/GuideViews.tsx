@@ -74,7 +74,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Debt only, optional: tick “This item becomes an asset” for work tools or business capital, and open Instalment schedule to fill instalment, tenor and first date.", id: "Khusus Utang, opsional: centang “Barang ini jadi aset” untuk alat kerja atau modal usaha, dan buka Jadwal cicilan untuk mengisi cicilan, tenor, dan tanggal pertama." },
         ],
         points: [
-          { en: "Cash: the account balance falls and it is an expense on this date. Debt: the debt grows and cash is untouched — with “Count debt as expense: When paid” (default) it becomes an expense only when you pay the instalments; with “When bought” it is an expense on this date (unless the item becomes an asset). The switch is in the General Journal, under the summary cards.", id: "Tunai: saldo pos berkurang dan jadi pengeluaran di tanggal ini. Utang: utangnya bertambah, kas tidak berubah — dengan “Utang dihitung pengeluaran: Saat bayar” (bawaan) baru jadi pengeluaran saat cicilannya dibayar; dengan “Saat belanja” jadi pengeluaran di tanggal ini (kecuali barangnya jadi aset). Pilihannya ada di Jurnal Umum, di bawah kartu ringkasan." },
+          { en: "Cash: the account balance falls and it is an expense on this date. Debt: the debt grows and cash is untouched — with “Count debt as expense: When paid” (default) it becomes an expense only when you pay the instalments; with “When bought” it is an expense on this date (unless the item becomes an asset). The switch is in Settings → Calculation.", id: "Tunai: saldo pos berkurang dan jadi pengeluaran di tanggal ini. Utang: utangnya bertambah, kas tidak berubah — dengan “Utang dihitung pengeluaran: Saat bayar” (bawaan) baru jadi pengeluaran saat cicilannya dibayar; dengan “Saat belanja” jadi pengeluaran di tanggal ini (kecuali barangnya jadi aset). Pilihannya ada di Pengaturan → Perhitungan." },
           { en: "Instalment schedule: fill all three or leave all empty. Instalment × tenor must not be less than the amount.", id: "Jadwal cicilan: isi ketiganya atau kosongkan semua. Cicilan × tenor tidak boleh kurang dari jumlah." },
           { en: "Instalments not equal (e.g. 450,000 then 150,000)? Fill Tenor, tick “Instalments differ…”, then set each instalment's date and amount. The total interest (all instalments − amount) is spread in proportion to each instalment.", id: "Cicilan tidak sama (mis. 450.000 lalu 150.000)? Isi Tenor, centang “Jumlah atau tanggal tiap cicilan berbeda…”, lalu atur tanggal dan jumlah tiap cicilan. Total bunga (semua cicilan − jumlah) dibagi sebanding besar tiap cicilan." },
           { en: "If a cash amount is larger than the balance of that account, a red warning appears — check the Wealth balance.", id: "Bila jumlah tunai melebihi saldo pos itu, muncul peringatan merah — periksa saldo di Sistem Kekayaan." },
@@ -268,7 +268,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
 ];
 
 const H2 = "text-lg font-semibold";
-const Card = ({ children }: { children: ReactNode }) => <div className="rounded-md border border-fog p-4">{children}</div>;
+const Card = ({ children }: { children: ReactNode }) => <div className="border border-fog p-4">{children}</div>;
 
 // Bagian yang punya screenshot: public/guide/<id>-<en|id>-<dark|light>.webp (dibuat ulang dengan `npm run guide:shots`)
 const SHOTS = new Set(["tx-in", "tx-out", "tx-transfer", "tx-pay", "cf-budget", "cf-actual", "cf-debt", "w-items", "journal", "dict", "dash", "ws", "settings"]);
@@ -306,7 +306,7 @@ export function GuideView({ lang, onBack }: { lang: Lang; /** kembali ke halaman
         <h2 className={H2}>{L({ en: "Flow of incoming money", id: "Alur tahapan uang masuk" })}</h2>
         <ol className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {FLOW.map((s, i) => (
-            <li key={i} className="relative rounded-md border border-fog p-3">
+            <li key={i} className="relative border border-fog p-3">
               <div className="flex items-center gap-2">
                 <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-brass text-xs font-semibold text-on-brass">{i + 1}</span>
                 <span className="font-semibold">{L(s.title)}</span>
@@ -319,7 +319,7 @@ export function GuideView({ lang, onBack }: { lang: Lang; /** kembali ke halaman
       </section>
 
       {/* daftar isi */}
-      <nav className="mt-8 rounded-md border border-fog p-4 text-sm">
+      <nav className="mt-8 border border-fog p-4 text-sm">
         <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-umber">{L({ en: "Contents", id: "Daftar isi" })}</p>
         <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
           {SECTIONS.map((g) => (

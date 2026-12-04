@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Connect, Plugin } from "vite";
@@ -7,7 +7,7 @@ import { cleanFinance } from "./finance-clean.ts";
 import { cleanDoc, renderPdf, renderXlsx } from "./finance-export.ts";
 import { getMarket } from "./market.ts";
 
-import { backupZip, closeVault, createVault, DATA, dailyBackup, forgetVault, openVault, readVaultSettings, restoreZip, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
+import { backupZip, closeVault, createVault, DATA, dailyBackup, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
 const API = "/api";
@@ -100,6 +100,23 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
       res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(name)}"; filename*=UTF-8''${encodeURIComponent(name)}`);
       res.setHeader("Cache-Control", "no-store");
       res.end(buf);
+      return;
+    }
+    // ── berkas invoice (form transaksi): unggah base64 → nama berkas · buka ?f=<nama> ──
+    if (p === "/invoice" && req.method === "POST") {
+      const b = (await readJson(req, 14_000_000)) as { data?: unknown; name?: unknown };
+      return send(res, 200, { ok: true, file: saveInvoice(b?.data, b?.name) });
+    }
+    if (p === "/invoice" && req.method === "GET") {
+      const name = new URL(req.url, "http://localhost").searchParams.get("f");
+      const f = invoicePath(name);
+      if (!f) return send(res, 404, { ok: false, message: "Berkas invoice tidak ditemukan di vault ini." });
+      res.statusCode = 200;
+      res.setHeader("Content-Type", INVOICE_MIME[path.extname(f).toLowerCase()] ?? "application/octet-stream");
+      res.setHeader("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(name!)}`);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "no-store");
+      createReadStream(f).pipe(res);
       return;
     }
     // widget pasar (kurs & logam mulia) — tidak butuh vault; ?refresh=1 = abaikan simpanan 5 menit

@@ -104,7 +104,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
   const markDone = (g: Goal) => { onChange(goals.map((x) => (x.id === g.id ? (x.doneAt ? { ...x, doneAt: undefined } : { ...x, doneAt: todayIso }) : x))); setRowMenu(null); };
   const remove = (g: Goal) => { setRowMenu(null); if (window.confirm(t["fin.g.confirmDel"].replace("{x}", g.name))) onChange(goals.filter((x) => x.id !== g.id)); };
 
-  const tile = "flex flex-col gap-1.5 rounded-xl border border-fog p-4";
+  const tile = "flex flex-col gap-1.5 border border-fog p-4";
   const tileHead = "text-xs font-semibold text-umber";
   const tool = "inline-flex h-9 items-center gap-2 rounded-lg border border-fog bg-paper px-3 text-[13px] text-ink hover:bg-hover";
   const iconBtn = "inline-flex size-7 items-center justify-center rounded-md border border-fog bg-paper text-ink hover:bg-hover disabled:cursor-default disabled:opacity-30";
@@ -214,7 +214,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
       {/* form tambah / ubah */}
       {editing && (
-        <form onSubmit={submit} className="mb-4 rounded-xl border border-fog bg-chrome p-4">
+        <form onSubmit={submit} className="mb-4 border border-fog bg-chrome p-4">
           <p className="mb-3 text-sm font-semibold">{editing === "new" ? t["fin.g.f.addTitle"] : t["fin.g.f.editTitle"]}</p>
           <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]">
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.name"]}</span>
@@ -235,7 +235,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       )}
 
       {/* tabel */}
-      <div className="overflow-x-auto rounded-xl border border-fog">
+      <div className="overflow-x-auto">
         <table className="w-full min-w-[70rem] text-[13px] tabular-nums">
           <thead>
             <tr className="bg-chrome text-left text-xs text-umber">
@@ -276,7 +276,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       </div>
 
       {/* cara hitung */}
-      <div className="mt-6 grid gap-4 rounded-xl bg-chrome p-5 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
+      <div className="mt-6 grid gap-4 bg-chrome p-5 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
         {(["1", "2", "3"] as const).map((n) => (
           <div key={n}>
             <p className="text-[13px] font-bold">{t[`fin.g.how${n}t`]}</p>
