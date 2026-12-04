@@ -1,0 +1,152 @@
+import type { FinanceTx, Position } from "./finance";
+
+// Tab INVESTASI — dihitung murni dari posisi berantai (wealthSeries), kelompok "investment" (Aset Investasi).
+// Pos investasi adalah kelompok KAS: yang dicatat hanya saldonya, tanpa nilai beli. Karena itu:
+//  · MODAL  = saldo pertama kali tercatat + setoran − pencairan (mutasi transaksi Dari/Ke pos itu)
+//  · HASIL  = jumlah penyesuaian saldo (rekonsiliasi: saldo akhir yang diketik ≠ saldo berjalan) = naik/turun nilai
+//  · NILAI  = modal + hasil = saldo akhir bulan
+
+/** Satu bulan untuk satu pos (atau total portofolio). */
+export type InvestPoint = {
+  ym: string;
+  value: number;
+  capital: number;
+  /** setoran bersih bulan itu (+ setor, − cair) */
+  flow: number;
+  /** naik/turun nilai bulan itu (penyesuaian saldo) */
+  gain: number;
+};
+
+export type InvestRow = {
+  pid: string;
+  name: string;
+  sub: string;
+  /** jenis investasi = Kategori pos ("" bila kosong) */
+  category: string;
+  value: number;
+  capital: number;
+  gain: number;
+  /** hasil ÷ modal (null bila modal ≤ 0) */
+  gainPct: number | null;
+  /** porsi terhadap total nilai investasi (0–1) */
+  share: number;
+  monthFlow: number;
+  monthGain: number;
+  /** bulan pertama tercatat sebagai investasi */
+  since: string;
+  /** riwayat bulanan s.d. bulan aktif (urut naik) */
+  history: InvestPoint[];
+};
+
+export type InvestSlice = { category: string; value: number; share: number; count: number };
+
+/** Setoran / pencairan dari transaksi yang memilih pos investasi di Dari/Ke. */
+export type InvestMove = { id: string; date: string; pid: string; dir: "in" | "out"; amount: number; other?: string; note: string };
+
+export type InvestReport = {
+  rows: InvestRow[];
+  value: number;
+  capital: number;
+  gain: number;
+  gainPct: number | null;
+  deposit: number;
+  withdraw: number;
+  monthGain: number;
+  /** hasil bulan ini ÷ nilai awal bulan */
+  monthGainPct: number | null;
+  /** porsi investasi terhadap kekayaan bersih (null bila kekayaan bersih ≤ 0) */
+  ofNetWorth: number | null;
+  allocation: InvestSlice[];
+  /** riwayat total portofolio s.d. bulan aktif (urut naik) */
+  history: InvestPoint[];
+  /** transaksi setor/cair s.d. akhir bulan aktif, terbaru dulu */
+  moves: InvestMove[];
+};
+
+const isInvest = (p: Position) => p.kind === "asset" && p.group === "investment";
+const pct = (a: number, b: number) => (b > 0 ? a / b : null);
+
+/** `series` = hasil wealthSeries dari bulan catatan pertama (FinancePage memanggil dengan fromYm "0000-00"). */
+export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], month: string): InvestReport {
+  const keys = [...series.keys()].filter((m) => m <= month).sort();
+  const cap = new Map<string, number>();
+  const hist = new Map<string, InvestPoint[]>();
+  const since = new Map<string, string>();
+  const total: InvestPoint[] = [];
+
+  for (const m of keys) {
+    const t: InvestPoint = { ym: m, value: 0, capital: 0, flow: 0, gain: 0 };
+    for (const p of series.get(m)!.filter(isInvest)) {
+      const first = !cap.has(p.pid);
+      if (first) { cap.set(p.pid, p.opening); since.set(p.pid, m); } // saldo pertama = modal awal
+      const gain = first ? 0 : p.adjust;
+      cap.set(p.pid, cap.get(p.pid)! + p.flow);
+      const pt: InvestPoint = { ym: m, value: p.amount, capital: cap.get(p.pid)!, flow: p.flow, gain };
+      hist.set(p.pid, [...(hist.get(p.pid) ?? []), pt]);
+      t.value += pt.value; t.capital += pt.capital; t.flow += pt.flow; t.gain += pt.gain;
+    }
+    if (total.length || t.value || t.capital) total.push(t);
+  }
+
+  const pos = series.get(month) ?? [];
+  const inv = pos.filter(isInvest);
+  const value = inv.reduce((s, p) => s + p.amount, 0);
+  const rows: InvestRow[] = inv
+    .map((p) => {
+      const h = hist.get(p.pid) ?? [];
+      const last = h.at(-1);
+      const capital = last?.capital ?? p.amount;
+      const g = p.amount - capital;
+      return {
+        pid: p.pid, name: p.name, sub: p.sub, category: p.category.trim(),
+        value: p.amount, capital, gain: g, gainPct: pct(g, capital),
+        share: value > 0 ? Math.max(0, p.amount) / value : 0,
+        monthFlow: last?.ym === month ? last.flow : 0,
+        monthGain: last?.ym === month ? last.gain : 0,
+        since: since.get(p.pid) ?? month,
+        history: h,
+      };
+    })
+    .sort((a, b) => b.value - a.value);
+
+  const capital = rows.reduce((s, r) => s + r.capital, 0);
+  const slices = new Map<string, InvestSlice>();
+  for (const r of rows) {
+    const k = r.category.toLowerCase();
+    const s = slices.get(k) ?? { category: r.category, value: 0, share: 0, count: 0 };
+    s.value += r.value;
+    s.count += 1;
+    slices.set(k, s);
+  }
+  const allocation = [...slices.values()].map((s) => ({ ...s, share: value > 0 ? Math.max(0, s.value) / value : 0 })).sort((a, b) => b.value - a.value);
+
+  const netWorth = pos.reduce((s, p) => s + (p.kind === "asset" ? p.amount : -p.amount), 0);
+  const monthGain = rows.reduce((s, r) => s + r.monthGain, 0);
+  const startValue = value - monthGain - rows.reduce((s, r) => s + r.monthFlow, 0);
+
+  const ids = new Set(hist.keys());
+  const end = `${month}-31`;
+  const moves: InvestMove[] = [];
+  for (const t of txs) {
+    if (t.date > end) continue;
+    const toInv = !!t.to && ids.has(t.to);
+    const fromInv = !!t.from && ids.has(t.from);
+    if (toInv && !fromInv) moves.push({ id: t.id, date: t.date, pid: t.to!, dir: "in", amount: t.amount, other: t.from, note: t.note || t.category });
+    else if (fromInv && !toInv) moves.push({ id: t.id, date: t.date, pid: t.from!, dir: "out", amount: t.amount, other: t.to, note: t.note || t.category });
+  }
+  moves.sort((a, b) => b.date.localeCompare(a.date));
+
+  return {
+    rows, value, capital,
+    gain: value - capital,
+    gainPct: pct(value - capital, capital),
+    deposit: rows.reduce((s, r) => s + Math.max(0, r.monthFlow), 0),
+    withdraw: rows.reduce((s, r) => s + Math.max(0, -r.monthFlow), 0),
+    monthGain,
+    monthGainPct: pct(monthGain, startValue),
+    ofNetWorth: netWorth > 0 ? value / netWorth : null,
+    allocation,
+    history: total,
+    moves,
+  };
+}

@@ -8,7 +8,7 @@ import { SettingsDialog, type SectionId } from "./SettingsDialog";
 
 /** Kerangka bergaya VS Code: title bar (menu + kotak pencarian di tengah) · activity bar · sidebar · editor bertab · status bar. */
 
-export type ShellTab = { id: string; label: string; icon: ReactNode };
+export type ShellTab = { id: string; label: string; icon: ReactNode; /** label kecil di pojok ikon, mis. "Beta" */ badge?: string };
 export type MenuItem = { label: string; hint?: string; onClick: () => void; disabled?: boolean } | "sep";
 export type ShellMenu = { label: string; items: MenuItem[] };
 
@@ -147,13 +147,18 @@ export function Shell({
                 type="button"
                 role="tab"
                 aria-selected={active === tb.id}
-                title={tb.label}
-                aria-label={tb.label}
+                title={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
+                aria-label={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 onClick={() => onTab(tb.id)}
                 className={`relative grid h-12 w-12 place-items-center text-xl ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
               >
                 {active === tb.id && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-brass" />}
                 {tb.icon}
+                {tb.badge && (
+                  <span aria-hidden className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-sm bg-brass px-1 text-[8px] font-bold uppercase leading-[11px] tracking-wide text-on-brass">
+                    {tb.badge}
+                  </span>
+                )}
               </button>
             ))}
           </div>

@@ -6,6 +6,8 @@ import type { Connect, Plugin } from "vite";
 import { cleanFinance } from "./finance-clean.ts";
 import { cleanDoc, renderPdf, renderXlsx } from "./finance-export.ts";
 import { getMarket } from "./market.ts";
+import { getMarketWatch } from "./market-watch.ts";
+import { getMarketHistory } from "./market-history.ts";
 
 import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
@@ -122,6 +124,12 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
     }
     // widget pasar (kurs & logam mulia) — tidak butuh vault; ?refresh=1 = abaikan simpanan 5 menit
     if (p === "/market" && req.method === "GET") return send(res, 200, await getMarket(new URL(req.url, "http://localhost").searchParams.get("refresh") === "1"));
+    // Pantau Pasar (tab Investasi): saham, obligasi, pasar uang, komoditas, kripto — tidak butuh vault
+    if (p === "/market/history" && req.method === "GET") {
+      const sp = new URL(req.url, "http://localhost").searchParams;
+      return send(res, 200, await getMarketHistory(sp.get("id") ?? "", sp.get("range") ?? "12m"));
+    }
+    if (p === "/market/watch" && req.method === "GET") return send(res, 200, await getMarketWatch(new URL(req.url, "http://localhost").searchParams.get("refresh") === "1"));
     if (p === "/finance" && req.method === "GET") return send(res, 200, { ...(read() as object), rev: rev() });
     if (p === "/finance" && req.method === "PUT") return send(res, 200, save(await readJson(req)));
     if (p === "/finance/export" && req.method === "POST") {

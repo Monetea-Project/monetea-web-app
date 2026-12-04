@@ -25,6 +25,8 @@ import { CategorySummary } from "@/components/finance/CategorySummary";
 import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
 import { FitCatList } from "@/components/finance/FitCatList";
 import { GoalsView } from "@/components/finance/GoalsView";
+import { InvestView } from "@/components/finance/InvestView";
+import { investReport } from "@/lib/finance-invest";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
 import { debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
 import { NetWorthView } from "@/components/finance/NetWorthView";
@@ -57,7 +59,7 @@ import { useServerNow, wibDate } from "@/lib/server-time";
 // dan BUKU KAS (form catat: 4 jenis + pos Dari/Ke → saldo pos Wealth ikut bergeser). Aset & kewajiban diisi di tab WEALTH SYSTEM (tabel per golongan). Semua teks lewat kamus `fin.*` (5 bahasa).
 
 // Urutan tab (kiri → kanan); Buku Kas selalu PALING KANAN. Kamus Ejaan (dictionary) = daftar ejaan baku, tidak ikut ekspor.
-const TABS = ["dashboard", "cashflow", "wealth", "goals", "dictionary", "ledger", "learn", "guide", "glossary"] as const;
+const TABS = ["dashboard", "cashflow", "wealth", "invest", "goals", "dictionary", "ledger", "learn", "guide", "glossary"] as const;
 type Tab = (typeof TABS)[number];
 const TOOL_TABS: Tab[] = ["dictionary"]; // Kamus ejaan: di bawah activity bar, bersama Belajar & Pengaturan
 const DOC_TABS: Tab[] = ["learn", "guide", "glossary"]; // tombol buku di activity bar membuka Belajar (pintu ke Panduan & Glosarium)
@@ -65,6 +67,7 @@ const TAB_LABEL: Record<Tab, DictKey> = {
   dashboard: "fin.tab.dashboard",
   cashflow: "fin.tab.cashflow",
   wealth: "fin.tab.wealth",
+  invest: "fin.tab.invest",
   goals: "fin.tab.goals",
   dictionary: "fin.tab.dictionary",
   ledger: "fin.tab.ledger",
@@ -73,8 +76,15 @@ const TAB_LABEL: Record<Tab, DictKey> = {
   glossary: "fin.tab.glossary",
 };
 
+/** Ikon grafik naik (tab Investasi): garis zig-zag naik + panah, mengikuti warna teks tombol. */
+const TrendUpIcon = () => (
+  <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M3 17l6-6 4 4 8-8" />
+    <path d="M15 7h6v6" />
+  </svg>
+);
 /** Nama tempat pemakaian tulisan (tab Kamus Ejaan). */
-const TAB_ICON: Record<Tab, string> = { dashboard: "▦", cashflow: "⇅", wealth: "⚖\uFE0E", goals: "◎", dictionary: "Aa", ledger: "✎", learn: "✦", guide: "?", glossary: "§" };
+const TAB_ICON: Record<Tab, ReactNode> = { dashboard: "▦", cashflow: "⇅", wealth: "⚖\uFE0E", invest: <TrendUpIcon />, goals: "◎", dictionary: "Aa", ledger: "✎", learn: "✦", guide: "?", glossary: "§" };
 const FIELD_LABEL: Record<SpellField, DictKey> = { item: "fin.cf.item", sub: "fin.cf.sub", category: "fin.category", pos: "fin.d.field.pos" };
 
 const field = "w-full border border-fog bg-paper px-2 py-1.5 text-base";
@@ -1788,7 +1798,7 @@ export default function FinancePage() {
    *  disesuaikan, selisihnya tampil sebagai Penyesuaian). Aset dihitung pada nilai jual; kewajiban pada sisa. */
   /** judul utama halaman (H1) + bulan aktif di kanan + garis — dipakai Dasbor, Arus Kas, Kekayaan, Jurnal Umum */
   const pageHead = (title: DictKey) => (
-    <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-2">
+    <div className="mt-6 mb-8 flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-2">
       <h1 className="font-display text-3xl font-bold">{t[title]}</h1>
       <span className="text-sm capitalize text-olive">{fmt.monthYear.format(ymDate(month))}</span>
     </div>
@@ -3218,7 +3228,7 @@ export default function FinancePage() {
       root={vault?.name ?? BRAND}
       crumb={tab === "wealth" ? t[PART_LABEL[wealthPart]] : undefined}
       title={`${vault?.name ?? BRAND} — ${t[TAB_LABEL[tab]]} — ${fmt.monthYear.format(ymDate(month))}`}
-      tabs={TABS.filter((id) => !DOC_TABS.includes(id) && !TOOL_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
+      tabs={TABS.filter((id) => !DOC_TABS.includes(id) && !TOOL_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id], badge: id === "invest" ? "Beta" : undefined }))}
       tools={TOOL_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docs={DOC_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docsLabel={t["fin.tab.learn"]}
@@ -3419,6 +3429,19 @@ export default function FinancePage() {
       {payPlanPanel()}
       {tab === "cashflow" && <>{pageHead("fin.tab.cashflow")}{cashflowView()}</>}
       {tab === "wealth" && <>{pageHead("fin.tab.wealth")}{wealthView()}</>}
+      {tab === "invest" && (
+        <>
+          {pageHead("fin.tab.invest")}
+          <InvestView
+            report={investReport(series, all, month)}
+            money={(n) => fmt.money.format(n)}
+            monthLabel={(m) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(2, 4)}`}
+            dateLabel={(d) => new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${d}T00:00:00Z`))}
+            posName={(pid) => pidName.get(pid) ?? "—"}
+            onOpenWealth={() => setTab("wealth")}
+          />
+        </>
+      )}
       {tab === "goals" && goalsView()}
       {tab === "dictionary" && dictionaryView()}
       {tab === "learn" && <LearnView lang={lang} onOpen={openDoc} />}

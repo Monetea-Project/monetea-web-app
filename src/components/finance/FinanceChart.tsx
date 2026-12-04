@@ -4,7 +4,7 @@ import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
 import { T } from "@/components/i18n/LangProvider";
 import { balanceCandles, shiftYm, type BalanceCandle, type FinanceTx } from "@/lib/finance";
 import { DICT, LANG_HTML } from "@/lib/i18n";
-import { useChartStyle } from "@/lib/chart-style";
+import { useChartGrain, useChartShade, useChartStyle } from "@/lib/chart-style";
 import { isReducedMotion } from "@/lib/motion";
 import { useSignal } from "@/lib/signal-color";
 
@@ -13,12 +13,17 @@ import { useSignal } from "@/lib/signal-color";
 //  · AREA        — sama dengan garis, tetapi kurva halus + isian gradasi di bawah pemasukan, pengeluaran putus-putus.
 //  · CANDLESTICK — gaya diagram trading: lilin SALDO (open = saldo awal periode · close = saldo akhir ·
 //                  sumbu atas/bawah = saldo tertinggi/terendah selama periode) + panel bawah batang pemasukan/pengeluaran.
-// Rentang dipilih di atas diagram: 3 / 6 / 12 bulan → per BULAN · 3 / 5 / 10 tahun → per TAHUN.
+// HITUNGAN dipilih di Pengaturan → Diagram (useChartGrain):
+//  · "period" (bawaan) — 3 / 6 / 12 bulan → satu titik per BULAN · 3 / 5 / 10 tahun → per TAHUN; sumbu tegak dibulatkan rapi.
+//  · "daily"           — 3 / 6 / 12 bulan → satu titik per HARI · 3 / 5 / 10 tahun → per MINGGU (Senin–Minggu), seperti grafik
+//                        harga di Pantau Pasar; ujung kanan dipotong di hari ini; sumbu tegak menempel ke puncak data;
+//                        label sumbu bawah hanya di titik `tick` (awal bulan / awal tahun) supaya tidak berdesakan.
 // Rentang dihitung MUNDUR dari bulan terpilih di kalender (`month`); periode tanpa transaksi = 0 / lilin datar.
 
 
 type Range = { id: string; unit: "month" | "year"; n: number; short: { en: string; id: string }; full: { en: string; id: string } };
 const RANGES: Range[] = [
+  { id: "1m", unit: "month", n: 1, short: { en: "1M", id: "1B" }, full: { en: "This month (per day)", id: "Bulan ini (per hari)" } },
   { id: "3m", unit: "month", n: 3, short: { en: "3M", id: "3B" }, full: { en: "Quarter (last 3 months)", id: "Triwulan (3 bulan terakhir)" } },
   { id: "6m", unit: "month", n: 6, short: { en: "6M", id: "6B" }, full: { en: "Half-year (last 6 months)", id: "Semester (6 bulan terakhir)" } },
   { id: "12m", unit: "month", n: 12, short: { en: "1Y", id: "12B" }, full: { en: "Last 12 months", id: "12 bulan terakhir" } },
@@ -38,12 +43,20 @@ const initialCustom = (): { from: string; to: string } | null => {
   try { const v = JSON.parse(localStorage.getItem(CUSTOM_KEY) ?? "null"); return v && YM.test(v.from) && YM.test(v.to) ? v : null; } catch { return null; }
 };
 const monthsBetween = (a: string, b: string) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
-/** Rentang sendiri sampai segini bulan → per BULAN; lebih panjang → per TAHUN. */
+/** Rentang sendiri sampai segini bulan → per HARI; lebih panjang → per MINGGU. */
 const CUSTOM_MONTHLY_MAX = 24;
+/** Sampai segini titik: tiap titik diberi label & bisa difokus dengan Tab. Lebih rapat → label di titik `tick` saja. */
+const ALL_LABELS_MAX = 31;
+
+const DAY = 86_400_000;
+const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
+const dayMs = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
+/** hari ini (zona waktu perangkat) sebagai "YYYY-MM-DD" */
+const todayIso = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
 /** Lilin: label nilai penutupan di atas lilin hanya bila lilinnya tidak terlalu rapat. */
 const LABEL_MAX = 12;
 
-type Period = { key: string; label: string; full: string; from: string; to: string };
+type Period = { key: string; label: string; full: string; from: string; to: string; /** label sumbu ditampilkan di titik ini saat rapat */ tick: boolean };
 type L10n = (v: { en: string; id: string }) => string;
 
 /** Formatter angka mengikuti bahasa antarmuka. */
@@ -63,6 +76,9 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
   const { lang, loc, L, money } = useFmt();
   const { pos: INCOME, neg: EXPENSE } = useSignal();
   const [style] = useChartStyle();
+  const [grain] = useChartGrain();
+  const [shade] = useChartShade();
+  const fine = grain === "daily";
   const [rangeId, setRangeId] = useState(initialRange);
   const [customSaved, setCustomSaved] = useState(initialCustom);
   const isCustom = rangeId === CUSTOM;
@@ -72,28 +88,76 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
   const custom = swapped ? { from: rawCustom.to, to: rawCustom.from } : rawCustom;
   const customMonths = monthsBetween(custom.from, custom.to) + 1;
   const customMonthly = customMonths <= CUSTOM_MONTHLY_MAX;
-  const range = RANGES.find((r) => r.id === rangeId) ?? RANGES[2];
+  const range = RANGES.find((r) => r.id === rangeId) ?? RANGES.find((r) => r.id === DEFAULT_RANGE)!;
+  const daySeries = fine || (!isCustom && range.id === "1m");
   const monthName = new Intl.DateTimeFormat(loc, { month: "short", timeZone: "UTC" });
+
   const monthLong = new Intl.DateTimeFormat(loc, { month: "long", year: "numeric", timeZone: "UTC" });
+  const dayShort = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", timeZone: "UTC" });
+  const dayLong = new Intl.DateTimeFormat(loc, { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  const dayYear = new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 
   const periods: Period[] = (() => {
-    const unit = isCustom ? (customMonthly ? "month" : "year") : range.unit;
-    const count = isCustom ? (customMonthly ? customMonths : Number(custom.to.slice(0, 4)) - Number(custom.from.slice(0, 4)) + 1) : range.n;
-    const end = isCustom ? custom.to : month;
-    if (unit === "month") {
+    // 1B selalu per HARI (per bulan hanya jadi satu titik), apa pun hitungan di Pengaturan
+    if (!fine && !(!isCustom && range.id === "1m")) {
+      // hitungan semula: per bulan / per tahun
+      const unit = isCustom ? (customMonthly ? "month" : "year") : range.unit;
+      const count = isCustom ? (customMonthly ? customMonths : Number(custom.to.slice(0, 4)) - Number(custom.from.slice(0, 4)) + 1) : range.n;
+      const end = isCustom ? custom.to : month;
+      if (unit === "month") {
+        return Array.from({ length: count }, (_, i) => {
+          const ym = shiftYm(end, i - (count - 1));
+          const [y, m] = ym.split("-").map(Number);
+          // tahun ditulis di bulan pertama rentang dan tiap Januari supaya pergantian tahun terlihat
+          const label = `${monthName.format(Date.UTC(y, m - 1, 1))}${i === 0 || m === 1 ? ` ${String(y).slice(2)}` : ""}`;
+          return { key: ym, label, full: monthLong.format(Date.UTC(y, m - 1, 1)), from: `${ym}-01`, to: `${shiftYm(ym, 1)}-01`, tick: true };
+        });
+      }
+      const endYear = Number(end.slice(0, 4));
       return Array.from({ length: count }, (_, i) => {
-        const ym = shiftYm(end, i - (count - 1));
-        const [y, m] = ym.split("-").map(Number);
-        // tahun ditulis di bulan pertama rentang dan tiap Januari supaya pergantian tahun terlihat
-        const label = `${monthName.format(Date.UTC(y, m - 1, 1))}${i === 0 || m === 1 ? ` ${String(y).slice(2)}` : ""}`;
-        return { key: ym, label, full: monthLong.format(Date.UTC(y, m - 1, 1)), from: `${ym}-01`, to: `${shiftYm(ym, 1)}-01` };
+        const y = endYear - (count - 1) + i;
+        return { key: String(y), label: String(y), full: String(y), from: `${y}-01-01`, to: `${y + 1}-01-01`, tick: true };
       });
     }
-    const endYear = Number(end.slice(0, 4));
-    return Array.from({ length: count }, (_, i) => {
-      const y = endYear - (count - 1) + i;
-      return { key: String(y), label: String(y), full: String(y), from: `${y}-01-01`, to: `${y + 1}-01-01` };
-    });
+    const daily = isCustom ? customMonthly : range.unit === "month";
+    const endYm = isCustom ? custom.to : month;
+    // ujung kanan: akhir bulan terpilih, tetapi tidak melewati hari ini
+    const today = todayIso();
+    const monthEnd = isoDay(dayMs(`${shiftYm(endYm, 1)}-01`) - DAY);
+    const last = monthEnd > today && `${endYm}-01` <= today ? today : monthEnd;
+    const startYm = isCustom ? custom.from : shiftYm(endYm, -((range.unit === "month" ? range.n : range.n * 12) - 1));
+    const first = `${startYm}-01`;
+    const out: Period[] = [];
+    if (daily) {
+      for (let t = dayMs(first); t <= dayMs(last); t += DAY) {
+        const iso = isoDay(t);
+        const d = Number(iso.slice(8)), m = Number(iso.slice(5, 7));
+        // label: awal tiap bulan (tahun ditulis di Januari & titik pertama)
+        const label = d === 1 ? `${monthName.format(t)}${out.length === 0 || m === 1 ? ` ${iso.slice(2, 4)}` : ""}` : dayShort.format(t);
+        out.push({ key: iso, label, full: dayLong.format(t), from: iso, to: isoDay(t + DAY), tick: d === 1 });
+      }
+      return out;
+    }
+    // per minggu: Senin–Minggu; minggu pertama mulai di Senin pada/sebelum awal rentang
+    const f = dayMs(first);
+    const years = Number(last.slice(0, 4)) - Number(first.slice(0, 4)) + 1;
+    let prevYm = "";
+    for (let t = f - ((new Date(f).getUTCDay() + 6) % 7) * DAY; t <= dayMs(last); t += 7 * DAY) {
+      const iso = isoDay(t), ym = iso.slice(0, 7), m = Number(iso.slice(5, 7));
+      // label: minggu pertama tiap Januari (rentang panjang) atau tiap Jan/Jul (≤ 5 tahun)
+      const tick = ym !== prevYm && (m === 1 || (years <= 6 && m === 7));
+      prevYm = ym;
+      const endW = Math.min(t + 6 * DAY, dayMs(last));
+      out.push({
+        key: iso,
+        label: `${monthName.format(t)} ${iso.slice(2, 4)}`,
+        full: `${dayShort.format(t)} – ${dayYear.format(endW)}`,
+        from: iso < first ? first : iso,
+        to: isoDay(endW + DAY),
+        tick,
+      });
+    }
+    return out;
   })();
   // satu perhitungan untuk kedua jenis diagram: lilin saldo sekaligus total pemasukan/pengeluaran per periode
   const candles = balanceCandles(txs, periods);
@@ -171,7 +235,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
       <div role="tablist" aria-label={lang === "id" ? "Rentang diagram" : "Chart range"} className="flex flex-wrap items-center justify-center gap-1">
         {RANGES.map((r, i) => (
           <span key={r.id} className="flex items-center gap-1">
-            {i === 3 && <span aria-hidden className="mx-1 h-4 w-px bg-fog" />}
+            {r.id === "3y" && <span aria-hidden className="mx-1 h-4 w-px bg-fog" />}
             <button
               type="button"
               role="tab"
@@ -214,9 +278,13 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
             <input type="month" className="field !w-auto !py-1" value={rawCustom.to} min={rawCustom.from} onChange={(e) => YM.test(e.target.value) && setCustom({ ...rawCustom, to: e.target.value })} />
           </label>
           <span className="text-xs text-umber">
-            {customMonthly
-              ? L({ en: `${customMonths} months · one ${unitWord.en} per month`, id: `${customMonths} bulan · satu ${unitWord.id} per bulan` })
-              : L({ en: `${customMonths} months · one ${unitWord.en} per year (full years)`, id: `${customMonths} bulan · satu ${unitWord.id} per tahun (tahun penuh)` })}
+            {fine
+              ? customMonthly
+                ? L({ en: `${customMonths} months · one ${unitWord.en} per day`, id: `${customMonths} bulan · satu ${unitWord.id} per hari` })
+                : L({ en: `${customMonths} months · one ${unitWord.en} per week`, id: `${customMonths} bulan · satu ${unitWord.id} per minggu` })
+              : customMonthly
+                ? L({ en: `${customMonths} months · one ${unitWord.en} per month`, id: `${customMonths} bulan · satu ${unitWord.id} per bulan` })
+                : L({ en: `${customMonths} months · one ${unitWord.en} per year (full years)`, id: `${customMonths} bulan · satu ${unitWord.id} per tahun (tahun penuh)` })}
           </span>
           {swapped && <span className="text-xs text-red-800">{L({ en: "Start was after end — swapped.", id: "Awal setelah akhir — ditukar." })}</span>}
         </div>
@@ -225,7 +293,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
       {style === "candle" ? (
         <CandleView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} />
       ) : (
-        <LineView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} area={style === "area"} />
+        <LineView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} area={style === "area"} shade={shade} fit={daySeries} />
       )}
     </figure>
     </section>
@@ -244,13 +312,26 @@ function EmptyNote({ W, H, left, top, bottom }: { W: number; H: number; left: nu
   );
 }
 
-/** Skala sumbu yang rapi: langkah 1 · 2 · 2,5 · 5 × 10^n, `n` langkah dari 0 sampai ≥ puncak. */
-function niceMax(top: number, n = 4) {
-  if (!(top > 0)) return 10_000_000;
+/** Sumbu tegak menempel ke puncak data: atas = puncak + 8% ruang; garis bantu di kelipatan rapi (1 · 2 · 2,5 · 5 × 10^n)
+ *  sebanyak ±4 di bawahnya. Jadi puncak 4,2 jt → sumbu ±4,5 jt dengan garis 1 · 2 · 3 · 4 jt (bukan dibulatkan ke 8 jt). */
+function fitAxis(top: number, n = 4) {
+  if (!(top > 0)) return { max: 10_000_000, ticks: [0, 2_500_000, 5_000_000, 7_500_000, 10_000_000] };
+  const max = top * 1.08;
   const raw = top / n;
   const p = 10 ** Math.floor(Math.log10(raw));
   const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? 10 * p;
-  return step * n;
+  const ticks: number[] = [];
+  for (let v = 0; v <= max + 1e-6; v += step) ticks.push(v);
+  return { max, ticks };
+}
+
+/** Skala sumbu yang rapi (hitungan per bulan/tahun): langkah 1 · 2 · 2,5 · 5 × 10^n, `n` langkah dari 0 sampai ≥ puncak. */
+function niceAxis(top: number, n = 4) {
+  if (!(top > 0)) return { max: 10_000_000, ticks: [0, 2_500_000, 5_000_000, 7_500_000, 10_000_000] };
+  const raw = top / n;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map((m) => m * p).find((s) => s >= raw) ?? 10 * p;
+  return { max: step * n, ticks: Array.from({ length: n + 1 }, (_, k) => step * k) };
 }
 
 /** Kurva halus melewati semua titik (monotone cubic / Fritsch–Carlson): tidak melampaui titik di antaranya,
@@ -334,7 +415,7 @@ function useGrowValues(target: Pair[], box: RefObject<HTMLElement | null>) {
 /** GARIS / AREA: pemasukan vs pengeluaran, satu titik per periode. Angka TIDAK ditulis di titik — arahkan kursor (atau Tab)
  *  ke satu periode → garis vertikal + cincin di kedua garis + tooltip (pemasukan, pengeluaran, selisih).
  *  AREA = kurva halus, isian gradasi di bawah pemasukan, pengeluaran putus-putus. */
-function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProps & { area?: boolean }) {
+function LineView({ candles, periods, empty, ariaLabel, area = false, shade = false, fit = false }: ViewProps & { area?: boolean; /** gradasi di bawah kedua garis (diagram Garis) */ shade?: boolean; /** sumbu menempel ke puncak (hitungan harian) */ fit?: boolean }) {
   const { L, compact, money } = useFmt();
   const { pos: INCOME, neg: EXPENSE } = useSignal();
   const [hover, setHover] = useState<number | null>(null);
@@ -343,14 +424,15 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
   // nilai yang digambar (beranimasi); skala sumbu & tooltip tetap pakai angka asli
   const shown = useGrowValues(candles, boxRef);
   const W = 1000, H = 280, PAD_L = 64, PAD_B = 34, PAD_T = 14;
-  const STEPS = 4;
-  const max = niceMax(Math.max(...candles.flatMap((p) => [p.income, p.expense]), 0), STEPS);
+  const peak = Math.max(...candles.flatMap((p) => [p.income, p.expense]), 0);
+  const { max, ticks } = fit ? fitAxis(peak) : niceAxis(peak);
   const innerH = H - PAD_B - PAD_T;
   const slot = (W - PAD_L) / candles.length;
   const xOf = (i: number) => PAD_L + slot * i + slot / 2;
   const yOf = (v: number) => PAD_T + innerH - (v / max) * innerH;
   const pts = (k: "income" | "expense") => shown.map((p, i) => [xOf(i), yOf(p[k])] as const);
   const dense = candles.length > 12;
+  const sparse = candles.length <= ALL_LABELS_MAX;
   const h = hover != null && hover < candles.length ? hover : null;
   const hp = h != null ? candles[h] : null;
   // tooltip di kanan garis; di seperempat kanan diagram pindah ke kiri supaya tidak terpotong
@@ -360,8 +442,7 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
   return (
     <div ref={boxRef} className="relative" onMouseLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={ariaLabel}>
-        {Array.from({ length: STEPS + 1 }, (_, k) => {
-          const v = (max * k) / STEPS;
+        {ticks.map((v, k) => {
           const y = yOf(v);
           return (
             <g key={k}>
@@ -378,6 +459,22 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
               <stop offset="100%" stopColor={INCOME} stopOpacity={0.02} />
             </linearGradient>
           </defs>
+        )}
+        {/* GARIS + gradasi (Pengaturan → Diagram → Gradasi warna): isian di bawah pengeluaran lalu pemasukan, garis lurus */}
+        {!area && shade && candles.length > 1 && (
+          <>
+            <defs>
+              {(["income", "expense"] as const).map((k) => (
+                <linearGradient key={k} id={`${gradId}-${k}`} x1="0" x2="0" y1="0" y2="1">
+                  <stop offset="0%" stopColor={k === "income" ? INCOME : EXPENSE} stopOpacity={k === "income" ? 0.28 : 0.18} />
+                  <stop offset="100%" stopColor={k === "income" ? INCOME : EXPENSE} stopOpacity={0.01} />
+                </linearGradient>
+              ))}
+            </defs>
+            {(["expense", "income"] as const).map((k) => (
+              <path key={k} d={`M${pts(k).map((p) => p.join(",")).join(" L")} L${xOf(candles.length - 1)},${yOf(0)} L${xOf(0)},${yOf(0)} Z`} fill={`url(#${gradId}-${k})`} />
+            ))}
+          </>
         )}
         {area && candles.length > 1 && (
           <path d={`${smoothPath(pts("income"))} L${xOf(candles.length - 1)},${yOf(0)} L${xOf(0)},${yOf(0)} Z`} fill={`url(#${gradId})`} />
@@ -401,9 +498,11 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
             <circle cx={xOf(h)} cy={yOf(shown[h].income)} r={6.5} className="fill-paper" stroke={INCOME} strokeWidth={3} />
           </g>
         )}
-        {periods.map((p, i) => (
-          <text key={p.key} x={xOf(i)} y={H - 10} textAnchor="middle" fontSize={dense ? 11 : 13} fontWeight={h === i ? 700 : 500} fill="currentColor" opacity={h === i ? 1 : 0.7}>{p.label}</text>
-        ))}
+        {periods.map((p, i) =>
+          sparse || p.tick || h === i ? (
+            <text key={p.key} x={xOf(i)} y={H - 10} textAnchor={sparse ? "middle" : i === 0 ? "start" : "middle"} fontSize={dense ? 11 : 13} fontWeight={h === i ? 700 : 500} fill="currentColor" opacity={h === i ? 1 : 0.7}>{p.label}</text>
+          ) : null,
+        )}
         {/* area hover per periode — juga bisa difokus dengan Tab (pembaca layar membaca nilainya) */}
         {candles.map((p, i) => (
           <rect
@@ -413,7 +512,7 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
             width={slot}
             height={H}
             fill="transparent"
-            tabIndex={0}
+            tabIndex={sparse ? 0 : undefined}
             aria-label={`${periods[i].full}: ${L({ en: "income", id: "pemasukan" })} ${money.format(p.income)}, ${L({ en: "expenses", id: "pengeluaran" })} ${money.format(p.expense)}`}
             className="cursor-crosshair outline-none focus-visible:stroke-brass"
             onMouseEnter={() => setHover(i)}
@@ -507,12 +606,14 @@ function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
             const hIn = vOf(c.income), hOut = vOf(c.expense);
             return (
               <g key={c.key}>
-                <line x1={x} x2={x} y1={yOf(c.high)} y2={yOf(c.low)} stroke={col} strokeWidth={1.5} />
+                <line x1={x} x2={x} y1={yOf(c.high)} y2={yOf(c.low)} stroke={col} strokeWidth={slot < 4 ? 1 : 1.5} />
                 <rect x={x - bodyW / 2} y={yTop} width={bodyW} height={bodyH} rx={1.5} fill={col} />
                 {showLabels && <text x={x} y={yOf(c.high) - 8} textAnchor="middle" fontSize={dense ? 11 : 12} fill="currentColor">{compact.format(c.close)}</text>}
                 {hIn > 0 && <rect x={x - barW - 1} y={V_BOT - hIn} width={barW} height={hIn} rx={1} fill={INCOME} opacity={0.75} />}
                 {hOut > 0 && <rect x={x + 1} y={V_BOT - hOut} width={barW} height={hOut} rx={1} fill={EXPENSE} opacity={0.75} />}
-                <text x={x} y={LABEL_Y} textAnchor="middle" fontSize={dense ? 11 : 13} fontWeight={600} fill="currentColor">{periods[i].label}</text>
+                {(candles.length <= ALL_LABELS_MAX || periods[i].tick) && (
+                  <text x={x} y={LABEL_Y} textAnchor={candles.length > ALL_LABELS_MAX && i === 0 ? "start" : "middle"} fontSize={dense ? 11 : 13} fontWeight={600} fill="currentColor">{periods[i].label}</text>
+                )}
                 {/* area sorot selebar slot: arahkan kursor → rincian OHLC + pemasukan/pengeluaran */}
                 <rect x={x - slot / 2} y={P_TOP - 20} width={slot} height={V_BOT - P_TOP + 20} fill="currentColor" className="opacity-0 transition-opacity duration-100 hover:opacity-[0.06]">
                   <title>{tip(c, periods[i])}</title>

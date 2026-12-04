@@ -3,9 +3,9 @@ import type { Lang } from "@/lib/i18n";
 
 // Widget PASAR di bawah sidebar: kurs Rupiah, emas & perak dunia per gram, kripto (BTC/ETH), IHSG, dan BI-Rate.
 // Data dari server lokal /api/market (server/market.ts) — tiap bagian berdiri sendiri; diperbarui tiap 5 menit, ↻ = sekarang.
-type Quote = { price: number; prev?: number; at: string; change?: number };
-type Section = "fx" | "metal" | "crypto" | "ihsg" | "bi";
-type Market = {
+export type Quote = { price: number; prev?: number; at: string; change?: number };
+export type Section = "fx" | "metal" | "crypto" | "ihsg" | "bi";
+export type Market = {
   ok: true;
   fetchedAt: string;
   fx?: Record<"USD" | "SGD" | "EUR", Quote>;

@@ -5,7 +5,7 @@ import { useDebtMode } from "@/lib/debt-mode";
 import { useDim, useTheme } from "@/lib/theme";
 import { useCatPrefs } from "@/lib/cat-prefs";
 import { ACCENTS, useAccent } from "@/lib/accent";
-import { useChartStyle, type ChartStyle } from "@/lib/chart-style";
+import { CHART_GRAINS, useChartGrain, useChartShade, useChartStyle, type ChartStyle } from "@/lib/chart-style";
 import { SATURATIONS, SIGNAL, useSaturation, useSignal, type Saturation } from "@/lib/signal-color";
 import { MOTION_PREFS, useMotionPref } from "@/lib/motion";
 import { useNickname } from "@/lib/profile";
@@ -61,6 +61,12 @@ const UI = {
   areaDesc: { en: "Smooth curves, shaded income, dashed expenses.", id: "Kurva halus, pemasukan berarsir, pengeluaran putus-putus." },
   candle: { en: "Candlestick", id: "Candlestick" },
   candleDesc: { en: "Balance per period, trading style. Hover a candle for open / high / low / close.", id: "Saldo per periode, gaya trading. Arahkan kursor ke lilin untuk buka / tertinggi / terendah / tutup." },
+  shade: { en: "Gradient fill", id: "Gradasi warna" },
+  shadeDesc: { en: "Shade the area under the lines in the Line chart. The Area chart is always shaded.", id: "Isian gradasi di bawah garis pada diagram Garis. Diagram Area selalu bergradasi." },
+  grain: { en: "Chart detail", id: "Hitungan diagram" },
+  grainDesc: { en: "One point per month/year, or per day/week (detailed, like the market price charts).", id: "Satu titik per bulan/tahun, atau per hari/minggu (rinci, seperti grafik harga di Pantau Pasar)." },
+  period: { en: "Per month / year", id: "Per bulan / tahun" },
+  daily: { en: "Per day / week", id: "Per hari / minggu" },
   lang: { en: "Interface language", id: "Bahasa antarmuka" },
   langDesc: { en: "Menus, labels and number format.", id: "Menu, label, dan format angka." },
   showDefaults: { en: "Show default categories", id: "Tampilkan kategori bawaan" },
@@ -169,6 +175,8 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
   const [accent, setAccent] = useAccent();
   const [sat, setSat] = useSaturation();
   const [chartStyle, setChartStyle] = useChartStyle();
+  const [chartGrain, setChartGrain] = useChartGrain();
+  const [chartShade, setChartShade] = useChartShade();
   const [motion, setMotion] = useMotionPref();
   const [nick, setNick] = useNickname();
   const [debtMode, setDebtMode] = useDebtMode();
@@ -330,6 +338,28 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
                 </button>
               );
             })}
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "chart", key: "shade", find: `${t("shade")} ${t("shadeDesc")} gradasi gradient isian fill arsir`,
+      node: (
+        <Row title={t("shade")} desc={t("shadeDesc")}>
+          <Switch label={t("shade")} checked={chartShade} onChange={setChartShade} />
+        </Row>
+      ),
+    },
+    {
+      section: "chart", key: "grain", find: `${t("grain")} ${t("grainDesc")} ${t("period")} ${t("daily")} harian mingguan bulanan tahunan daily weekly monthly`,
+      node: (
+        <Row title={t("grain")} desc={t("grainDesc")}>
+          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("grain")}>
+            {CHART_GRAINS.map((g) => (
+              <button key={g} type="button" role="radio" aria-checked={chartGrain === g} className={seg(chartGrain === g)} onClick={() => setChartGrain(g)}>
+                {t(g)}
+              </button>
+            ))}
           </div>
         </Row>
       ),

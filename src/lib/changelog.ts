@@ -7,6 +7,36 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.4.0",
+    date: "2026-12-05",
+    items: [
+      {
+        icon: "◔",
+        title: { en: "Investments (beta)", id: "Investasi (beta)" },
+        text: {
+          en: "A new Investments tab: portfolio value, capital, gain/loss and allocation from your Investment Assets, a line per holding, and a sortable table you can open for month-by-month history and deposits.",
+          id: "Tab Investasi baru: nilai portofolio, modal, untung/rugi, dan alokasi dari Aset Investasi, grafik garis per pos, serta tabel yang bisa diurutkan dan dibuka untuk melihat riwayat per bulan dan setoran.",
+        },
+      },
+      {
+        icon: "↗",
+        title: { en: "Market watch", id: "Pantau Pasar" },
+        text: {
+          en: "Prices for stocks, bonds, money market, commodities and crypto. Click any row for its trend chart from 1 month up to 10 years.",
+          id: "Harga saham, obligasi, pasar uang, komoditas, dan kripto. Klik satu baris untuk melihat grafik trennya, dari 1 bulan sampai 10 tahun.",
+        },
+      },
+      {
+        icon: "∿",
+        title: { en: "Charts by the day", id: "Grafik per hari" },
+        text: {
+          en: "A 1M range on every chart. In Settings you can switch the Dashboard chart to daily/weekly points and turn on a colour gradient under the lines; the axis now fits your highest income.",
+          id: "Rentang 1B di semua grafik. Di Pengaturan, grafik Dasbor bisa dihitung per hari/minggu dan diberi gradasi warna di bawah garis; sumbunya kini menyesuaikan puncak pemasukanmu.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.3.0",
     date: "2026-12-04",
     items: [

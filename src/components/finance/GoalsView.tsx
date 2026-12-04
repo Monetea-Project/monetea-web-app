@@ -114,7 +114,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
   return (
     <section>
       {/* judul halaman (H1) · tiap bagian = H2 + garis, seperti Jurnal Umum */}
-      <header className="mb-8 border-b-2 border-fog pb-2">
+      <header className="mt-6 mb-8 border-b-2 border-fog pb-2">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
           <h1 className="font-display text-3xl font-bold">{t["fin.tab.goals"]}</h1>
           <span className="text-sm text-olive">{t["fin.g.asOf"].replace("{d}", asOf)}</span>
