@@ -215,7 +215,7 @@ export function buildFinanceExport(x: ExportInput): ExportSheet[] {
             ]);
           } else {
             liabs.push([
-              x.monthName(m), x.groupLabel(p.group), p.name, p.sub, p.total, p.installment ?? null, p.paid, p.flow || null, p.amount,
+              x.monthName(m), x.groupLabel(p.group), p.name, p.sub, p.total, p.paid, p.flow || null, p.amount,
               p.total === 0 ? "—" : t[p.amount === 0 ? "fin.w.settled" : "fin.w.ongoing"],
             ]);
           }
@@ -282,7 +282,7 @@ export function buildFinanceExport(x: ExportInput): ExportSheet[] {
         name: t["fin.liabilities"],
         title: `${t["fin.tab.wealth"]} · ${t["fin.liabilities"]}`,
         columns: [
-          mcol(), col(t["fin.x.group"]), col(t["fin.w.creditor"]), col(t["fin.cf.sub"]), col(t["fin.w.totalDebt"], "money"), col(t["fin.w.installment"], "money"),
+          mcol(), col(t["fin.x.group"]), col(t["fin.w.creditor"]), col(t["fin.cf.sub"]), col(t["fin.w.totalDebt"], "money"),
           col(t["fin.w.paid"], "money"), col(t["fin.w.flow"], "money"), col(t["fin.w.remaining"], "money"), col(t["fin.w.status"]),
         ],
         rows: liabs,

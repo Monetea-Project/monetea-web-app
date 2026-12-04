@@ -15,7 +15,7 @@ import { loadDebtMode, useDebtMode } from "@/lib/debt-mode";
 import { loadNickname } from "@/lib/profile";
 import { DashGreeting } from "@/components/finance/DashGreeting";
 import { desktop, vaultApi, type Vault } from "@/lib/vault-api";
-import { GroupAllButtons, GroupToggle } from "@/components/finance/RowGroups";
+import { GroupAllButtons, GroupArrow, GroupToggle } from "@/components/finance/RowGroups";
 import { groupRows, useOpenGroups } from "@/lib/finance-groups";
 import { addPurchase, deleteTx as deleteFrom, editDropsAsset, editPurchase, failed, makePayment, noSchedule, purchaseLocked, type CreditError, type Result as BooksResult } from "@/lib/finance-credit";
 import { MonthlyCharts } from "@/components/finance/MonthlyCharts";
@@ -464,6 +464,8 @@ export default function FinancePage() {
   const [ledgerOpen, setLedgerOpen] = useState<Set<string>>(() => new Set()); // pos yang buku besarnya terbuka (Sistem Kekayaan)
   const grp = useOpenGroups(); // grup baris ber-Item sama (tertutup bawaan); kunci = "<tabel>|<kunci grup>"
   const [editId, setEditId] = useState<string | null>(null); // pembelian dengan utang yang sedang diedit (panel)
+  // pop-up Rencana Pelunasan (tab Kewajiban): draf tenggat manual (DebtDue) untuk satu pos utang; disimpan ke `dues` saat Simpan
+  const [payPlan, setPayPlan] = useState<{ pid: string; label: string; remaining: number; rows: DebtDue[]; inst: number; start: string } | null>(null);
   const [draft, setDraft] = useState({ cls: "" as CreditCls, source: "", category: "", note: "", amount: "", installment: "", tenor: "", firstDue: "", custom: false, sched: [] as SchedRow[], assetGroup: "productive" as AssetGroup });
   const [onlyUnclassified, setOnlyUnclassified] = useState(false); // filter Jurnal
   const [notice, setNotice] = useState(""); // pesan penolakan (hapus/edit)
@@ -1239,8 +1241,8 @@ export default function FinancePage() {
                 const late = gr.rows.filter((x) => x.state === "overdue").length;
                 return [
                   <tr key={gk(gr.key)} className="border-t border-fog bg-fog/20 align-top">
-                    <td className="px-2 py-1" />
-                    <td colSpan={2} className="px-2 py-1"><GroupToggle open={open} onToggle={() => grp.toggle(gk(gr.key))} label={gr.label} count={gr.rows.length} /></td>
+                    <td className="px-2 py-1"><GroupArrow open={open} onToggle={() => grp.toggle(gk(gr.key))} /></td>
+                    <td colSpan={2} className="px-2 py-1"><GroupToggle arrow={false} open={open} onToggle={() => grp.toggle(gk(gr.key))} label={gr.label} count={gr.rows.length} /></td>
                     <td className="px-2 text-right font-bold">{fmt.money.format(gP)}</td>
                     <td className="px-2 text-right font-bold">{fmt.money.format(gA)}</td>
                     <td />
@@ -1253,7 +1255,7 @@ export default function FinancePage() {
                           // cicilan otomatis dari jadwal belanja: tanggal & jumlah mengikuti jadwal (ubah lewat Jurnal → Ubah)
                           <tr key={s.due.id} className="border-t border-fog">
                             <td className="px-2 py-1 text-umber">{i + 1}</td>
-                            <td className="px-2 pl-7 text-xs text-umber">
+                            <td className="px-2 pl-5 text-xs text-umber">
                               {t["fin.dd.inst"].replace("{x}", String((s.k ?? 0) + 1)).replace("{n}", String(s.tenor ?? 0))}
                               {(() => { const p = all.find((x) => x.id === s.planTx); return p ? ` · ${p.note || p.category}` : ""; })()}
                             </td>
@@ -1267,7 +1269,7 @@ export default function FinancePage() {
                         ) : (
                           <tr key={s.due.id} className="border-t border-fog">
                             <td className="px-2 py-1 text-umber">{i + 1}</td>
-                            <td className="px-2 pl-7 text-xs text-umber">{t["fin.dd.bill"].replace("{n}", String(i + 1))}</td>
+                            <td className="px-2 pl-5 text-xs text-umber">{t["fin.dd.bill"].replace("{n}", String(i + 1))}</td>
                             <td className="px-1"><input type="date" className={cell} value={s.due.due} onChange={(e) => e.target.value && setDue(s.due.id, { due: e.target.value })} /></td>
                             <td className="px-1"><MoneyInput className={cell + " text-right tabular-nums"} value={s.due.amount} onChange={(x) => setDue(s.due.id, { amount: x })} /></td>
                             <td className="px-2 text-right">{fmt.money.format(s.paid)}</td>
@@ -1743,8 +1745,8 @@ export default function FinancePage() {
                                 const ga = gr.rows.reduce((x, l) => x + (actual.get(l.id) ?? 0), 0);
                                 return [
                                   <tr key={gk(gr.key)} className={`border-t border-fog bg-fog/20 ${gr.rows.some((l) => l.from) ? "bg-gold/10" : ""}`}>
-                                    <td className="px-2 py-1 text-umber" />
-                                    <td colSpan={3} className="px-2 py-1"><GroupToggle open={open} onToggle={() => grp.toggle(gk(gr.key))} label={gr.label} count={gr.rows.length} /></td>
+                                    <td className="px-2 py-1"><GroupArrow open={open} onToggle={() => grp.toggle(gk(gr.key))} /></td>
+                                    <td colSpan={3} className="px-2 py-1"><GroupToggle arrow={false} open={open} onToggle={() => grp.toggle(gk(gr.key))} label={gr.label} count={gr.rows.length} /></td>
                                     <td colSpan={2} />
                                     <td className="px-2 text-right font-bold">{fmt.money.format(gp)}</td>
                                     <td className="px-2 text-right font-bold">{fmt.money.format(ga)}</td>
@@ -1889,13 +1891,8 @@ export default function FinancePage() {
             // ▸/▾ di kolom No supaya nama induk sejajar dengan nama pos di baris lain
             return [
               <tr key={gk(gr.key)} className="border-t border-fog bg-fog/20 align-top">
-                <td className="px-2 py-1"><button type="button" tabIndex={-1} aria-hidden className="text-brass" onClick={toggle}>{open ? "▾" : "▸"}</button></td>
-                <td colSpan={span} className="px-2 py-1">
-                  <button type="button" aria-expanded={open} onClick={toggle} className="flex w-full items-baseline gap-2 text-left font-bold hover:text-brass">
-                    <span>{gr.label || "—"}</span>
-                    <span className="text-xs font-normal text-umber">({gr.rows.length})</span>
-                  </button>
-                </td>
+                <td className="px-2 py-1"><GroupArrow open={open} onToggle={toggle} /></td>
+                <td colSpan={span} className="px-2 py-1"><GroupToggle arrow={false} open={open} onToggle={toggle} label={gr.label} count={gr.rows.length} /></td>
                 {sums(gr.rows)}
               </tr>,
               ...(open ? gr.rows.map((b) => row(b, idx.get(b.pid)!, true)) : []),
@@ -2052,7 +2049,7 @@ export default function FinancePage() {
         </span>
       );
     };
-    /** Lunas: bulan cicilan terakhir menurut jadwal (atau perkiraan dari kolom Cicilan); — bila jadwal belum menutup sisa */
+    /** Lunas: bulan cicilan terakhir menurut jadwal (atau perkiraan dari cicilan bulanan lama, field installment — kolomnya tak lagi tampil); — bila jadwal belum menutup sisa */
     const payoffCell = (b: Position) => {
       if (b.amount <= 0) return <span className="text-umber">—</span>;
       const l = lineOf.get(b.pid);
@@ -2070,27 +2067,25 @@ export default function FinancePage() {
               <thead>
                 <tr className="bg-fog/30 text-left text-xs">
                   <th className={`${th} w-8`}>{t["fin.cf.no"]}</th>
-                  <th className={`${th} min-w-[6rem]`}>{t["fin.w.creditor"]}</th>
+                  <th className={`${th} min-w-[8rem]`}>{t["fin.w.creditor"]}</th>
                   <th className={`${th} min-w-[6rem]`}>{t["fin.cf.sub"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.totalDebt"]}</th>
-                  <th className={`${th} text-right`}>{t["fin.w.installment"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.paid"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.flow"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.remaining"]}</th>
                   <th className={`${th} min-w-[8rem]`}>{t["fin.w.prog"]}</th>
                   <th className={th}>{t["fin.w.payoff"]}</th>
-                  <th className={`${th} min-w-[10rem]`}>{t["fin.w.planDetail"]}</th>
+                  <th className={`${th} min-w-[12rem]`}>{t["fin.w.planDetail"]}</th>
                   <th className="w-6" />
                 </tr>
               </thead>
               <tbody>
-                {grouped(rows, `wl:${g}`, 2, 12, (rs) => {
+                {grouped(rows, `wl:${g}`, 2, 11, (rs) => {
                   const s = (f: (b: Position) => number) => rs.reduce((x, b) => x + f(b), 0);
                   const rem = s((b) => b.amount);
                   return (
                     <>
                       <td className="px-2 text-right font-bold">{fmt.money.format(s((b) => b.total))}</td>
-                      <td className="px-2 text-right font-bold">{fmt.money.format(s((b) => b.installment ?? 0))}</td>
                       <td className="px-2 text-right font-bold">{fmt.money.format(s((b) => b.paid))}</td>
                       <td className="px-2 text-right font-bold">{signed(s((b) => b.flow))}</td>
                       <td className="px-2 text-right font-bold text-red-800">{fmt.money.format(rem)}</td>
@@ -2104,7 +2099,6 @@ export default function FinancePage() {
                     {nameCell(b, child)}
                     <td className="px-1">{textIn(b.sub, (s) => patchPos(b, { sub: s }))}</td>
                     <td className="px-1">{moneyIn(b.total, (n) => patchPos(b, { total: n - b.totalFlow }))}</td>
-                    <td className="px-1">{moneyIn(b.installment, (n) => patchPos(b, { installment: n }), true)}</td>
                     <td className="px-1">{moneyIn(b.paid, (n) => patchPos(b, { paid: n - b.paidFlow }))}</td>
                     <td className={`px-2 py-1 text-right ${b.flow < 0 ? "text-olive" : b.flow > 0 ? "text-red-800" : "text-umber"}`}>
                       {signed(b.flow)}
@@ -2115,11 +2109,29 @@ export default function FinancePage() {
                     <td className="px-2 py-1 text-xs whitespace-nowrap">{payoffCell(b)}</td>
                     <td className="px-2 py-1 text-xs leading-snug text-umber">
                       {planCells(b.pid).map((v, k) => <span key={k} className={`block ${k === 0 ? "text-ink" : ""}`}>{v}</span>)}
-                      {planCells(b.pid).length === 0 && "—"}
+                      {planCells(b.pid).length === 0 && (() => {
+                        // pos tanpa jadwal belanja kredit: tenggat manual lewat pop-up Rencana Pelunasan
+                        const own = dues.filter((d) => d.pid === b.pid);
+                        if (!own.length && b.amount <= 0) return "—";
+                        const next = lineOf.get(b.pid)?.nextDue;
+                        // SATU baris (tinggi baris tetap sejajar input): "16 tenggat · 15 Des 2026" … Ubah
+                        const day = (iso: string) => `${Number(iso.slice(8, 10))} ${fmt.monthShort.format(ymDate(iso.slice(0, 7)))} ${iso.slice(0, 4)}`;
+                        return (
+                          <span className="flex items-baseline justify-between gap-3 whitespace-nowrap py-1">
+                            {own.length > 0 && (
+                              <span title={next ? `${t["fin.w.nextDue"]}: ${next}` : undefined}>
+                                <span className="text-ink">{t["fin.pp.count"].replace("{n}", String(own.length))}</span>
+                                {next && ` · ${day(next)}`}
+                              </span>
+                            )}
+                            <button type="button" className="text-btn !py-0 text-xs" onClick={() => openPayPlan(b)}>{t[own.length ? "fin.pp.edit" : "fin.pp.btn"]}</button>
+                          </span>
+                        );
+                      })()}
                     </td>
                     <td className="px-1 py-1 text-right">{delBtn(b)}</td>
                   </tr>
-                  {ledgerTr(b, 12)}
+                  {ledgerTr(b, 11)}
                   </Fragment>
                 ))}
                 <tr className="border-t-2 border-fog font-bold">
@@ -2128,7 +2140,6 @@ export default function FinancePage() {
                     <span className="float-right">{t["fin.cf.subtotal"]}</span>
                   </td>
                   <td className="px-2 text-right">{fmt.money.format(tot((b) => b.total))}</td>
-                  <td className="px-2 text-right">{fmt.money.format(tot((b) => b.installment ?? 0))}</td>
                   <td className="px-2 text-right">{fmt.money.format(tot((b) => b.paid))}</td>
                   <td className="px-2 text-right">{signed(tot((b) => b.flow))}</td>
                   <td className="px-2 text-right text-red-800">{fmt.money.format(tot((b) => b.amount))}</td>
@@ -2725,6 +2736,118 @@ export default function FinancePage() {
       </div>
     );
   };
+  /** buka pop-up Rencana Pelunasan untuk satu pos utang; tanpa tenggat → satu baris kosong bertanggal hari ini */
+  const openPayPlan = (b: Position) => {
+    const own = dues.filter((d) => d.pid === b.pid).sort((x, y) => x.due.localeCompare(y.due) || x.id.localeCompare(y.id));
+    const fresh = (): DebtDue => ({ id: crypto.randomUUID().slice(0, 12), pid: b.pid, due: todayIso, amount: 0 });
+    // isian cepat "Rp … per bulan": bawaan dari angka Cicilan lama pos ini (kolomnya sudah tidak ditampilkan)
+    const last = own.map((d) => d.due).sort().pop();
+    setPayPlan({ pid: b.pid, label: posLabel(b), remaining: b.amount, rows: own.length ? own : [fresh()], inst: b.installment ?? 0, start: last ? dueDate(last, 1) : todayIso });
+  };
+  /** Rencana Pelunasan: daftar Tanggal tenggat | Jumlah pelunasan. Tenggat = tagihan manual (DebtDue) — sama dengan
+   *  "+ Tagihan" di Arus Kas → Pembayaran Utang; pembayaran yang sudah ada dialokasikan ke tenggat paling awal (dueStatus). */
+  const payPlanPanel = () => {
+    if (!payPlan) return null;
+    const { pid, rows, remaining } = payPlan;
+    const setRows = (rs: DebtDue[]) => setPayPlan({ ...payPlan, rows: rs });
+    const patch = (id: string, p: Partial<DebtDue>) => setRows(rows.map((r) => (r.id === id ? { ...r, ...p } : r)));
+    const valid = rows.filter((r) => r.due && r.amount > 0);
+    const st = new Map(dueStatus(valid, all, "9999-12", "").map((s) => [s.due.id, s]));
+    // terjadwal = bagian tenggat yang BELUM terbayar; dibandingkan dengan sisa utang
+    const planned = valid.reduce((s, r) => s + Math.max(0, r.amount - (st.get(r.id)?.paid ?? 0)), 0);
+    const gap = remaining - planned;
+    const nextDate = () => {
+      const last = [...rows].map((r) => r.due).filter(Boolean).sort().pop();
+      return last ? dueDate(last, 1) : todayIso;
+    };
+    const add = (amount = 0) => setRows([...rows, { id: crypto.randomUUID().slice(0, 12), pid, due: nextDate(), amount }]);
+    // "Masukkan semua sisa": isi baris terakhir yang masih kosong, atau tambah tenggat baru berisi sisa yang belum terjadwal
+    const fill = () => {
+      const last = rows[rows.length - 1];
+      if (last && !(last.amount > 0)) patch(last.id, { amount: gap, due: last.due || todayIso });
+      else add(gap);
+    };
+    /** "Buat jadwal": tenggat bulanan Rp inst mulai `start` sampai sisa yang belum terjadwal tertutup (cicilan terakhir = sisanya);
+     *  baris kosong dibuang dulu agar tidak menumpuk */
+    const generate = () => {
+      const { inst, start } = payPlan;
+      if (!(inst > 0) || !start || gap <= 0) return;
+      const made: DebtDue[] = [];
+      for (let k = 0, rest = gap; rest > 0 && k < 600; k++, rest -= inst) {
+        made.push({ id: crypto.randomUUID().slice(0, 12), pid, due: dueDate(start, k), amount: Math.min(inst, rest) });
+      }
+      setPayPlan({ ...payPlan, rows: [...rows.filter((r) => r.amount > 0), ...made], start: dueDate(start, made.length) });
+    };
+    const save = () => {
+      setDues([...dues.filter((d) => d.pid !== pid), ...valid]);
+      setPayPlan(null);
+    };
+    const field = "w-full border border-fog bg-paper px-2 py-1 text-sm";
+    const tone: Record<DueState, string> = { paid: "text-olive", partial: "text-brass", open: "text-umber", overdue: "text-red-800" };
+    return (
+      <div className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/40 p-4" role="dialog" aria-modal="true" aria-label={t["fin.pp.title"]} onClick={() => setPayPlan(null)}>
+        <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border-2 border-fog bg-paper p-5" onClick={(e) => e.stopPropagation()}>
+          <h3 className="type-title-md font-display">{t["fin.pp.title"]}</h3>
+          <p className="mt-1 text-sm">{payPlan.label}</p>
+          <p className="mt-1 text-xs text-umber">{t["fin.pp.note"]}</p>
+          {/* isian cepat untuk cicilan rata */}
+          <div className="mt-3 flex flex-wrap items-end gap-2 border border-fog p-2 text-sm">
+            <label className="min-w-0 flex-1">
+              <span className="block text-xs text-umber">{t["fin.pp.perMonth"]}</span>
+              <MoneyInput className={`${field} text-right tabular-nums`} value={payPlan.inst} onChange={(n) => setPayPlan({ ...payPlan, inst: n })} />
+            </label>
+            <label className="min-w-0 flex-1">
+              <span className="block text-xs text-umber">{t["fin.pp.start"]}</span>
+              <input type="date" className={field} value={payPlan.start} onChange={(e) => setPayPlan({ ...payPlan, start: e.target.value })} />
+            </label>
+            <button type="button" className="text-btn !py-1" disabled={!(payPlan.inst > 0) || !payPlan.start || gap <= 0} onClick={generate}>{t["fin.pp.generate"]}</button>
+          </div>
+          <table className="mt-3 w-full text-sm tabular-nums">
+            <thead>
+              <tr className="bg-fog/30 text-left text-xs">
+                <th className="w-8 px-2 py-1.5">{t["fin.cf.no"]}</th>
+                <th className="px-2">{t["fin.pp.due"]}</th>
+                <th className="px-2 text-right">{t["fin.pp.amount"]}</th>
+                <th className="px-2" />
+                <th className="w-6" />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => {
+                const s = st.get(r.id);
+                return (
+                  <tr key={r.id} className="border-t border-fog">
+                    <td className="px-2 py-1 text-umber">{i + 1}</td>
+                    <td className="px-1 py-1"><input type="date" className={field} value={r.due} onChange={(e) => patch(r.id, { due: e.target.value })} /></td>
+                    <td className="px-1 py-1"><MoneyInput className={`${field} text-right tabular-nums`} value={r.amount} onChange={(n) => patch(r.id, { amount: n })} /></td>
+                    <td className={`whitespace-nowrap px-2 text-xs ${s ? tone[s.state] : ""}`}>{s && s.state !== "open" ? t[`fin.dd.${s.state}` as DictKey] : ""}</td>
+                    <td className="px-1 text-right"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>×</button></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className="mt-2 flex flex-wrap justify-between gap-3">
+            <button type="button" className="text-btn !py-0" onClick={() => add()}>{t["fin.pp.add"]}</button>
+            <button type="button" className="text-btn !py-0" disabled={gap <= 0} onClick={fill}>{t["fin.pp.fill"]}{gap > 0 ? ` (${fmt.money.format(gap)})` : ""}</button>
+          </div>
+          <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t border-fog pt-2 text-sm tabular-nums">
+            <dt className="text-umber">{t["fin.pp.remaining"]}</dt><dd className="text-right">{fmt.money.format(remaining)}</dd>
+            <dt className="text-umber">{t["fin.pp.planned"]}</dt><dd className="text-right">{fmt.money.format(planned)}</dd>
+            {gap >= 0 ? (
+              <><dt className="font-bold">{t["fin.pp.unplanned"]}</dt><dd className={`text-right font-bold ${gap > 0 ? "text-red-800" : "text-olive"}`}>{gap > 0 ? fmt.money.format(gap) : `✓ ${fmt.money.format(0)}`}</dd></>
+            ) : (
+              <><dt className="font-bold text-brass">{t["fin.pp.over"]}</dt><dd className="text-right font-bold text-brass">{fmt.money.format(-gap)}</dd></>
+            )}
+          </dl>
+          <div className="mt-4 flex justify-end gap-6">
+            <button type="button" className="text-btn text-btn-muted" onClick={() => setPayPlan(null)}>{t["fin.e.cancel"]}</button>
+            <button type="button" className="text-btn" onClick={save}>{t["fin.e.save"]}</button>
+          </div>
+        </div>
+      </div>
+    );
+  };
   /** satu baris Buku Kas; `child` = anggota grup Kategori sama (diberi lekuk) */
   // ── SARAN UNTUKMU (sidebar kanan, tombol panel kanan di title bar) — selalu tentang BULAN BERJALAN, apa pun bulan yang dibuka ──
   const tipsLang = lang === "id" ? "id" : "en";
@@ -3293,6 +3416,7 @@ export default function FinancePage() {
         </p>
       )}
       {editPanel()}
+      {payPlanPanel()}
       {tab === "cashflow" && <>{pageHead("fin.tab.cashflow")}{cashflowView()}</>}
       {tab === "wealth" && <>{pageHead("fin.tab.wealth")}{wealthView()}</>}
       {tab === "goals" && goalsView()}

@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.3.0",
+    date: "2026-12-04",
+    items: [
+      {
+        icon: "⏱",
+        title: { en: "Plan your debt payoff", id: "Rencanakan pelunasan utang" },
+        text: {
+          en: "In Wealth → Liabilities, set your own deadlines and amounts per debt, build equal monthly payments in one click, or put in all that remains. Deadlines become bills in Debt payments and appear in the debt chart and the Paid off by column.",
+          id: "Di Kekayaan → Kewajiban, atur sendiri tanggal tenggat dan nominal per utang, buat cicilan bulanan rata sekali klik, atau masukkan semua sisanya. Tenggat jadi tagihan di Pembayaran Utang dan tampil di grafik utang serta kolom Lunas.",
+        },
+      },
+      {
+        icon: "▤",
+        title: { en: "Tidier debt tables", id: "Tabel utang lebih ringkas" },
+        text: {
+          en: "The Instalment column is gone (its job moved into the payoff plan), the instalment plan fits on one line, and group arrows sit in the No column so every name lines up.",
+          id: "Kolom Cicilan dihapus (fungsinya pindah ke rencana pelunasan), rincian cicilan muat satu baris, dan panah grup ada di kolom No sehingga semua nama sejajar.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.2.0",
     date: "2026-12-04",
     items: [
