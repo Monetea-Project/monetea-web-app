@@ -542,7 +542,7 @@ export default function FinancePage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [saveNow]);
-  // SIMPAN SAAT JENDELA DITUTUP: Electron (electron/main.ts) memanggil window.__kasbookFlush lalu menunggu hasilnya
+  // SIMPAN SAAT JENDELA DITUTUP: Electron (electron/main.ts) memanggil window.__moneteaFlush lalu menunggu hasilnya
   // sebelum menutup → perubahan yang masih dalam jeda 0,5 dtk tidak hilang.
   const latestRef = useRef({ txs, balances, budget, spelling, dues, goals, status });
   latestRef.current = { txs, balances, budget, spelling, dues, goals, status };
@@ -567,13 +567,13 @@ export default function FinancePage() {
     return p;
   }, []);
   useEffect(() => {
-    const w = window as unknown as { __kasbookFlush?: () => Promise<void> };
-    w.__kasbookFlush = async () => {
+    const w = window as unknown as { __moneteaFlush?: () => Promise<void> };
+    w.__moneteaFlush = async () => {
       const L = latestRef.current;
       if (L.txs == null || L.status === "stale") return;
       await persist({ transactions: L.txs, balances: L.balances, budget: L.budget, spelling: L.spelling, dues: L.dues, goals: L.goals });
     };
-    return () => { delete w.__kasbookFlush; };
+    return () => { delete w.__moneteaFlush; };
   }, [persist]);
   const dirty = useMemo(
     () => txs != null && JSON.stringify({ transactions: txs, balances, budget, spelling, dues, goals }) !== syncedRef.current,

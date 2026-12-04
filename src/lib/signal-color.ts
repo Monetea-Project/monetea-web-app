@@ -18,7 +18,7 @@ export const SIGNAL: Record<Saturation, Record<Theme, { pos: string; neg: string
 
 const KEY = "finance-saturation";
 const EVENT = "finance-saturation-change";
-const STYLE_ID = "kasbook-saturation";
+const STYLE_ID = "monetea-saturation";
 
 function read(): Saturation {
   try {

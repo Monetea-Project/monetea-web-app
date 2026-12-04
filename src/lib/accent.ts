@@ -19,7 +19,7 @@ export const DEFAULT_ACCENT: AccentId = "amber";
 
 const KEY = "finance-accent";
 const EVENT = "finance-accent-change";
-const STYLE_ID = "kasbook-accent";
+const STYLE_ID = "monetea-accent";
 
 function read(): AccentId {
   try {

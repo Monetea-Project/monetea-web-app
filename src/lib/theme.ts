@@ -55,10 +55,10 @@ function writeDimStyle() {
     const lv = readDim(t);
     return lv ? Object.keys(DIM[t]).map((k) => `${k}:${dimColor(t, k, lv)};`).join("") : "";
   };
-  let el = document.getElementById("kasbook-dim") as HTMLStyleElement | null;
+  let el = document.getElementById("monetea-dim") as HTMLStyleElement | null;
   if (!el) {
     el = document.createElement("style");
-    el.id = "kasbook-dim";
+    el.id = "monetea-dim";
     document.head.appendChild(el);
   }
   el.textContent = `html:not(.dark){${rule("light")}}html.dark{${rule("dark")}}`;
@@ -66,7 +66,7 @@ function writeDimStyle() {
 
 /** Aplikasi desktop: warna tombol jendela (_ □ X) ikut tema & kegelapan (= warna title bar / chrome). */
 const syncTitleBar = (theme: Theme) =>
-  (globalThis as { kasbook?: { setTitleBar?: (t: Theme, color?: string) => Promise<void> } }).kasbook?.setTitleBar?.(theme, dimColor(theme, "--color-chrome", readDim(theme))).catch(() => {});
+  (globalThis as { monetea?: { setTitleBar?: (t: Theme, color?: string) => Promise<void> } }).monetea?.setTitleBar?.(theme, dimColor(theme, "--color-chrome", readDim(theme))).catch(() => {});
 
 if (typeof document !== "undefined") {
   writeDimStyle();

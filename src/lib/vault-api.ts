@@ -53,4 +53,4 @@ export const vaultApi = {
 
 // ── jembatan desktop: hanya ada di aplikasi Electron ──
 type Bridge = { pickFolder: (title?: string) => Promise<string | null>; revealFolder: (dir: string) => Promise<void>; setTitleBar?: (theme: "light" | "dark") => Promise<void> };
-export const desktop: Bridge | null = (globalThis as { kasbook?: Bridge }).kasbook ?? null;
+export const desktop: Bridge | null = (globalThis as { monetea?: Bridge }).monetea ?? null;

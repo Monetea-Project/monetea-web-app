@@ -26,16 +26,16 @@ const TITLEBAR = { dark: { color: "#181818", symbolColor: "#cccccc" }, light: { 
 const TITLEBAR_H = 36; // = tinggi title bar aplikasi (h-9) → tombol jendela sejajar
 
 // jembatan desktop (electron/preload.ts): pilih folder · buka folder di File Explorer · warna tombol jendela
-ipcMain.handle("kasbook:pick-folder", async (_e, title?: unknown) => {
+ipcMain.handle("monetea:pick-folder", async (_e, title?: unknown) => {
   const r = await dialog.showOpenDialog(win!, { title: typeof title === "string" ? title : "Pilih folder", properties: ["openDirectory", "createDirectory"] });
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 });
-ipcMain.handle("kasbook:titlebar", (_e, theme?: unknown, color?: unknown) => {
+ipcMain.handle("monetea:titlebar", (_e, theme?: unknown, color?: unknown) => {
   // color = warna title bar sesudah slider kegelapan (#rrggbb); selain itu warna bawaan tema
   const base = theme === "light" ? TITLEBAR.light : TITLEBAR.dark;
   win?.setTitleBarOverlay({ ...base, ...(typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {}), height: TITLEBAR_H });
 });
-ipcMain.handle("kasbook:reveal-folder", async (_e, dir?: unknown) => {
+ipcMain.handle("monetea:reveal-folder", async (_e, dir?: unknown) => {
   if (typeof dir === "string" && path.isAbsolute(dir) && existsSync(dir) && statSync(dir).isDirectory()) await shell.openPath(dir);
 });
 
@@ -53,14 +53,14 @@ app.whenReady().then(async () => {
     webPreferences: { preload: path.join(__dirname, "preload.cjs"), contextIsolation: true, sandbox: true },
   });
   win.removeMenu();
-  // Tutup jendela → simpan dulu perubahan yang belum tertulis (window.__kasbookFlush di FinancePage), maks. 3 dtk.
+  // Tutup jendela → simpan dulu perubahan yang belum tertulis (window.__moneteaFlush di FinancePage), maks. 3 dtk.
   let closing = false;
   win.on("close", (e) => {
     if (closing || !win) return;
     e.preventDefault();
     closing = true;
     const w = win;
-    const flush = w.webContents.executeJavaScript("window.__kasbookFlush ? window.__kasbookFlush() : null", true);
+    const flush = w.webContents.executeJavaScript("window.__moneteaFlush ? window.__moneteaFlush() : null", true);
     const timeout = new Promise((r) => setTimeout(r, 3000));
     void Promise.race([flush, timeout]).catch(() => {}).finally(() => { if (!w.isDestroyed()) w.destroy(); });
   });
