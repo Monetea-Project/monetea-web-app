@@ -15,7 +15,6 @@ type Bi = { en: string; id: string };
 type Panel = null | "create" | "open" | "restore";
 
 const UI = {
-  about: { en: "Personal finance, stored in a folder you own.", id: "Keuangan pribadi, tersimpan di folder milik Anda." },
   start: { en: "Start", id: "Mulai" },
   create: { en: "Create new vault", id: "Buat vault baru" },
   createHint: { en: "An empty book in a new folder", id: "Buku kosong di folder baru" },
@@ -118,11 +117,10 @@ export default function HomePage() {
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-6 pb-12">
         <header className="mb-10 flex items-center gap-4">
-          <img src="/logo.svg" alt="" aria-hidden className="h-14 w-14 shrink-0" />
+          <img src="/logo.svg" alt="" aria-hidden className="h-16 w-16 shrink-0" />
           <div>
-            <h1 className="text-3xl font-semibold">{BRAND}</h1>
+            <h1 className="text-3xl font-semibold leading-tight">{BRAND}</h1>
             <p className="text-umber">{L(TAGLINE)}</p>
-            <p className="text-xs text-umber">{L(UI.about)}</p>
           </div>
         </header>
 
