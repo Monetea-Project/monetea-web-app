@@ -1,11 +1,13 @@
 # Rencana Rebranding: Kasbook → Monetea
 
-Dibuat: 3 Desember 2026 · Status: **perencanaan, belum dikerjakan**
+Dibuat: 3 Desember 2026 · Status: **aplikasi sudah di-rebrand di branch `rebrand/monetea` (4 Des 2026), belum dirilis.** Website dan GitHub belum.
 
 ## 1. Keputusan
 
-- **Nama baru:** Monetea, dari *Money + Tea*.
-- **Konsep:** mengurus keuangan harus terasa santai, seperti ngeteh. Bukan aplikasi yang bikin tegang.
+- **Nama baru:** Monetea.
+- **Konsep (dua lapis):**
+  - **Untuk orang Indonesia, dibaca "Meniti":** meniti keuangan selangkah demi selangkah sampai mencapai level finansial yang lebih baik.
+  - **Untuk bahasa Inggris, "Money + Tea":** atur uang dengan santai, seperti ngeteh. Bukan aplikasi yang bikin tegang.
 - **Kenapa Kasbook ditinggalkan:** terlalu generik. kasbook.com sudah dipakai "KasBook AI" (produk Indonesia sejenis), dan BukuKas juga sudah ada.
 - **Nama lain yang sudah dicoret:**
   - Cukupin: cukupin.com adalah aplikasi yang hampir identik (privat, lokal, tanpa akun).
@@ -23,14 +25,17 @@ Dibuat: 3 Desember 2026 · Status: **perencanaan, belum dikerjakan**
 
 ### Identitas
 
-- **Cara baca:** "mani-ti". Selalu tampilkan "Money + Tea" di dekat logo atau tagline supaya orang tidak ragu cara membacanya.
-- **Kandidat tagline:**
+- **Cara baca:** "Meniti" (menggantikan cara baca lama "mani-ti"). Di materi berbahasa Inggris, tampilkan "Money + Tea" di dekat logo atau tagline.
+- **Tagline bawaan:** "Meniti keuangan, selangkah demi selangkah." (EN: "Money + Tea. Your finances, one calm step at a time.")
+  Disimpan di satu konstanta, `TAGLINE` di `src/lib/brand.ts`, bersama nama `BRAND`.
+- **Kandidat tagline lain (cadangan):**
   - "Catat uang sambil ngeteh."
   - "Money + Tea. Atur keuangan tanpa tegang."
   - "Seduh teh, cek sisa aman, beres."
 - **Logo:** cangkir teh dengan uap berbentuk koin atau tanda Rp.
 - **Warna:** hijau teh atau cokelat teh susu, cocok dengan nuansa hangat website sekarang.
-- **Nada copy:** santai dan menenangkan. Contoh di aplikasi: "Aman. Lanjut ngeteh ☕" saat semua tagihan beres.
+- **Nada copy:** tenang, menyemangati, tidak menghakimi. Contoh di aplikasi: "Aman. Lanjut ngeteh ☕" saat semua tagihan beres.
+- **Nanti (tugas terpisah):** fitur "tangga finansial", level Bertahan → Stabil → Aman → Bertumbuh → Merdeka, sejalan dengan konsep "Meniti".
 
 ## 2. Prasyarat (dikerjakan pemilik, sebelum mulai)
 
@@ -39,11 +44,11 @@ Dibuat: 3 Desember 2026 · Status: **perencanaan, belum dikerjakan**
 - [ ] Buat organisasi GitHub **`monetea`** (paket Free).
 - [ ] (Opsional) Beli **monetea.id**. Kalau belum, website pakai `monetea.github.io` dulu.
 - [ ] Pilih tagline dan arah logo.
-- [ ] Putuskan nomor versi rilis pertama bernama Monetea: v1.0.1 atau v1.1.0. **Jangan v1.0.0**, karena tag itu sudah dipakai rilis Kasbook.
+- [x] Putuskan nomor versi rilis pertama bernama Monetea: **v2.1.0**. Versi v1.0.0, v1.1.0, dan v2.0.0 sudah dipakai rilis Kasbook; versi yang lebih kecil dari v2.0.0 akan menjadi *downgrade* bagi pengguna yang sudah memasang v2.0.0.
 
 ## 3. Aplikasi (repo `app`, folder `Finance-App`)
 
-Ada 83 penyebutan "kasbook" di 20 berkas (tanpa package-lock).
+Ada 83 penyebutan "kasbook" di 20 berkas (tanpa package-lock). **Dikerjakan 4 Des 2026** di branch `rebrand/monetea`; status per butir di bawah.
 
 ### Yang diganti (terlihat pengguna)
 - `package.json`: `productName`, `description`, `author` → Monetea. Nama installer otomatis jadi `Monetea Setup x.y.z.exe`.
@@ -52,15 +57,17 @@ Ada 83 penyebutan "kasbook" di 20 berkas (tanpa package-lock).
 - Ekspor: nama pembuat dan footer PDF/XLSX di `server/finance-export.ts`.
 - Nama berkas backup `Kasbook-backup.zip` di `src/lib/vault-api.ts`.
 - User-Agent widget pasar di `server/market.ts`.
-- Ikon aplikasi `build/icon.ico` dan `build/icon.png`, plus logo `public/logo*.svg/png`, kalau logo baru sudah ada.
-- Screenshot panduan di `public/guide/` (ambil ulang dengan `npm run guide:shots`).
-- Changelog: entri rilis baru yang menjelaskan pergantian nama.
+- **TODO (logo belum ada):** ikon aplikasi `build/icon.ico` dan `build/icon.png`, plus logo `public/logo*.svg/png` dan `build/logo.svg`. Aset lama dibiarkan dulu.
+- **TODO:** screenshot panduan di `public/guide/` (ambil ulang dengan `npm run guide:shots` sesudah logo baru ada).
+- Changelog: entri rilis v2.1.0 yang menjelaskan pergantian nama (`src/lib/changelog.ts`).
+- Layar sambutan sekali setelah update: "Kasbook sekarang bernama Monetea, dibaca Meniti. Aplikasinya sama, datamu aman." (`src/components/RenameNotice.tsx`). Penanda `renameNoticeSeen` di `config.json` aplikasi; pemasangan baru tidak melihatnya.
 - `README.md`.
 
 ### Yang boleh diganti (internal, tidak terlihat pengguna)
 - Bridge `window.kasbook` dan kanal IPC `kasbook:*` (`electron/preload.ts`, `electron/main.ts`, `src/lib/theme.ts`, `src/lib/vault-api.ts`).
-- Env `KASBOOK_CONFIG_DIR` dan folder dev `.kasbook/`. Kalau folder dev diganti, ubah juga `.gitignore`.
-- ID elemen style `kasbook-accent` dan `kasbook-dim`.
+- Bridge, IPC, dan `window.__kasbookFlush` **sudah diganti** ke `window.monetea`, `monetea:*`, dan `window.__moneteaFlush`.
+- Env **sudah diganti** ke `MONETEA_CONFIG_DIR`; `KASBOOK_CONFIG_DIR` tetap diterima sebagai cadangan (`configDir()` di `server/vault.ts`). Folder dev jadi `.monetea/`, tetapi `.kasbook/` lama masih dipakai bila `.monetea/` belum ada. Keduanya ada di `.gitignore`.
+- ID elemen style **sudah diganti** ke `monetea-accent`, `monetea-dim`, dan `monetea-saturation`.
 
 ### ⚠️ Yang TIDAK boleh rusak (kompatibilitas data pengguna)
 1. **Penanda vault `kasbook.json`** (`server/vault.ts`, `MARKER`). Vault pengguna yang sudah ada berisi berkas ini.
@@ -68,13 +75,14 @@ Ada 83 penyebutan "kasbook" di 20 berkas (tanpa package-lock).
    - Pilihan A, paling aman: nama berkas tetap `kasbook.json` dan hanya teksnya yang diganti.
    - Pilihan B: vault baru memakai `monetea.json`, sedangkan vault lama tetap dibaca dari `kasbook.json`, dan `monetea.json` ditambahkan tanpa menghapus yang lama.
    - Pesan error "bukan vault Kasbook" juga ikut diganti.
+   - **Dipilih: Pilihan A.** Nama berkas tetap `kasbook.json`, dengan komentar alasannya di `server/vault.ts`. Kolom `app` di dalamnya untuk vault baru berisi "Monetea" (kolom itu tidak dibaca, jadi aman ke dua arah).
 2. **Folder userData dikunci ke `%APPDATA%\Finance`** (`electron/main.ts`, `app.setPath`). Jangan diubah. Kalau diubah, daftar vault terakhir hilang.
 3. **`appId` = `local.finance.app`** jangan diubah, supaya installer baru memperbarui instalasi lama dan tidak terpasang ganda. **Wajib dites:** pasang Kasbook v1.0.0, lalu pasang Monetea di atasnya. Cek bahwa hanya ada satu aplikasi di Apps & features, shortcut lama hilang atau terganti, dan vault serta pengaturan masih terbuka.
 4. Backup `.zip` lama, yang berisi `kasbook.json`, harus tetap bisa dipulihkan.
 
 ### Verifikasi sebelum rilis
-- [ ] `npm run typecheck`, `npm run test:finance`
-- [ ] `git grep -i kasbook` hanya menyisakan bagian kompatibilitas yang disengaja.
+- [x] `npm run typecheck`, `npm run test:finance`
+- [x] `git grep -i kasbook` hanya menyisakan bagian kompatibilitas yang disengaja.
 - [ ] Hasil build (`app.asar`) tidak mengandung "Kasbook" yang terlihat pengguna.
 - [ ] Uji upgrade dari Kasbook v1.0.0 (lihat poin 3 di atas).
 - [ ] Ekspor PDF/XLSX menampilkan "Monetea".
