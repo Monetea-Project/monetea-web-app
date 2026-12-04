@@ -7,6 +7,36 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.1.0",
+    date: "2026-12-04",
+    items: [
+      {
+        icon: "☕",
+        title: { en: "Kasbook is now Monetea", id: "Kasbook sekarang Monetea" },
+        text: {
+          en: "Same app, new name: Money + Tea, for handling money calmly. In Indonesian it reads \"Meniti\": stepping through your finances, one step at a time.",
+          id: "Aplikasi yang sama, nama baru. Monetea dibaca \"Meniti\": meniti keuangan selangkah demi selangkah, sampai ke level finansial yang lebih baik.",
+        },
+      },
+      {
+        icon: "✓",
+        title: { en: "Your data stays put", id: "Datamu tetap di tempatnya" },
+        text: {
+          en: "Vaults, settings and the recent-vault list open just as before. Backups made with Kasbook (.zip) can still be restored from the home page.",
+          id: "Vault, pengaturan, dan daftar vault terakhir terbuka seperti biasa. Backup .zip buatan Kasbook tetap bisa dipulihkan dari halaman utama.",
+        },
+      },
+      {
+        icon: "⤓",
+        title: { en: "New name in exports", id: "Nama baru di ekspor" },
+        text: {
+          en: "PDF and Excel exports, backup files and the window title now say Monetea.",
+          id: "Ekspor PDF dan Excel, nama berkas backup, dan judul jendela kini memakai nama Monetea.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.0.0",
     date: "2026-12-04",
     items: [
