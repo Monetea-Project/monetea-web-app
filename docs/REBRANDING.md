@@ -32,8 +32,8 @@ Dibuat: 3 Desember 2026 · Status: **aplikasi sudah di-rebrand di branch `rebran
   - "Catat uang sambil ngeteh."
   - "Money + Tea. Atur keuangan tanpa tegang."
   - "Seduh teh, cek sisa aman, beres."
-- **Logo:** cangkir teh dengan uap berbentuk koin atau tanda Rp.
-- **Warna:** hijau teh atau cokelat teh susu, cocok dengan nuansa hangat website sekarang.
+- **Logo (dibuat 4 Des 2026):** cangkir krem berisi teh susu di latar hijau teh, dua garis uap, dan label kantong teh berbentuk koin emas yang menggantung di bibir cangkir (Money + Tea dalam satu gambar). Sumber: `build/logo.svg`; PNG dan ICO dibuat ulang dengan `npm run icons`.
+- **Warna:** latar hijau teh (#5E9466 → #3B6844), cangkir krem (#FFF6E6), teh susu (#B9773F), koin emas (#F5B014). Koin emas sejalan dengan warna aksen bawaan aplikasi (kuning).
 - **Nada copy:** tenang, menyemangati, tidak menghakimi. Contoh di aplikasi: "Aman. Lanjut ngeteh ☕" saat semua tagihan beres.
 - **Nanti (tugas terpisah):** fitur "tangga finansial", level Bertahan → Stabil → Aman → Bertumbuh → Merdeka, sejalan dengan konsep "Meniti".
 
@@ -57,8 +57,8 @@ Ada 83 penyebutan "kasbook" di 20 berkas (tanpa package-lock). **Dikerjakan 4 De
 - Ekspor: nama pembuat dan footer PDF/XLSX di `server/finance-export.ts`.
 - Nama berkas backup `Kasbook-backup.zip` di `src/lib/vault-api.ts`.
 - User-Agent widget pasar di `server/market.ts`.
-- **TODO (logo belum ada):** ikon aplikasi `build/icon.ico` dan `build/icon.png`, plus logo `public/logo*.svg/png` dan `build/logo.svg`. Aset lama dibiarkan dulu.
-- **TODO:** screenshot panduan di `public/guide/` (ambil ulang dengan `npm run guide:shots` sesudah logo baru ada).
+- **Sudah:** ikon aplikasi `build/icon.ico` dan `build/icon.png`, logo `public/logo.svg`, `public/logo-512.png`, `public/favicon.ico`, dan `build/logo.svg`.
+- **TODO:** screenshot panduan di `public/guide/` (ambil ulang dengan `npm run guide:shots`).
 - Changelog: entri rilis v2.1.0 yang menjelaskan pergantian nama (`src/lib/changelog.ts`).
 - Layar sambutan sekali setelah update: "Kasbook sekarang bernama Monetea, dibaca Meniti. Aplikasinya sama, datamu aman." (`src/components/RenameNotice.tsx`). Penanda `renameNoticeSeen` di `config.json` aplikasi; pemasangan baru tidak melihatnya.
 - `README.md`.

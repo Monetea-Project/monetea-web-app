@@ -9,6 +9,7 @@
     "start": "vite preview",
     "typecheck": "tsc --noEmit",
     "guide:shots": "node scripts/capture-guide.mjs",
+    "icons": "node scripts/build-icons.mjs",
     "test:finance": "rolldown scripts/test-finance-credit.ts -p node -f esm -o node_modules/.cache/test-finance-credit.mjs && node node_modules/.cache/test-finance-credit.mjs",
     "build:electron": "rolldown electron/main.ts -p node -f cjs -o electron/dist/main.cjs --external electron --external exceljs --external pdfkit && rolldown electron/preload.ts -p node -f cjs -o electron/dist/preload.cjs --external electron",
     "app": "npm run build && npm run build:electron && electron .",
