@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { LangProvider } from "@/components/i18n/LangProvider";
+import { RenameNotice } from "@/components/RenameNotice";
 import FinancePage from "@/pages/FinancePage";
 import HomePage from "@/pages/HomePage";
 
@@ -15,6 +16,8 @@ export function App() {
           <Route path="/finance/guide" element={<Navigate to="/finance#guide" replace />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
+        {/* sambutan sekali setelah update dari Kasbook */}
+        <RenameNotice />
       </BrowserRouter>
     </LangProvider>
   );

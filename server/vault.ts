@@ -30,7 +30,8 @@ const VERSION = 1;
 
 export type VaultInfo = { id: string; name: string; path: string };
 type Recent = { path: string; name: string; openedAt: string };
-type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean };
+// renameNoticeSeen: sambutan "Kasbook sekarang bernama Monetea" sudah dilihat (atau tidak perlu: pemasangan baru)
+type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean; renameNoticeSeen?: boolean };
 
 /** Folder konfigurasi aplikasi. Env baru MONETEA_CONFIG_DIR; nama lama KASBOOK_CONFIG_DIR tetap diterima (KOMPATIBILITAS).
  *  Mode dev tanpa env: <proyek>/.monetea, kecuali folder lama <proyek>/.kasbook sudah ada dan .monetea belum. */
@@ -47,7 +48,12 @@ const legacyDir = () => process.env.FINANCE_DATA_DIR ?? path.join(process.cwd(),
 function readConfig(): Config {
   try {
     const c = JSON.parse(readFileSync(configFile(), "utf-8"));
-    return { recent: Array.isArray(c.recent) ? c.recent.filter((r: Recent) => r && typeof r.path === "string") : [], autoOpenLast: c.autoOpenLast !== false, migrated: !!c.migrated };
+    return {
+      recent: Array.isArray(c.recent) ? c.recent.filter((r: Recent) => r && typeof r.path === "string") : [],
+      autoOpenLast: c.autoOpenLast !== false,
+      migrated: !!c.migrated,
+      ...(typeof c.renameNoticeSeen === "boolean" ? { renameNoticeSeen: c.renameNoticeSeen } : {}),
+    };
   } catch {
     return { recent: [], autoOpenLast: true };
   }
@@ -90,14 +96,21 @@ let started = false;
 function boot() {
   if (started) return;
   started = true;
+  // pemakai lama = config.json sudah ada (ditulis Kasbook) atau ada folder data lama yang dimigrasi → perlu sambutan rebrand
+  let existingUser = existsSync(configFile());
   const c = readConfig();
   if (!c.migrated) {
     const old = legacyDir();
     if (existsSync(path.join(old, DATA))) {
+      existingUser = true;
       const m = readMarker(old) ?? writeMarker(old, BRAND);
       if (!c.recent.some((r) => path.resolve(r.path) === path.resolve(old))) c.recent.unshift({ path: old, name: m.name, openedAt: new Date().toISOString() });
     }
     c.migrated = true;
+    writeConfig(c);
+  }
+  if (!existingUser && c.renameNoticeSeen === undefined) {
+    c.renameNoticeSeen = true; // pemasangan baru: tidak pernah memakai Kasbook
     writeConfig(c);
   }
   if (c.autoOpenLast && c.recent[0]) {
@@ -111,6 +124,7 @@ export function vaultState() {
   return {
     current,
     autoOpenLast: c.autoOpenLast,
+    renameNotice: c.renameNoticeSeen !== true,
     recent: c.recent.map((r) => ({ ...r, missing: !existsSync(path.join(r.path, MARKER)) })),
     defaultParent: path.join(os.homedir(), "Documents", BRAND),
     sep: path.sep,
@@ -156,6 +170,13 @@ export function forgetVault(p: unknown) {
   const dir = absDir(p);
   const c = readConfig();
   c.recent = c.recent.filter((r) => path.resolve(r.path) !== dir);
+  writeConfig(c);
+}
+
+/** Sambutan rebrand sudah dilihat → tidak muncul lagi. */
+export function dismissRenameNotice() {
+  const c = readConfig();
+  c.renameNoticeSeen = true;
   writeConfig(c);
 }
 

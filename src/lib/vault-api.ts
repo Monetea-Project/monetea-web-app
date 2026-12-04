@@ -3,7 +3,7 @@ import { BRAND } from "@/lib/brand";
 
 export type Vault = { id: string; name: string; path: string };
 export type RecentVault = { path: string; name: string; openedAt: string; missing: boolean };
-export type VaultState = { current: Vault | null; autoOpenLast: boolean; recent: RecentVault[]; defaultParent: string; sep: string };
+export type VaultState = { current: Vault | null; autoOpenLast: boolean; renameNotice: boolean; recent: RecentVault[]; defaultParent: string; sep: string };
 type Res<T> = { ok: true } & T | { ok: false; message: string; noVault?: boolean };
 
 const H = { "Content-Type": "application/json" };
@@ -26,6 +26,8 @@ export const vaultApi = {
   close: () => post<object>("/vault/close"),
   forget: (path: string) => post<object>("/vault/forget", { path }),
   setAutoOpen: (value: boolean) => post<object>("/vault/auto-open", { value }),
+  /** sambutan "Kasbook sekarang bernama Monetea" sudah dilihat → disimpan di konfigurasi aplikasi */
+  dismissRenameNotice: () => post<object>("/vault/rename-notice"),
   restore: async (file: File, parent: string, name: string) => {
     const buf = new Uint8Array(await file.arrayBuffer());
     let bin = "";

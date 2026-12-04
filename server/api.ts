@@ -7,7 +7,7 @@ import { cleanFinance } from "./finance-clean.ts";
 import { cleanDoc, renderPdf, renderXlsx } from "./finance-export.ts";
 import { getMarket } from "./market.ts";
 
-import { backupZip, closeVault, createVault, DATA, dailyBackup, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
+import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
 const API = "/api";
@@ -86,6 +86,7 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
     }
     if (p === "/vault/close" && req.method === "POST") { closeVault(); return send(res, 200, { ok: true }); }
     if (p === "/vault/forget" && req.method === "POST") { forgetVault(((await readJson(req)) as { path?: unknown })?.path); return send(res, 200, { ok: true }); }
+    if (p === "/vault/rename-notice" && req.method === "POST") { dismissRenameNotice(); return send(res, 200, { ok: true }); }
     if (p === "/vault/auto-open" && req.method === "POST") { setAutoOpen(((await readJson(req)) as { value?: unknown })?.value); return send(res, 200, { ok: true }); }
     if (p === "/vault/settings" && req.method === "GET") return send(res, 200, { ok: true, settings: readVaultSettings() });
     if (p === "/vault/settings" && req.method === "PUT") return send(res, 200, { ok: true, settings: writeVaultSettings(await readJson(req)) });
