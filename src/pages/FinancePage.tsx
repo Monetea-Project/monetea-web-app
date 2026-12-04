@@ -902,6 +902,13 @@ export default function FinancePage() {
       stamp: stampWib,
       groupLabel: (g) => tt[G_LABEL[g]],
       sectionLabel: (s) => tt[SEC_LABEL[s]],
+      goals: c.tabs.includes("goals") && todayIso ? (() => {
+        const cash = goalCash(todayIso);
+        const kas = cash.usable - cash.bills - cash.budget + (goalsInv ? cash.inv : 0);
+        const surplus = avgSurplus(all, thisMonth).avg;
+        const asOf = new Intl.DateTimeFormat(locL, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${todayIso}T00:00:00Z`));
+        return { rows: planGoals(goals, kas, surplus, thisMonth), kas, surplus, asOf };
+      })() : undefined,
     });
     const periodLabel = from === to ? mName.format(ymDate(from)) : `${mName.format(ymDate(from))} – ${mName.format(ymDate(to))}`;
     const name = `keuangan_${c.tabs.length === EXPORT_TABS.length ? "semua" : c.tabs.join("-")}_${from === to ? from : `${from}_${to}`}.${c.format}`;
@@ -916,7 +923,7 @@ export default function FinancePage() {
             period: periodLabel,
             generated,
             sheets,
-            labels: { generated: tt["fin.x.generated"], period: tt["fin.x.period"], page: tt["fin.x.page"] },
+            labels: { generated: tt["fin.x.generated"], period: tt["fin.x.period"], page: tt["fin.x.page"], table: tt["fin.x.table"], cont: tt["fin.x.cont"], note: tt["fin.x.note"], toc: tt["fin.x.toc"] },
           } satisfies ExportDoc);
     saveBlob(blob, name);
   };
@@ -2282,13 +2289,17 @@ export default function FinancePage() {
   };
   /** TUJUAN KEUANGAN — selalu memakai posisi BULAN BERJALAN (bukan bulan yang dibuka): kas bebas = kas dapat dipakai di
    *  Aset Lancar − tagihan − sisa anggaran Pengeluaran bulan ini (hitungan sama dengan Sisa Aman, tanpa Investasi). */
-  const goalsView = () => {
-    if (!todayIso) return null;
+  /** kas untuk Tujuan Keuangan (bulan berjalan): kas dapat dipakai, tagihan & sisa anggaran, investasi — dipakai tab Tujuan & ekspor */
+  const goalCash = (today: string) => {
     const pos = posAt(thisMonth);
     const lines = budgetAt(budget, thisMonth).lines;
     const { actual } = allocateActuals(lines, cfBudgetTxs(all), thisMonth, spelling);
-    const o = monthOutlook({ ym: thisMonth, today: todayIso, txs: all, dues, lines, actual, positions: pos });
+    const o = monthOutlook({ ym: thisMonth, today, txs: all, dues, lines, actual, positions: pos });
     const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
+    return { usable: usableIn("current"), bills: o.billsLeft, budget: o.budgetLeft, inv: usableIn("investment") };
+  };
+  const goalsView = () => {
+    if (!todayIso) return null;
     return (
       <GoalsView
         t={t}
@@ -2299,7 +2310,7 @@ export default function FinancePage() {
         todayIso={todayIso}
         goals={goals}
         onChange={setGoals}
-        cash={{ usable: usableIn("current"), bills: o.billsLeft, budget: o.budgetLeft, inv: usableIn("investment") }}
+        cash={goalCash(todayIso)}
         surplus={avgSurplus(all, thisMonth)}
         useInv={goalsInv}
         onUseInv={setGoalsInv}

@@ -11,6 +11,7 @@ const TAB_LABEL: Record<ExportTab, DictKey> = {
   dashboard: "fin.tab.dashboard",
   cashflow: "fin.tab.cashflow",
   wealth: "fin.tab.wealth",
+  goals: "fin.tab.goals",
   journal: "fin.tab.journal",
   ledger: "fin.tab.ledger",
 };
