@@ -752,14 +752,47 @@ export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; d
       .filter((l) => l.due?.startsWith(ym) && T(l) - (actual.get(l.id) ?? 0) > 0)
       .map((l) => ({ key: l.id, date: l.due!, left: T(l) - (actual.get(l.id) ?? 0), lineId: l.id })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
-  const cash = positions.filter((p) => p.kind === "asset" && isCashGroup(p.group)).reduce((s, p) => s + usableOf(p), 0);
+  const cashPos = positions.filter((p) => p.kind === "asset" && isCashGroup(p.group));
+  const cash = cashPos.reduce((s, p) => s + usableOf(p), 0);
   const billsLeft = rows.reduce((s, x) => s + Math.max(0, x.due.amount - x.paid), 0);
   const budgetLeft = outLines.reduce((s, l) => s + Math.max(0, T(l) - (actual.get(l.id) ?? 0)), 0);
   const isNow = !!today && today.startsWith(ym);
   const [y, m] = ym.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const daysLeft = isNow ? daysInMonth - Number(today.slice(8, 10)) + 1 : 0;
-  return { bills, cash, billsLeft, budgetLeft, safe: cash - billsLeft - budgetLeft, isNow, daysLeft, daysInMonth, hasDebtBills: rows.length > 0 };
+  // ── rincian (tooltip panel Sisa Aman & panel Anggaran Tertutupi Kas) ──
+  /** per pos kas: saldo, saldo minimum, yang bisa dipakai (hanya yang bersaldo) */
+  const cashItems = cashPos.filter((p) => p.amount !== 0 || usableOf(p) > 0).map((p) => ({ pid: p.pid, amount: p.amount, locked: p.locked ?? 0, usable: usableOf(p) }));
+  /** per tagihan utang yang belum lunas; `covered` = bagian yang tertutup kas (kas dipakai untuk utang dulu, urut jatuh tempo) */
+  let debtPool = cash;
+  const debtItems = rows
+    .filter((s) => s.due.amount - s.paid > 0)
+    .map((s) => ({ key: s.due.id, date: s.due.due, left: s.due.amount - s.paid, pid: s.due.pid, planTx: "planTx" in s ? (s.planTx as string) : undefined }))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key))
+    .map((b) => {
+      const c = Math.max(0, Math.min(debtPool, b.left));
+      debtPool -= c;
+      return { ...b, covered: c };
+    });
+  /** per baris anggaran Pengeluaran yang masih bersisa */
+  const budgetItems = outLines
+    .map((l) => ({ lineId: l.id, due: l.due, budget: T(l), used: actual.get(l.id) ?? 0, left: Math.max(0, T(l) - (actual.get(l.id) ?? 0)) }))
+    .filter((b) => b.left > 0);
+  /** Kewajiban Bulan Ini (anggaran): kas dipakai dulu untuk tagihan utang, sisanya dibagi ke anggaran —
+   *  yang berjatuh tempo dulu (tanggal terdekat), lalu urutan tabel anggaran. */
+  let pool = Math.max(0, cash - billsLeft);
+  const covered = budgetItems
+    .map((b, i) => ({ b, i }))
+    .sort((p, q) => (p.b.due && q.b.due ? p.b.due.localeCompare(q.b.due) : p.b.due ? -1 : q.b.due ? 1 : 0) || p.i - q.i)
+    .map(({ b }) => {
+      const c = Math.min(pool, b.left);
+      pool -= c;
+      return { ...b, covered: c };
+    });
+  return {
+    bills, cash, billsLeft, budgetLeft, safe: cash - billsLeft - budgetLeft, isNow, daysLeft, daysInMonth, hasDebtBills: rows.length > 0,
+    cashItems, debtItems, budgetItems, covered,
+  };
 }
 
 // ── KAMUS EJAAN (tab Dictionary) ──

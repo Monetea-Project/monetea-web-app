@@ -128,7 +128,7 @@ export function buildTips(x: TipInput): Tip[] {
     tips.push({
       id: `paylater:${t.id}`, level: "warn",
       text: L(`New purchase on credit this month (${t.note || t.category} ${money(t.amount)}) while your debts total ${money(debtTotal)}. Hold off on new instalments until debts go down.`, `Ada belanja pakai utang bulan ini (${t.note || t.category} ${money(t.amount)}) padahal total utangmu ${money(debtTotal)}. Tahan dulu cicilan baru sampai utang berkurang.`),
-      action: { tab: "ledger" }, actionLabel: L("Open Ledger", "Buka Buku Kas"),
+      action: { tab: "ledger" }, actionLabel: L("Open General Journal", "Buka Jurnal Umum"),
     });
   }
 
@@ -168,7 +168,7 @@ export function buildTips(x: TipInput): Tip[] {
     tips.push({
       id: `empty:${prev}`, level: "info",
       text: L(`${x.monthName(prev)} has no records at all. If some transactions slipped, add them so your reports stay complete.`, `${x.monthName(prev)} belum ada catatan sama sekali. Kalau ada transaksi yang terlewat, catat supaya laporanmu lengkap.`),
-      action: { tab: "ledger" }, actionLabel: L("Open Ledger", "Buka Buku Kas"),
+      action: { tab: "ledger" }, actionLabel: L("Open General Journal", "Buka Jurnal Umum"),
     });
   }
 

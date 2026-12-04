@@ -36,7 +36,7 @@ const FEATURED: { target: DocTarget; icon: IconKey; kicker: Bi; title: Bi; body:
     icon: "book",
     kicker: { en: "Full guide", id: "Panduan lengkap" },
     title: { en: "Kasbook Guide", id: "Panduan Kasbook" },
-    body: { en: "How money flows through the app, and how to record with every feature: Ledger, Monthly Cash Flow, Wealth System, debts and more.", id: "Alur uang di aplikasi dan cara mencatat dengan setiap fitur: Buku Kas, Arus Kas Bulanan, Sistem Kekayaan, utang, dan lainnya." },
+    body: { en: "How money flows through the app, and how to record with every feature: General Journal, Monthly Cash Flow, Wealth System, debts and more.", id: "Alur uang di aplikasi dan cara mencatat dengan setiap fitur: Jurnal Umum, Arus Kas Bulanan, Sistem Kekayaan, utang, dan lainnya." },
   },
   {
     target: "glossary",
@@ -55,7 +55,7 @@ const STARTERS: { section: string; shot: string; min: number; title: Bi }[] = [
 ];
 
 const TOPICS: { section: string; icon: IconKey; title: Bi }[] = [
-  { section: "tx-in", icon: "ledger", title: { en: "Ledger", id: "Buku Kas" } },
+  { section: "tx-in", icon: "ledger", title: { en: "General Journal", id: "Jurnal Umum" } },
   { section: "cf-budget", icon: "cashflow", title: { en: "Monthly Cash Flow", id: "Arus Kas Bulanan" } },
   { section: "cf-debt", icon: "debt", title: { en: "Debt payments", id: "Pembayaran Utang" } },
   { section: "w-items", icon: "wealth", title: { en: "Wealth System", id: "Sistem Kekayaan" } },

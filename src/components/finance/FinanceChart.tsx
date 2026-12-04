@@ -1,5 +1,6 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useLang } from "@/components/i18n/lang-context";
+import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
 import { T } from "@/components/i18n/LangProvider";
 import { balanceCandles, shiftYm, type BalanceCandle, type FinanceTx } from "@/lib/finance";
 import { DICT, LANG_HTML } from "@/lib/i18n";
@@ -121,6 +122,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
   const tOut = candles.reduce((s, p) => s + p.expense, 0);
   const tNet = tIn - tOut;
   const ratio = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 });
+  const pctFmt = (x: number) => new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 1 }).format(x);
   const chip = "rounded-md bg-fog/50 px-2.5 py-1 text-xs text-umber";
 
   return (
@@ -130,9 +132,31 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
         <h2 className="type-title-lg font-display">{L(title)}</h2>
         <p className="mt-0.5 text-xs text-umber">{L(kindName)}</p>
       </div>
-      <div className="flex flex-wrap gap-2" title={rangeLabel}>
-        <span className={chip}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}>{tNet > 0 ? "+" : tNet < 0 ? "−" : ""}{money.format(Math.abs(tNet))}</b></span>
-        <span className={chip}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink">{tOut > 0 ? `${ratio.format(tIn / tOut)} : 1` : "—"}</b></span>
+      <div className="flex flex-wrap gap-2">
+        <span className={chip}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}><HoverDetail detail={
+          <>
+            <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Total over", id: "Total selama" })} {rangeLabel}</span>
+            <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />
+            <DetailRow label={`− ${L({ en: "Expenses", id: "Pengeluaran" })}`} value={money.format(tOut)} />
+            <DetailRow strong label={L({ en: "Difference", id: "Selisih" })} value={`${tNet > 0 ? "+" : tNet < 0 ? "−" : ""}${money.format(Math.abs(tNet))}`} />
+          </>
+        }>{tNet > 0 ? "+" : tNet < 0 ? "−" : ""}{money.format(Math.abs(tNet))}</HoverDetail></b></span>
+        <span className={chip}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink"><HoverDetail detail={
+          <>
+            <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Income ÷ expenses, total over", id: "Pemasukan ÷ pengeluaran, total selama" })} {rangeLabel}</span>
+            <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />
+            <DetailRow label={`÷ ${L({ en: "Expenses", id: "Pengeluaran" })}`} value={money.format(tOut)} />
+            <DetailRow strong label={L({ en: "Ratio", id: "Rasio" })} value={tOut > 0 ? `${ratio.format(tIn / tOut)} : 1` : "—"} />
+            <span className="mt-1.5 block leading-relaxed text-umber">
+              {tOut <= 0
+                ? L({ en: "No expenses in this range yet.", id: "Belum ada pengeluaran di rentang ini." })
+                : L({
+                    en: `For every Rp 1 spent, Rp ${ratio.format(tIn / tOut)} came in — ${tIn > tOut ? `income is ${pctFmt(tIn / tOut - 1)} above expenses` : tIn < tOut ? `expenses are ${pctFmt(1 - tIn / tOut)} above income` : "break-even"}. Above 1 = surplus, below 1 = deficit.`,
+                    id: `Tiap Rp 1 keluar, masuk Rp ${ratio.format(tIn / tOut)} — ${tIn > tOut ? `pemasukan ${pctFmt(tIn / tOut - 1)} lebih besar dari pengeluaran` : tIn < tOut ? `pemasukan ${pctFmt(1 - tIn / tOut)} lebih kecil dari pengeluaran` : "impas"}. Di atas 1 = surplus, di bawah 1 = defisit.`,
+                  })}
+            </span>
+          </>
+        }>{tOut > 0 ? `${ratio.format(tIn / tOut)} : 1` : "—"}</HoverDetail></b></span>
       </div>
     </div>
     <figure className="rounded-md border border-fog p-4">
@@ -250,6 +274,62 @@ function smoothPath(pts: (readonly [number, number])[]) {
   return d;
 }
 
+type Pair = { income: number; expense: number };
+const ZERO: Pair = { income: 0, expense: 0 };
+const easeOut = (t: number) => 1 - (1 - t) ** 3;
+
+/**
+ * Nilai yang DITAMPILKAN diagram garis, dianimasikan menuju `target`:
+ *  · pertama kali diagram terlihat di layar → semua titik naik dari Rp 0, bergelombang kiri→kanan (~0,8 dtk)
+ *  · data berubah sesudahnya (ganti rentang, transaksi baru) → bergeser dari bentuk lama ke bentuk baru (~0,4 dtk)
+ *  · "kurangi animasi" di sistem → langsung nilai akhir.
+ */
+function useGrowValues(target: Pair[], box: RefObject<HTMLElement | null>) {
+  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const [shown, setShown] = useState<Pair[]>(() => (reduce ? target : target.map(() => ZERO)));
+  const shownRef = useRef(shown);
+  shownRef.current = shown;
+  const played = useRef(!!reduce);
+  const sig = target.map((p) => `${p.income}:${p.expense}`).join("|");
+
+  useEffect(() => {
+    if (reduce) { setShown(target); return; }
+    let raf = 0;
+    let io: IntersectionObserver | undefined;
+    const run = (grow: boolean) => {
+      const from = target.map((_, i) => (grow ? ZERO : shownRef.current[i] ?? shownRef.current[shownRef.current.length - 1] ?? ZERO));
+      const dur = grow ? 650 : 400;
+      const gap = grow ? Math.min(30, 350 / Math.max(1, target.length)) : 0; // jeda antar titik (gelombang), total ≤ 0,35 dtk
+      const t0 = performance.now();
+      const tick = (now: number) => {
+        let done = true;
+        const next = target.map((to, i) => {
+          const t = Math.min(1, Math.max(0, (now - t0 - i * gap) / dur));
+          if (t < 1) done = false;
+          const e = easeOut(t);
+          return { income: from[i].income + (to.income - from[i].income) * e, expense: from[i].expense + (to.expense - from[i].expense) * e };
+        });
+        setShown(next);
+        if (!done) raf = requestAnimationFrame(tick);
+      };
+      raf = requestAnimationFrame(tick);
+    };
+    if (played.current) run(false);
+    else if (!box.current || typeof IntersectionObserver === "undefined") { played.current = true; run(true); }
+    else {
+      // tunggu sampai diagram benar-benar terlihat (mis. baru di-scroll ke bawah)
+      io = new IntersectionObserver((es) => {
+        if (es.some((e) => e.isIntersecting)) { io?.disconnect(); played.current = true; run(true); }
+      }, { threshold: 0.3 });
+      io.observe(box.current);
+    }
+    return () => { cancelAnimationFrame(raf); io?.disconnect(); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `sig` mewakili isi `target`
+  }, [sig, reduce]);
+
+  return shown.length === target.length ? shown : target.map((_, i) => shown[i] ?? ZERO);
+}
+
 /** GARIS / AREA: pemasukan vs pengeluaran, satu titik per periode. Angka TIDAK ditulis di titik — arahkan kursor (atau Tab)
  *  ke satu periode → garis vertikal + cincin di kedua garis + tooltip (pemasukan, pengeluaran, selisih).
  *  AREA = kurva halus, isian gradasi di bawah pemasukan, pengeluaran putus-putus. */
@@ -258,6 +338,9 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
   const { pos: INCOME, neg: EXPENSE } = useSignal();
   const [hover, setHover] = useState<number | null>(null);
   const gradId = `fin-area-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const boxRef = useRef<HTMLDivElement>(null);
+  // nilai yang digambar (beranimasi); skala sumbu & tooltip tetap pakai angka asli
+  const shown = useGrowValues(candles, boxRef);
   const W = 1000, H = 280, PAD_L = 64, PAD_B = 34, PAD_T = 14;
   const STEPS = 4;
   const max = niceMax(Math.max(...candles.flatMap((p) => [p.income, p.expense]), 0), STEPS);
@@ -265,7 +348,7 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
   const slot = (W - PAD_L) / candles.length;
   const xOf = (i: number) => PAD_L + slot * i + slot / 2;
   const yOf = (v: number) => PAD_T + innerH - (v / max) * innerH;
-  const pts = (k: "income" | "expense") => candles.map((p, i) => [xOf(i), yOf(p[k])] as const);
+  const pts = (k: "income" | "expense") => shown.map((p, i) => [xOf(i), yOf(p[k])] as const);
   const dense = candles.length > 12;
   const h = hover != null && hover < candles.length ? hover : null;
   const hp = h != null ? candles[h] : null;
@@ -274,7 +357,7 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
   const net = hp ? hp.income - hp.expense : 0;
 
   return (
-    <div className="relative" onMouseLeave={() => setHover(null)}>
+    <div ref={boxRef} className="relative" onMouseLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={ariaLabel}>
         {Array.from({ length: STEPS + 1 }, (_, k) => {
           const v = (max * k) / STEPS;
@@ -312,9 +395,9 @@ function LineView({ candles, periods, empty, ariaLabel, area = false }: ViewProp
         ))}
         {hp && h != null && (
           <g>
-            <circle cx={xOf(h)} cy={yOf(hp.expense)} r={5.5} className="fill-paper" stroke={EXPENSE} strokeWidth={2.5} />
-            <circle cx={xOf(h)} cy={yOf(hp.income)} r={11} fill={INCOME} fillOpacity={0.15} />
-            <circle cx={xOf(h)} cy={yOf(hp.income)} r={6.5} className="fill-paper" stroke={INCOME} strokeWidth={3} />
+            <circle cx={xOf(h)} cy={yOf(shown[h].expense)} r={5.5} className="fill-paper" stroke={EXPENSE} strokeWidth={2.5} />
+            <circle cx={xOf(h)} cy={yOf(shown[h].income)} r={11} fill={INCOME} fillOpacity={0.15} />
+            <circle cx={xOf(h)} cy={yOf(shown[h].income)} r={6.5} className="fill-paper" stroke={INCOME} strokeWidth={3} />
           </g>
         )}
         {periods.map((p, i) => (

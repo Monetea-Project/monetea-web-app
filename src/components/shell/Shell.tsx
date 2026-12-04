@@ -64,7 +64,7 @@ function Menus({ menus }: { menus: ShellMenu[] }) {
 }
 
 export function Shell({
-  menus, title, root = "Kasbook", tabs, docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, children,
+  menus, title, root = "Kasbook", crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, children,
 }: {
   /** tombol tambahan di kanan title bar (mis. Simpan), sebelum tombol sidebar */
   actions?: ReactNode;
@@ -72,7 +72,11 @@ export function Shell({
   title: string;
   /** akar breadcrumb (nama vault) */
   root?: string;
+  /** tingkat ketiga breadcrumb (mis. bagian Aset/Kewajiban di Sistem Kekayaan) */
+  crumb?: string;
   tabs: ShellTab[];
+  /** halaman alat (mis. Kamus ejaan): di bagian BAWAH activity bar, di atas tombol buku & ⚙ */
+  tools?: ShellTab[];
   /** halaman dokumentasi (Belajar, Panduan, Glosarium): tombol buku di atas ⚙ membuka yang PERTAMA (Belajar); semuanya menyalakan tombol itu */
   docs: ShellTab[];
   docsLabel: string;
@@ -96,7 +100,7 @@ export function Shell({
   const { lang } = useLang();
   const [theme] = useTheme();
   const inDocs = docs.some((d) => d.id === active);
-  const activeTab = [...tabs, ...docs].find((x) => x.id === active) ?? tabs[0];
+  const activeTab = [...tabs, ...tools, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
     <div className="relative flex h-screen flex-col overflow-hidden bg-paper text-ink">
       {/* title bar */}
@@ -144,6 +148,23 @@ export function Shell({
               </button>
             ))}
           </div>
+          {/* alat (Kamus ejaan): menempel di bawah, bersama Belajar & Pengaturan */}
+          <div className="mt-auto flex flex-col">
+            {tools.map((tb) => (
+              <button
+                key={tb.id}
+                type="button"
+                title={tb.label}
+                aria-label={tb.label}
+                aria-current={active === tb.id ? "page" : undefined}
+                onClick={() => onTab(tb.id)}
+                className={`relative grid h-12 w-12 place-items-center text-xl ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
+              >
+                {active === tb.id && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-brass" />}
+                {tb.icon}
+              </button>
+            ))}
+          </div>
           {/* tombol buku: membuka Belajar (pintu ke Panduan & Glosarium); menyala selama berada di salah satu halaman dokumentasi */}
           <button
             type="button"
@@ -151,7 +172,7 @@ export function Shell({
             aria-label={docsLabel}
             aria-current={inDocs ? "page" : undefined}
             onClick={() => docs[0] && onTab(docs[0].id)}
-            className={`relative mt-auto grid h-12 w-12 place-items-center ${inDocs ? "text-ink" : "text-umber hover:text-ink"}`}
+            className={`relative grid h-12 w-12 place-items-center ${inDocs ? "text-ink" : "text-umber hover:text-ink"}`}
           >
             {inDocs && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-brass" />}
             <svg aria-hidden viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -181,7 +202,8 @@ export function Shell({
         {/* editor */}
         <div className="flex min-w-0 flex-1 flex-col">
           <div className="flex h-6 shrink-0 items-center gap-1.5 px-4 text-xs text-umber">
-            <span>{root}</span><span aria-hidden>›</span><span className="text-ink">{activeTab.label}</span>
+            <span>{root}</span><span aria-hidden>›</span><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
+            {crumb && <><span aria-hidden>›</span><span className="text-ink">{crumb}</span></>}
           </div>
           <main className="relative min-h-0 flex-1 overflow-y-auto px-6 pb-10 pt-2 lg:px-10">
             <div className="mx-auto max-w-[88rem]">{children}</div>

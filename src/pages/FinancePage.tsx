@@ -18,7 +18,12 @@ import { MonthlyCharts } from "@/components/finance/MonthlyCharts";
 import { useSignal } from "@/lib/signal-color";
 import { MarketWidget } from "@/components/finance/MarketWidget";
 import { CategorySummary } from "@/components/finance/CategorySummary";
+import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
 import { GoalsView } from "@/components/finance/GoalsView";
+import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
+import { debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
+import { NetWorthView } from "@/components/finance/NetWorthView";
+import { netWorthChange } from "@/lib/finance-networth";
 import { avgSurplus, planGoals, type Goal } from "@/lib/finance-goals";
 import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
@@ -44,14 +49,14 @@ import { useServerNow, wibDate } from "@/lib/server-time";
 // dan BUKU KAS (form catat: 4 jenis + pos Dari/Ke → saldo pos Wealth ikut bergeser). Aset & kewajiban diisi di tab WEALTH SYSTEM (tabel per golongan). Semua teks lewat kamus `fin.*` (5 bahasa).
 
 // Urutan tab (kiri → kanan); Buku Kas selalu PALING KANAN. Kamus Ejaan (dictionary) = daftar ejaan baku, tidak ikut ekspor.
-const TABS = ["dashboard", "cashflow", "wealth", "journal", "goals", "dictionary", "ledger", "learn", "guide", "glossary"] as const;
+const TABS = ["dashboard", "cashflow", "wealth", "goals", "dictionary", "ledger", "learn", "guide", "glossary"] as const;
 type Tab = (typeof TABS)[number];
+const TOOL_TABS: Tab[] = ["dictionary"]; // Kamus ejaan: di bawah activity bar, bersama Belajar & Pengaturan
 const DOC_TABS: Tab[] = ["learn", "guide", "glossary"]; // tombol buku di activity bar membuka Belajar (pintu ke Panduan & Glosarium)
 const TAB_LABEL: Record<Tab, DictKey> = {
   dashboard: "fin.tab.dashboard",
   cashflow: "fin.tab.cashflow",
   wealth: "fin.tab.wealth",
-  journal: "fin.tab.journal",
   goals: "fin.tab.goals",
   dictionary: "fin.tab.dictionary",
   ledger: "fin.tab.ledger",
@@ -61,7 +66,7 @@ const TAB_LABEL: Record<Tab, DictKey> = {
 };
 
 /** Nama tempat pemakaian tulisan (tab Kamus Ejaan). */
-const TAB_ICON: Record<Tab, string> = { dashboard: "▦", cashflow: "⇅", wealth: "◈", journal: "✎", goals: "◎", dictionary: "Aa", ledger: "☰", learn: "✦", guide: "?", glossary: "§" };
+const TAB_ICON: Record<Tab, string> = { dashboard: "▦", cashflow: "⇅", wealth: "◈", goals: "◎", dictionary: "Aa", ledger: "✎", learn: "✦", guide: "?", glossary: "§" };
 const FIELD_LABEL: Record<SpellField, DictKey> = { item: "fin.cf.item", sub: "fin.cf.sub", category: "fin.category", pos: "fin.d.field.pos" };
 
 const field = "w-full border border-fog bg-paper px-2 py-1.5 text-base";
@@ -88,6 +93,9 @@ const G_DESC: Record<BalanceGroup, DictKey> = {
   debt: "fin.w.d.debt",
   paylater: "fin.w.d.paylater",
 };
+type WealthPart = "assets" | "liabilities" | "networth";
+const WEALTH_PARTS: WealthPart[] = ["assets", "liabilities", "networth"];
+const PART_LABEL: Record<WealthPart, DictKey> = { assets: "fin.assets", liabilities: "fin.liabilities", networth: "fin.w.equity" };
 /** Label satu pos: "Item · Sub-item" (mis. "PC · Monitor LG"). */
 const posLabel = (b: { name?: string; sub?: string }) => (b.sub ? `${b.name || "—"} · ${b.sub}` : b.name || "—");
 
@@ -148,7 +156,8 @@ const subscribeHash = (cb: () => void) => {
 function setTab(next: Tab) {
   window.location.hash = next;
 }
-const readTab = (): Tab => (TABS as readonly string[]).find((x) => window.location.hash === `#${x}`) as Tab | undefined ?? "dashboard";
+// #journal = tautan lama: Jurnal Transaksi sekarang bagian bawah Jurnal Umum (tab ledger)
+const readTab = (): Tab => (window.location.hash === "#journal" ? "ledger" : (TABS as readonly string[]).find((x) => window.location.hash === `#${x}`) as Tab | undefined ?? "dashboard");
 
 /** Pembatas halus bergaya timeline (garis brass memudar + ornamen). */
 function Ornament() {
@@ -362,6 +371,9 @@ export default function FinancePage() {
   const setGoalsInv = (v: boolean) => { try { localStorage.setItem("finance-goals-inv", v ? "1" : "0"); } catch { /* */ } setGoalsInvState(v); };
   const [ddFrom, setDdFrom] = useState(""); // Debt payments → "Bayar dari" (pos kas)
   const [balances, setBalances] = useState<BalanceItem[]>([]); // posisi aset / kewajiban per bulan
+  // Sistem Kekayaan punya dua bagian (tab di dalam halaman): Aset | Kewajiban — diingat selama sesi
+  const [wealthPart, setWealthPartState] = useState<WealthPart>(() => { try { const v = sessionStorage.getItem("finance-wealth-part"); return WEALTH_PARTS.includes(v as WealthPart) ? (v as WealthPart) : "assets"; } catch { return "assets"; } });
+  const setWealthPart = (v: WealthPart) => { try { sessionStorage.setItem("finance-wealth-part", v); } catch { /* */ } setWealthPartState(v); };
   const [budget, setBudget] = useState<BudgetLine[]>([]); // anggaran Monthly Cash Flow (berantai: lihat budgetAt)
   const [confirming, setConfirming] = useState<string[]>([]); // baris warisan yang sedang beranimasi ✓ sebelum disimpan
   const [delKey, setDelKey] = useState<string | null>(null); // baris anggaran yang menunggu konfirmasi hapus
@@ -1031,25 +1043,6 @@ export default function FinancePage() {
       {sub && <p className="mt-0.5 text-xs text-umber">{sub}</p>}
     </div>
   );
-  /** Daftar per kategori/pos dengan batang porsi. */
-  const shareList = (title: DictKey, rows: [string, number][], color: string) => {
-    const total = rows.reduce((s, [, v]) => s + v, 0);
-    return (
-      <div className="border border-fog p-3">
-        <p className="kicker !text-[0.62rem] flex justify-between"><span>{t[title]}</span><b className="tabular-nums">{fmt.money.format(total)}</b></p>
-        <ul className="mt-2 space-y-1.5 text-sm">
-          {rows.map(([name, v]) => (
-            <li key={name}>
-              <div className="flex justify-between gap-2"><span>{name}</span><span className="tabular-nums"><b>{fmt.money.format(v)}</b> <span className="text-xs text-umber">· {fmt.pct.format(total ? v / total : 0).replace("+", "")}</span></span></div>
-              <div className="mt-0.5 h-1.5 bg-fog/40"><div className="h-full" style={{ width: `${total ? (v / total) * 100 : 0}%`, background: color }} /></div>
-            </li>
-          ))}
-          {rows.length === 0 && <li className="text-umber/70">—</li>}
-        </ul>
-      </div>
-    );
-  };
-
   /** MONTHLY CASH FLOW — format sheet pemilik (anggaran vs aktual), lihat allocateActuals() di finance.ts. */
   const confirmKeys = (keys: string[]) => {
     const todo = keys.filter((k) => !confirming.includes(k));
@@ -1260,7 +1253,123 @@ export default function FinancePage() {
     const outlook = monthOutlook({ ym: month, today: todayIso, txs: all, dues, lines, actual, positions: posAt(month) });
     const { isNow, safe, billsLeft, budgetLeft, daysLeft } = outlook;
     const cashNow = outlook.cash;
-    const upcoming = outlook.bills.map((b) => ({ ...b, name: billName(b, month) }));
+    const M = (x: number) => fmt.money.format(x);
+    const dayMon = (d: string) => `${Number(d.slice(8, 10))} ${fmt.monthShort.format(ymDate(d.slice(0, 7)))}`;
+    const posNow = posAt(month);
+    const lineName = (lineId: string) => billName({ key: lineId, date: "", left: 0, lineId }, month);
+    const none = <span className="text-umber">{t["fin.safe.tipNone"]}</span>;
+    // isi tooltip tiap angka di panel Sisa Aman
+    const tipCash = outlook.cashItems.length ? (
+      <>
+        <span className="mb-1 block text-[0.68rem] text-umber">{t["fin.safe.tipCash"]}</span>
+        {outlook.cashItems.map((c) => {
+          const p = posNow.find((x) => x.pid === c.pid);
+          return <DetailRow key={c.pid} label={p ? posLabel(p) : pidName.get(c.pid) ?? "?"} value={M(c.usable)} note={c.locked ? t["fin.safe.tipCashRow"].replace("{a}", M(c.amount)).replace("{b}", M(c.locked)) : undefined} />;
+        })}
+        <DetailRow strong label={t["fin.total"]} value={M(cashNow)} />
+      </>
+    ) : none;
+    const tipBills = outlook.debtItems.length ? (
+      <>
+        {outlook.debtItems.map((b) => <DetailRow key={b.key} label={billName(b, month)} value={M(b.left)} note={t["fin.safe.tipBillsDue"].replace("{d}", dayMon(b.date))} />)}
+        <DetailRow strong label={t["fin.total"]} value={M(billsLeft)} />
+      </>
+    ) : none;
+    const tipBudget = outlook.budgetItems.length ? (
+      <>
+        {outlook.budgetItems.map((b) => <DetailRow key={b.lineId} label={lineName(b.lineId)} value={M(b.left)} note={t["fin.safe.tipBudgetRow"].replace("{a}", M(b.budget)).replace("{b}", M(b.used))} />)}
+        <DetailRow strong label={t["fin.total"]} value={M(budgetLeft)} />
+      </>
+    ) : none;
+    const tipSafe = (
+      <>
+        <span className="mb-1 block text-[0.68rem] text-umber">{t["fin.safe.tipFormula"]}</span>
+        <DetailRow label={t["fin.safe.cash"]} value={M(cashNow)} />
+        <DetailRow label={`− ${t["fin.safe.bills"]}`} value={M(billsLeft)} />
+        <DetailRow label={`− ${t["fin.safe.budget"]}`} value={M(budgetLeft)} />
+        <DetailRow strong label={t["fin.safe.title"]} value={`${safe < 0 ? "−" : ""}${M(Math.abs(safe))}`} />
+        {safe >= 0 && <DetailRow label={t["fin.safe.tipPerDay"].replace("{x}", M(safe)).replace("{n}", String(daysLeft))} value={M(Math.floor(safe / Math.max(1, daysLeft)))} />}
+      </>
+    );
+    // Kewajiban Bulan Ini: tagihan utang + sisa anggaran; yang bertanggal dulu (urut tanggal), lalu sisanya urutan tabel
+    const oblig = [
+      ...outlook.debtItems.map((b) => ({ key: b.key, date: b.date as string | undefined, name: billName(b, month), kind: "debt" as const, left: b.left, covered: b.covered })),
+      ...outlook.covered.map((c) => ({ key: c.lineId, date: c.due?.startsWith(month) ? c.due : undefined, name: lineName(c.lineId), kind: "budget" as const, left: c.left, covered: c.covered })),
+    ]
+      .map((o, i) => ({ o, i }))
+      .sort((p, q) => (p.o.date && q.o.date ? p.o.date.localeCompare(q.o.date) : p.o.date ? -1 : q.o.date ? 1 : 0) || p.i - q.i)
+      .map(({ o }) => o)
+      // bukan bulan berjalan: hanya yang bertanggal (seperti daftar tagihan), sisa anggaran tanpa tanggal tidak relevan
+      .filter((o) => isNow || o.kind === "debt" || !!o.date);
+    const obligLeft = oblig.reduce((s, o) => s + o.left, 0);
+    const obligCovered = oblig.reduce((s, o) => s + o.covered, 0);
+    const obligPct = obligLeft > 0 ? Math.floor((obligCovered / obligLeft) * 100) : 100;
+    // ── RASIO BULAN INI (cara membaca tabel di atas; semua dari kolom Aktual) ──
+    const pct = (x: number) => `${Math.round(x * 100)}%`;
+    const netA = inc2.a - exp2.a;
+    const debtA = showDebt && debtRow ? debtRow.actual : 0;
+    const saveR = inc2.a > 0 ? netA / inc2.a : null;
+    const debtR = inc2.a > 0 ? debtA / inc2.a : null;
+    // kecepatan belanja: hanya Variabel + Diskresioner (Tetap & cicilan memang dibayar di awal bulan)
+    const flexP = sec("variable").p + sec("discretionary").p;
+    const flexA = sec("variable").a + sec("discretionary").a;
+    const usedR = flexP > 0 ? flexA / flexP : null;
+    const dayN = outlook.isNow ? outlook.daysInMonth - daysLeft + 1 : month < todayIso.slice(0, 7) ? outlook.daysInMonth : 0;
+    const timeR = dayN / outlook.daysInMonth;
+    const signedM = (x: number) => `${x < 0 ? "−" : ""}${M(Math.abs(x))}`;
+    const flexRow = (s: CfSection) => {
+      const y = sec(s);
+      return <DetailRow key={s} label={t[SEC_LABEL[s]]} value={M(y.a)} note={t["fin.ratio.tipRow"].replace("{a}", M(y.a)).replace("{b}", M(y.p))} />;
+    };
+    const ratios: { key: string; label: string; value: string; tone: string; note: string; detail: ReactNode }[] = [
+      {
+        key: "save",
+        label: t["fin.ratio.save"],
+        value: saveR === null ? "—" : pct(saveR),
+        tone: saveR === null ? "" : saveR < 0 ? "text-red-800" : saveR < 0.1 ? "text-brass" : saveR >= 0.2 ? "text-olive" : "",
+        note: t["fin.ratio.saveNote"],
+        detail: (
+          <>
+            <span className="mb-1 block text-[0.68rem] text-umber">{t["fin.ratio.tipActual"]}</span>
+            <DetailRow label={t["fin.cf.incomes"]} value={M(inc2.a)} />
+            <DetailRow label={`− ${t["fin.cf.expenses"]}`} value={M(exp2.a)} note={t["fin.ratio.tipInclDebt"]} />
+            <DetailRow strong label={t["fin.cf.net"]} value={signedM(netA)} />
+            <DetailRow label={`${signedM(netA)} ÷ ${M(inc2.a)}`} value={saveR === null ? "—" : pct(saveR)} />
+          </>
+        ),
+      },
+      {
+        key: "debt",
+        label: t["fin.ratio.debt"],
+        value: debtR === null ? "—" : pct(debtR),
+        tone: debtR === null ? "" : debtR > 0.35 ? "text-red-800" : debtR > 0.3 ? "text-brass" : "text-olive",
+        note: t["fin.ratio.debtNote"],
+        detail: (
+          <>
+            <span className="mb-1 block text-[0.68rem] text-umber">{t["fin.ratio.tipActual"]}</span>
+            <DetailRow label={t["fin.dd.title"]} value={M(debtA)} />
+            <DetailRow label={t["fin.cf.incomes"]} value={M(inc2.a)} />
+            <DetailRow strong label={`${M(debtA)} ÷ ${M(inc2.a)}`} value={debtR === null ? "—" : pct(debtR)} />
+          </>
+        ),
+      },
+      {
+        key: "pace",
+        label: t["fin.ratio.pace"],
+        value: usedR === null ? "—" : pct(usedR),
+        tone: usedR === null ? "" : usedR > 1 ? "text-red-800" : usedR > timeR ? "text-brass" : "text-olive",
+        note: t["fin.ratio.paceNote"].replace("{t}", pct(timeR)).replace("{d}", String(dayN)).replace("{n}", String(outlook.daysInMonth)),
+        detail: (
+          <>
+            <span className="mb-1 block text-[0.68rem] text-umber">{t["fin.ratio.tipActual"]}</span>
+            {flexRow("variable")}
+            {flexRow("discretionary")}
+            <DetailRow strong label={`${M(flexA)} ÷ ${M(flexP)}`} value={usedR === null ? "—" : pct(usedR)} />
+            <DetailRow label={t["fin.ratio.tipMonth"].replace("{d}", String(dayN)).replace("{n}", String(outlook.daysInMonth))} value={pct(timeR)} />
+          </>
+        ),
+      },
+    ];
     const panelHead = "mb-2 text-[11px] font-semibold uppercase tracking-wider text-umber";
     return (
       <>
@@ -1270,7 +1379,7 @@ export default function FinancePage() {
             <h2 className="type-title-lg font-display">{t["fin.cf.sumTitle"]}</h2>
             <span className="text-sm capitalize text-olive">{fmt.monthYear.format(ymDate(month))}</span>
           </div>
-          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[34rem] text-sm tabular-nums">
             <thead>
@@ -1373,12 +1482,12 @@ export default function FinancePage() {
                 <div className="rounded-md border border-fog p-4">
                   <p className={panelHead}>{t["fin.safe.title"]}</p>
                   <dl className="space-y-1">
-                    <div className="flex justify-between gap-3"><dt className="text-umber" title={t["fin.safe.cashNote"]}>{t["fin.safe.cash"]}</dt><dd>{fmt.money.format(cashNow)}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-umber">− {t["fin.safe.bills"]}</dt><dd>{fmt.money.format(billsLeft)}</dd></div>
-                    <div className="flex justify-between gap-3"><dt className="text-umber">− {t["fin.safe.budget"]}</dt><dd>{fmt.money.format(budgetLeft)}</dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-umber" title={t["fin.safe.cashNote"]}>{t["fin.safe.cash"]}</dt><dd><HoverDetail detail={tipCash}>{fmt.money.format(cashNow)}</HoverDetail></dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-umber">− {t["fin.safe.bills"]}</dt><dd><HoverDetail detail={tipBills}>{fmt.money.format(billsLeft)}</HoverDetail></dd></div>
+                    <div className="flex justify-between gap-3"><dt className="text-umber">− {t["fin.safe.budget"]}</dt><dd><HoverDetail detail={tipBudget}>{fmt.money.format(budgetLeft)}</HoverDetail></dd></div>
                   </dl>
                   <div className="mt-2 border-t border-fog pt-2">
-                    <p className={`font-display text-2xl font-bold ${safe < 0 ? "text-red-800" : "text-olive"}`}>{safe < 0 ? "−" : ""}{fmt.money.format(Math.abs(safe))}</p>
+                    <p className={`font-display text-2xl font-bold ${safe < 0 ? "text-red-800" : "text-olive"}`}><HoverDetail detail={tipSafe}>{safe < 0 ? "−" : ""}{fmt.money.format(Math.abs(safe))}</HoverDetail></p>
                     <p className="mt-0.5 text-xs text-umber">
                       {safe < 0
                         ? t["fin.safe.short"]
@@ -1387,33 +1496,65 @@ export default function FinancePage() {
                   </div>
                 </div>
               )}
+              {/* KEWAJIBAN BULAN INI: tagihan utang + sisa anggaran Pengeluaran dalam satu daftar; bulan berjalan: status tertutup kas
+                  (kas → tagihan utang dulu, sisanya → anggaran; urutan di monthOutlook) */}
               <div className="rounded-md border border-fog p-4">
-                <p className={panelHead}>{t["fin.next.title"]}</p>
-                {upcoming.length === 0 ? (
-                  <p className="text-umber">{t["fin.next.empty"]}</p>
+                <p className={panelHead}>{t["fin.oblig.title"]}</p>
+                {oblig.length === 0 ? (
+                  <p className="text-umber">{t["fin.oblig.empty"]}</p>
                 ) : (
                   <ul className="space-y-1.5">
-                    {upcoming.map((u) => {
-                      const late = !!todayIso && u.date < todayIso;
+                    {oblig.map((o) => {
+                      const late = isNow && !!o.date && !!todayIso && o.date < todayIso;
+                      const full = o.covered >= o.left;
+                      const tone = full ? "text-olive" : o.covered > 0 ? "text-brass" : "text-red-800";
                       return (
-                        <li key={u.key} className="flex items-baseline gap-2">
-                          <span className={`w-12 shrink-0 text-xs ${late ? "font-semibold text-red-800" : "text-umber"}`}>{Number(u.date.slice(8, 10))} {fmt.monthShort.format(ymDate(month))}</span>
-                          <span className="min-w-0 flex-1 truncate" title={u.name}>
-                            {u.name}
+                        <li key={o.key} className="flex items-baseline gap-2">
+                          {isNow && (
+                            <span className={`w-3.5 shrink-0 text-center ${tone}`} title={t[full ? "fin.oblig.full" : o.covered > 0 ? "fin.oblig.partial" : "fin.oblig.none"]}>{full ? "✓" : o.covered > 0 ? "◐" : "✗"}</span>
+                          )}
+                          <span className={`w-11 shrink-0 text-xs ${late ? "font-semibold text-red-800" : "text-umber"}`}>{o.date ? dayMon(o.date) : "—"}</span>
+                          <span className="min-w-0 flex-1 truncate" title={o.name}>
+                            {o.name}
                             {late && <span className="ml-1 text-[0.68rem] text-red-800">· {t["fin.next.late"]}</span>}
                           </span>
-                          <span className="shrink-0">{fmt.money.format(u.left)}</span>
+                          <span className="shrink-0 rounded border border-fog px-1 text-[0.62rem] text-umber">{t[o.kind === "debt" ? "fin.oblig.debt" : "fin.oblig.budget"]}</span>
+                          <span className={`w-[5.5rem] shrink-0 text-right ${isNow && !full ? tone : ""}`} title={isNow && !full ? t["fin.cover.part"].replace("{x}", M(o.covered)).replace("{y}", M(o.left)) : undefined}>{M(o.left)}</span>
                         </li>
                       );
                     })}
-                    <li className="flex justify-between border-t border-fog pt-1.5 font-semibold">
-                      <span>{t["fin.total"]}</span>
-                      <span>{fmt.money.format(upcoming.reduce((s, u) => s + u.left, 0))}</span>
-                    </li>
+                    {isNow ? (
+                      <li className="border-t border-fog pt-1.5">
+                        <div className="flex justify-between gap-3 font-semibold">
+                          <span>{t["fin.oblig.total"]}</span>
+                          <span className={obligCovered < obligLeft ? "text-red-800" : "text-olive"}>{obligPct}%</span>
+                        </div>
+                        <p className="text-right text-xs text-umber">{M(obligCovered)} / {M(obligLeft)}</p>
+                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fog">
+                          <div className={`h-full ${obligCovered < obligLeft ? "bg-red-800" : "bg-olive"}`} style={{ width: `${Math.min(100, obligPct)}%` }} />
+                        </div>
+                      </li>
+                    ) : (
+                      <li className="flex justify-between border-t border-fog pt-1.5 font-semibold">
+                        <span>{t["fin.total"]}</span>
+                        <span>{M(obligLeft)}</span>
+                      </li>
+                    )}
                   </ul>
                 )}
+                {isNow && oblig.length > 0 && <p className="mt-2 text-xs text-umber">{t["fin.oblig.note"]}</p>}
               </div>
             </aside>
+          </div>
+          {/* RASIO BULAN INI: kesimpulan tabel — tabungan, cicilan utang, kecepatan belanja (strip penuh di bawah tabel & panel) */}
+          <div className="mt-6 grid gap-3 sm:grid-cols-3">
+            {ratios.map((r) => (
+              <div key={r.key} className="rounded-md border border-fog px-4 py-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-umber">{r.label}</p>
+                <p className={`mt-1 font-display text-2xl font-bold tabular-nums ${r.tone}`}><HoverDetail align="left" detail={r.detail}>{r.value}</HoverDetail></p>
+                <p className="mt-0.5 text-xs text-umber">{r.note}</p>
+              </div>
+            ))}
           </div>
         </section>
 
@@ -1740,6 +1881,31 @@ export default function FinancePage() {
         st.next ? `${t["fin.w.nextDue"]}: ${st.next.due}` : st.tenor ? t["fin.w.settled"] : "",
       ].filter(Boolean);
     };
+    // ── tab Kewajiban: proyeksi cicilan (lib/finance-debt.ts) dipakai grafik, kolom Progres & Lunas ──
+    const liabRows = LIABILITY_GROUPS.flatMap((g) => inGroup(g));
+    const forecast = debtForecast({ positions: liabRows, txs: txUpTo, dues, fromYm: month });
+    const lineOf = new Map(forecast.lines.map((l) => [l.pid, l]));
+    const monthLabel = (m: string) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(0, 4)}`;
+    const posColor = (pid: string) => seriesColor(Math.max(0, liabRows.findIndex((b) => b.pid === pid)));
+    /** Progres: batang terbayar ÷ total (warna pos sama dengan grafik) + persen; lunas → ✓ */
+    const progressCell = (b: Position) => {
+      if (b.total <= 0) return <span className="text-umber">—</span>;
+      if (b.amount <= 0) return <span className="text-olive">✓ {t["fin.w.settled"]}</span>;
+      const r = Math.min(1, Math.max(0, b.paid / b.total));
+      return (
+        <span className="flex items-center gap-2" title={`${fmt.money.format(b.paid)} / ${fmt.money.format(b.total)}`}>
+          <span className="h-1.5 flex-1 bg-fog/40"><span className="block h-full" style={{ width: `${r * 100}%`, background: posColor(b.pid) }} /></span>
+          <span className="w-9 text-right tabular-nums text-umber">{Math.round(r * 100)}%</span>
+        </span>
+      );
+    };
+    /** Lunas: bulan cicilan terakhir menurut jadwal (atau perkiraan dari kolom Cicilan); — bila jadwal belum menutup sisa */
+    const payoffCell = (b: Position) => {
+      if (b.amount <= 0) return <span className="text-umber">—</span>;
+      const l = lineOf.get(b.pid);
+      if (!l?.lastYm) return <span className="text-umber" title={t["fin.w.payoffNone"]}>—</span>;
+      return <span className={l.estimated ? "italic text-umber" : ""} title={l.estimated ? t["fin.w.payoffEst"] : undefined}>{l.estimated ? "≈ " : ""}{monthLabel(l.lastYm)}</span>;
+    };
     const liabTable = (g: LiabilityGroup) => {
       const rows = inGroup(g);
       const tot = (f: (b: Position) => number) => rows.reduce((s, b) => s + f(b), 0);
@@ -1758,13 +1924,14 @@ export default function FinancePage() {
                   <th className={`${th} text-right`}>{t["fin.w.paid"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.flow"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.remaining"]}</th>
-                  <th className={th}>{t["fin.w.status"]}</th>
+                  <th className={`${th} min-w-[8rem]`}>{t["fin.w.prog"]}</th>
+                  <th className={th}>{t["fin.w.payoff"]}</th>
                   <th className={`${th} min-w-[10rem]`}>{t["fin.w.planDetail"]}</th>
                   <th className="w-6" />
                 </tr>
               </thead>
               <tbody>
-                {grouped(rows, `wl:${g}`, 2, 11, (rs) => {
+                {grouped(rows, `wl:${g}`, 2, 12, (rs) => {
                   const s = (f: (b: Position) => number) => rs.reduce((x, b) => x + f(b), 0);
                   const rem = s((b) => b.amount);
                   return (
@@ -1774,7 +1941,7 @@ export default function FinancePage() {
                       <td className="px-2 text-right font-bold">{fmt.money.format(s((b) => b.paid))}</td>
                       <td className="px-2 text-right font-bold">{signed(s((b) => b.flow))}</td>
                       <td className="px-2 text-right font-bold text-red-800">{fmt.money.format(rem)}</td>
-                      <td colSpan={3} />
+                      <td colSpan={4} />
                     </>
                   );
                 }, (b, i, child) => (
@@ -1790,9 +1957,8 @@ export default function FinancePage() {
                       {b.adjust !== 0 && <span className="block text-[0.68rem] text-umber" title={t["fin.w.adjustNote"]}>{t["fin.w.adjust"]} {signed(b.adjust)}</span>}
                     </td>
                     <td className="px-2 py-1 text-right font-bold text-red-800">{fmt.money.format(b.amount)}</td>
-                    <td className={`px-2 py-1 text-xs ${b.total > 0 && b.amount === 0 ? "text-olive" : "text-umber"}`}>
-                      {b.total === 0 ? "—" : t[b.amount === 0 ? "fin.w.settled" : "fin.w.ongoing"]}
-                    </td>
+                    <td className="px-2 py-1 text-xs">{progressCell(b)}</td>
+                    <td className="px-2 py-1 text-xs whitespace-nowrap">{payoffCell(b)}</td>
                     <td className="px-2 py-1 text-xs leading-snug text-umber">
                       {planCells(b.pid).map((v, k) => <span key={k} className={`block ${k === 0 ? "text-ink" : ""}`}>{v}</span>)}
                       {planCells(b.pid).length === 0 && "—"}
@@ -1810,7 +1976,7 @@ export default function FinancePage() {
                   <td className="px-2 text-right">{fmt.money.format(tot((b) => b.paid))}</td>
                   <td className="px-2 text-right">{signed(tot((b) => b.flow))}</td>
                   <td className="px-2 text-right text-red-800">{fmt.money.format(tot((b) => b.amount))}</td>
-                  <td colSpan={3} />
+                  <td colSpan={4} />
                 </tr>
               </tbody>
             </table>
@@ -1818,10 +1984,24 @@ export default function FinancePage() {
         </div>
       );
     };
-    const byGroup = ASSET_GROUPS.map((g) => [t[G_LABEL[g]], sum(inGroup(g))] as [string, number]).filter(([, v]) => v > 0);
-    const byDebt = of(mine, "liability").map((b) => [posLabel(b), b.amount] as [string, number]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]);
+    const mix = ASSET_GROUPS.map((g, i) => ({ g, v: sum(inGroup(g)), color: seriesColor(i) })).filter((x) => x.v > 0);
     const names = [...new Set(balances.map((b) => b.name).filter((n): n is string => !!n))];
     const catList = [...new Set(balances.map((b) => b.category).filter((c): c is string => !!c))];
+    const parts: [WealthPart, DictKey, number, string][] = [["assets", "fin.assets", A, "text-olive"], ["liabilities", "fin.liabilities", Lb, "text-red-800"], ["networth", "fin.w.equity", nw, nw < 0 ? "text-red-800" : "text-olive"]];
+    // ── tab Kekayaan Bersih: tren 12 bulan (bulan tanpa data = kosong), perubahan bulan ini, rata-rata pengeluaran 3 bulan sebelumnya ──
+    const trend = Array.from({ length: 12 }, (_, i) => shiftYm(month, i - 11))
+      .map((m) => { const ps = posAt(m); return ps.length ? { m, a: sum(of(ps, "asset")), l: sum(of(ps, "liability")) } : { m, a: null, l: null }; });
+    // ── pertumbuhan per tahun: 10 tahun terakhir s.d. tahun bulan terpilih; posisi akhir Desember (tahun itu = bulan terpilih); tanpa data = kosong ──
+    const yearly = Array.from({ length: 10 }, (_, i) => Number(month.slice(0, 4)) - 9 + i).map((y) => {
+      const cur = String(y) === month.slice(0, 4);
+      const m = cur ? month : `${y}-12`;
+      const ps = posAt(m);
+      return { y: String(y), m, a: ps.length ? sum(of(ps, "asset")) : null, l: ps.length ? sum(of(ps, "liability")) : null, partial: cur && !month.endsWith("-12") };
+    });
+    const expMonths = [1, 2, 3].map((k) => monthTotal(all, shiftYm(month, -k), "out")).filter((v) => v > 0);
+    const avgExpense = expMonths.length
+      ? { value: expMonths.reduce((s, v) => s + v, 0) / expMonths.length, months: expMonths.length }
+      : { value: monthTotal(all, month, "out"), months: 1 };
     return (
       <>
         {mine.length === 0 && <p className="mb-4 text-center text-umber">{t["fin.noBalances"]}</p>}
@@ -1834,26 +2014,86 @@ export default function FinancePage() {
         </div>
         <p className="mt-2 text-xs text-umber">{t["fin.w.note"]}</p>
         <p className="mt-1 text-xs text-umber">{t["fin.w.carryNote"]}</p>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2">
-          {shareList("fin.assets", byGroup, signal.pos)}
-          {shareList("fin.liabilities", byDebt, signal.neg)}
+
+        {/* dua bagian: Aset | Kewajiban (breadcrumb ikut: Sistem Kekayaan › Aset / Kewajiban) */}
+        <div role="tablist" aria-label={t["fin.w.parts"]} className="mt-8 grid grid-cols-3 border-b border-fog">
+          {parts.map(([id, k, v, tone]) => {
+            const on = wealthPart === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => setWealthPart(id)}
+                className={`-mb-px flex min-w-0 flex-wrap items-baseline justify-center gap-x-2.5 border-b-2 px-2 py-2.5 sm:px-4 ${on ? `border-current ${tone}` : "border-transparent text-umber hover:text-ink"}`}
+              >
+                <span className={`text-base ${on ? "font-bold text-ink" : ""}`}>{t[k]}</span>
+                <span className="text-sm tabular-nums">{fmt.money.format(v)}</span>
+              </button>
+            );
+          })}
         </div>
 
-
-        <section className="mt-12">
-          <h2 className="type-title-lg font-display flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-1">
-            <span>{t["fin.assets"]}</span>
-            <span className="text-base tabular-nums text-olive">{fmt.money.format(A)}</span>
-          </h2>
-          {ASSET_GROUPS.map(assetTable)}
-        </section>
-        <section className="mt-12">
-          <h2 className="type-title-lg font-display flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-1">
-            <span>{t["fin.liabilities"]}</span>
-            <span className="text-base tabular-nums text-red-800">{fmt.money.format(Lb)}</span>
-          </h2>
-          {LIABILITY_GROUPS.map(liabTable)}
-        </section>
+        {wealthPart === "networth" ? (
+          <section role="tabpanel" className="mt-6">
+            <NetWorthView
+              t={t}
+              money={(n) => fmt.money.format(n)}
+              pct={(r) => fmt.pct.format(r).replace("+", "")}
+              monthLabel={monthLabel}
+              monthShort={(m) => fmt.monthShort.format(ymDate(m))}
+              trend={trend}
+              yearly={yearly}
+              change={netWorthChange(prev, mine, all, month)}
+              month={month}
+              assets={A}
+              liabilities={Lb}
+              usable={usable}
+              liquid={sum(inGroup("current")) + sum(inGroup("investment"))}
+              avgExpense={avgExpense}
+            />
+          </section>
+        ) : wealthPart === "assets" ? (
+          <section role="tabpanel" className="mt-6">
+            {mix.length > 0 && (
+              <div className="border border-fog p-4">
+                <p className="kicker !text-[0.62rem] flex justify-between"><span>{t["fin.w.mix"]}</span><span className="normal-case tracking-normal">{t["fin.w.mixNote"]}</span></p>
+                <div className="mt-2 flex h-3 gap-0.5 overflow-hidden rounded-full">
+                  {mix.map((x) => <div key={x.g} className="min-w-1" style={{ flex: `${x.v} 1 0`, background: x.color }} />)}
+                </div>
+                <ul className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
+                  {mix.map((x) => (
+                    <li key={x.g}>
+                      <span className="flex items-center gap-1.5 text-xs text-umber"><span aria-hidden className="inline-block h-2 w-2 rounded-full" style={{ background: x.color }} />{t[G_LABEL[x.g]]}</span>
+                      <span className="tabular-nums"><b>{fmt.money.format(x.v)}</b> <span className="text-xs text-umber">{fmt.pct.format(A ? x.v / A : 0).replace("+", "")}</span></span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {ASSET_GROUPS.map(assetTable)}
+          </section>
+        ) : (
+          <section role="tabpanel" className="mt-6">
+            <DebtOverview
+              t={t}
+              forecast={forecast}
+              order={liabRows.map((b) => b.pid)}
+              nameOf={(pid) => posLabel(liabRows.find((b) => b.pid === pid) ?? {})}
+              groupOf={(pid) => (liabRows.find((b) => b.pid === pid)?.group === "paylater" ? "paylater" : "debt")}
+              money={(n) => fmt.money.format(n)}
+              monthLabel={monthLabel}
+              monthShort={(m) => fmt.monthShort.format(ymDate(m))}
+              bills={monthDebtBills(txUpTo, dues, month)}
+              paid={liabRows.reduce((s, b) => s + b.paid, 0)}
+              total={liabRows.reduce((s, b) => s + b.total, 0)}
+              cost={debtCostYear(txUpTo, month)}
+              year={month.slice(0, 4)}
+            />
+            {LIABILITY_GROUPS.map(liabTable)}
+          </section>
+        )}
       </>
     );
   };
@@ -1867,26 +2107,24 @@ export default function FinancePage() {
     const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
     const stamp = stampWib;
     const money2 = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const cols: DictKey[] = ["fin.j.timestamp", "fin.date", "fin.qty", "fin.amountRow", "fin.category", "fin.otherNote", "fin.type", "fin.account", "fin.jagoPocket", "fin.invoiceCol", "fin.platform", "fin.bsi"];
+    const cols: DictKey[] = ["fin.j.timestamp", "fin.date", "fin.qty", "fin.amountRow", "fin.category", "fin.otherNote", "fin.type", "fin.account", "fin.platform"];
     return (
       <>
-        {/* ringkasan: In · Out · Variance */}
-        <div className="mx-auto mb-6 grid max-w-xl grid-cols-3 border border-fog text-center tabular-nums" data-shot="journal">
-          {([["fin.inShort", inc, "text-olive"], ["fin.outShort", out, "text-red-800"], ["fin.variance", inc - out, inc - out < 0 ? "text-red-800" : "text-olive"]] as [DictKey, number, string][]).map(([k, v, tone], i) => (
-            <div key={k} className={`p-3 ${i ? "border-l border-fog" : ""}`}>
-              <p className="kicker !text-[0.62rem]">{t[k]}</p>
-              <p className={`mt-1 font-display text-lg font-black ${tone}`}>{money2.format(v)}</p>
-            </div>
-          ))}
-        </div>
-        <div className="mb-2 flex flex-wrap items-center justify-end gap-3 text-sm">
-          <label className="flex cursor-pointer items-center gap-2">
+        {/* kepala: judul + bulan · filter belum diklasifikasikan · bersih bulan ini (pemasukan/pengeluaran ada di kartu atas) */}
+        <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2" data-shot="journal">
+          <h2 className="type-title-lg font-display">
+            {t["fin.tab.journal"]} <span className="capitalize text-umber">· {fmt.monthYear.format(ymDate(month))}</span>
+          </h2>
+          <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={onlyUnclassified} onChange={(e) => setOnlyUnclassified(e.target.checked)} />
             {t["fin.j.unclassified"]} ({unclassified.length})
           </label>
+          <span className="ml-auto text-sm tabular-nums text-umber">
+            {t["fin.net"]}: <b className={inc - out < 0 ? "text-red-800" : "text-olive"}>{money2.format(inc - out)}</b>
+          </span>
         </div>
         <div className="overflow-x-auto border border-fog">
-          <table className="w-full min-w-[72rem] text-sm tabular-nums">
+          <table className="w-full min-w-[60rem] text-sm tabular-nums">
             <thead>
               <tr className="bg-fog/30 text-left">
                 {cols.map((k) => (
@@ -1906,17 +2144,15 @@ export default function FinancePage() {
                   <td className="px-2 py-1.5">
                     <span className="whitespace-nowrap">{t[KIND_LABEL[kindOf(x, liabSet)]]}</span>
                     <button type="button" className="text-btn !py-0 ml-2" onClick={() => (isPurchase(x) ? openEdit(x) : editInForm(x))}>{t["fin.j.edit"]}</button>
+                    <button type="button" aria-label={t["fin.delete"]} title={t["fin.delete"]} className="ml-2 text-umber hover:text-red-800" onClick={() => { if (x.id === form.editing) cancelEdit(); deleteTx(x); }}>×</button>
                     {debtDetail(x) && <span className="block text-xs text-umber">{debtDetail(x)}</span>}
                   </td>
                   <td className="px-2 py-1.5">{x.account || "—"}</td>
-                  <td className="px-2 py-1.5">{x.jagoPocket || "—"}</td>
-                  <td className="px-2 py-1.5">{x.invoice ? <a href={x.invoice} target="_blank" rel="noreferrer" className="underline decoration-brass/50 hover:text-brass">↗</a> : "—"}</td>
                   <td className="px-2 py-1.5">{x.platform || "—"}</td>
-                  <td className="px-2 py-1.5">{x.bsiAccount || "—"}</td>
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={12} className="px-2 py-6 text-center text-umber/70">{t["fin.noTx"]}</td></tr>
+                <tr><td colSpan={9} className="px-2 py-6 text-center text-umber/70">{t["fin.noTx"]}</td></tr>
               )}
             </tbody>
           </table>
@@ -2281,29 +2517,6 @@ export default function FinancePage() {
     );
   };
   /** satu baris Buku Kas; `child` = anggota grup Kategori sama (diberi lekuk) */
-  const txRow = (x: FinanceTx, child: boolean) => (
-    <tr key={x.id} className="border-t border-fog">
-      <td className="px-2 py-1.5 whitespace-nowrap tabular-nums">{x.date}</td>
-      <td className={`px-2 ${child ? "pl-5" : ""}`}>{x.category || "—"}</td>
-      <td className="px-2 text-umber">
-        {x.note}
-        {/* belanja dengan utang: sumber utang sudah ada di rincian (debtDetail) → cukup tampilkan aset tertaut bila produktif */}
-        {kindOf(x, liabSet) === "credit"
-          ? x.to && <span className="block text-xs ">→ {pidName.get(x.to) ?? "?"}</span>
-          : flowText(x) && <span className="block text-xs ">{t[KIND_LABEL[kindOf(x, liabSet)]]}: {flowText(x)}</span>}
-        {debtDetail(x) && <span className="block text-xs ">{debtDetail(x)}</span>}
-      </td>
-      {/* tanda mengikuti aturan pengeluaran (isSpend, ikut cara hitung utang), sama dengan sidebar Ringkasan */}
-      {(() => {
-        const spend = isSpend(x);
-        return <td className={`px-2 text-right tabular-nums font-bold ${x.type === "in" ? "text-olive" : spend ? "text-red-800" : "text-umber"}`}>{x.type === "in" ? "+" : spend ? "−" : "⇄ "}{fmt.money.format(x.amount)}</td>;
-      })()}
-      <td className="whitespace-nowrap px-2 text-right">
-        <button type="button" className="text-btn !py-0 mr-2 text-xs" onClick={() => (isPurchase(x) ? openEdit(x) : editInForm(x))}>{t["fin.j.edit"]}</button>
-        <button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => { if (x.id === form.editing) cancelEdit(); deleteTx(x); }}>×</button>
-      </td>
-    </tr>
-  );
   // ── SARAN UNTUKMU (sidebar kanan, tombol panel kanan di title bar) — selalu tentang BULAN BERJALAN, apa pun bulan yang dibuka ──
   const tipsLang = lang === "id" ? "id" : "en";
   const situational = vault && txs != null ? buildTips({
@@ -2397,6 +2610,7 @@ export default function FinancePage() {
   const tipAction = (tip: Tip) => {
     if (!tip.action) return;
     setYm(thisMonth);
+    if (tip.action.tab === "wealth") setWealthPart("assets");
     setTab(tip.action.tab);
     const shot = tip.action.shot;
     if (shot) for (const ms of [80, 300, 700]) setTimeout(() => document.querySelector(`[data-shot="${shot}"]`)?.scrollIntoView({ block: "start" }), ms);
@@ -2449,8 +2663,10 @@ export default function FinancePage() {
     <Shell
       menus={menus}
       root={vault?.name ?? "Kasbook"}
+      crumb={tab === "wealth" ? t[PART_LABEL[wealthPart]] : undefined}
       title={`${vault?.name ?? "Kasbook"} — ${t[TAB_LABEL[tab]]} — ${fmt.monthYear.format(ymDate(month))}`}
-      tabs={TABS.filter((id) => !DOC_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
+      tabs={TABS.filter((id) => !DOC_TABS.includes(id) && !TOOL_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
+      tools={TOOL_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docs={DOC_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docsLabel={t["fin.tab.learn"]}
       active={tab}
@@ -2643,7 +2859,6 @@ export default function FinancePage() {
       {editPanel()}
       {tab === "cashflow" && cashflowView()}
       {tab === "wealth" && wealthView()}
-      {tab === "journal" && journalView()}
       {tab === "goals" && goalsView()}
       {tab === "dictionary" && dictionaryView()}
       {tab === "learn" && <LearnView lang={lang} onOpen={openDoc} />}
@@ -2695,7 +2910,29 @@ export default function FinancePage() {
             <span className="text-xs text-umber">{t[debtMode === "pay" ? "fin.dm.payNote" : "fin.dm.buyNote"]}</span>
           </div>
 
-          <section className="border border-fog p-4 mb-8" data-shot="ledger-form">
+          {/* kiri: ringkasan per kategori bulan ini · kanan: form catat */}
+          <div className="mb-8 grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+            <aside className="space-y-4 text-sm">
+              {(["in", "out"] as const).map((type) => {
+                const rows = sumBy(inMonth, type, t["fin.noCat"]);
+                const total = rows.reduce((s, [, v]) => s + v, 0);
+                return (
+                  <div key={type} className="border border-fog p-3">
+                    <p className="kicker !text-[0.62rem]">{t[type === "out" ? "fin.byCatOut" : "fin.byCatIn"]}</p>
+                    <ul className="mt-1 space-y-0.5">
+                      {rows.map(([c, v]) => <li key={c} className="flex justify-between gap-2"><span className="min-w-0 truncate">{c}</span><b className="tabular-nums">{fmt.money.format(v)}</b></li>)}
+                      {rows.length === 0 && <li className="text-umber/70">—</li>}
+                    </ul>
+                    {rows.length > 1 && (
+                      <p className={`mt-1.5 flex justify-between gap-2 border-t border-fog pt-1.5 font-bold tabular-nums ${type === "in" ? "text-olive" : "text-red-800"}`}>
+                        <span>{t["fin.debt.total"]}</span><span>{fmt.money.format(total)}</span>
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </aside>
+          <section className="min-w-0 border border-fog p-4" data-shot="ledger-form">
             <h2 className="type-title-md font-display mb-2">{t[editOrig ? "fin.editTx" : "fin.record"]}</h2>
             {editOrig && (
               <p className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border border-brass bg-brass/10 px-3 py-1.5 text-sm">
@@ -2877,70 +3114,10 @@ export default function FinancePage() {
             </form>
           </section>
 
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="type-title-lg font-display capitalize">{fmt.monthYear.format(ymDate(month))}</h2>
-            <span className="text-sm text-olive tabular-nums">{t["fin.net"]}: <b className={inc - out < 0 ? "text-red-800" : ""}>{fmt.money.format(inc - out)}</b></span>
           </div>
 
-          <div className="grid gap-6 lg:grid-cols-[1fr_16rem]">
-            <div className="border border-fog overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="bg-fog/30 text-left"><th className="px-2 py-1.5">{t["fin.date"]}</th><th className="px-2">{t["fin.category"]}</th><th className="px-2">{t["fin.note"]}</th><th className="px-2 text-right">{t["fin.amountRow"]}</th><th /></tr></thead>
-                <tbody>
-                  {inMonth.length === 0 && <tr><td colSpan={5} className="px-2 py-8 text-center text-umber/70">{t["fin.noTx"]}</td></tr>}
-                  {(() => {
-                    const gs = groupRows(inMonth, (x) => x.category ?? "");
-                    const gk = (k: string) => `lg:${month}|${k}`;
-                    const multi = gs.filter((x) => !x.solo).map((x) => gk(x.key));
-                    const net = (x: FinanceTx) => incomeOf(x) - expenseOf(x);
-                    return (
-                      <>
-                        {multi.length > 0 && (
-                          <tr><td colSpan={5} className="px-2 py-1 text-right"><GroupAllButtons keys={multi} openAll={grp.openAll} closeAll={grp.closeAll} openLabel={t["fin.grp.open"]} closeLabel={t["fin.grp.close"]} /></td></tr>
-                        )}
-                        {gs.map((gr) => {
-                          if (gr.solo) return gr.rows.map((x) => txRow(x, false));
-                          const open = grp.isOpen(gk(gr.key));
-                          const sum = gr.rows.reduce((s, x) => s + net(x), 0);
-                          // grup yang isinya hanya pemindahan (⇄, bukan pemasukan/pengeluaran): tampilkan jumlah yang dipindahkan,
-                          // bukan efek bersih (selalu 0) — sama gayanya dengan barisnya
-                          const moveOnly = gr.rows.every((x) => x.type !== "in" && !isSpend(x));
-                          const moved = gr.rows.reduce((s, x) => s + x.amount, 0);
-                          return [
-                            <tr key={gk(gr.key)} className="border-t border-fog bg-fog/20">
-                              <td colSpan={3} className="px-2 py-1.5"><GroupToggle open={open} onToggle={() => grp.toggle(gk(gr.key))} label={gr.label} count={gr.rows.length} /></td>
-                              {moveOnly ? (
-                                <td className="px-2 text-right tabular-nums font-bold text-umber">⇄ {fmt.money.format(moved)}</td>
-                              ) : (
-                                <td className={`px-2 text-right tabular-nums font-bold ${sum > 0 ? "text-olive" : sum < 0 ? "text-red-800" : "text-umber"}`}>{sum > 0 ? "+" : sum < 0 ? "−" : ""}{fmt.money.format(Math.abs(sum))}</td>
-                              )}
-                              <td />
-                            </tr>,
-                            ...(open ? gr.rows.map((x) => txRow(x, true)) : []),
-                          ];
-                        })}
-                      </>
-                    );
-                  })()}
-                </tbody>
-              </table>
-            </div>
-            <aside className="space-y-4 text-sm">
-              {(["out", "in"] as const).map((type) => {
-                const rows = sumBy(inMonth, type, t["fin.noCat"]);
-                return (
-                  <div key={type} className="border border-fog p-3">
-                    <p className="kicker !text-[0.62rem]">{t[type === "out" ? "fin.byCatOut" : "fin.byCatIn"]}</p>
-                    <ul className="mt-1 space-y-0.5">
-                      {rows.map(([c, v]) => <li key={c} className="flex justify-between gap-2"><span>{c}</span><b className="tabular-nums">{fmt.money.format(v)}</b></li>)}
-                      {rows.length === 0 && <li className="text-umber/70">—</li>}
-                    </ul>
-                  </div>
-                );
-              })}
-            </aside>
-          </div>
-
+          {/* Jurnal Transaksi (dulu tab sendiri) */}
+          {journalView()}
         </>
       )}
     </article>

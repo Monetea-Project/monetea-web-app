@@ -19,8 +19,8 @@ const FLOW: { title: Bi; body: Bi; where: Bi }[] = [
   },
   {
     title: { en: "Record it as Income", id: "Catat sebagai Pemasukan" },
-    body: { en: "Ledger → Record a transaction → type Income. Fill the date, Category (e.g. Gaji), amount, and To = the account it landed in (e.g. Mandiri).", id: "Buku Kas → Catat transaksi → jenis Pemasukan. Isi tanggal, Kategori (mis. Gaji), jumlah, dan Ke = pos tempat uang masuk (mis. Mandiri)." },
-    where: { en: "Ledger", id: "Buku Kas" },
+    body: { en: "General Journal → Record a transaction → type Income. Fill the date, Category (e.g. Gaji), amount, and To = the account it landed in (e.g. Mandiri).", id: "Jurnal Umum → Catat transaksi → jenis Pemasukan. Isi tanggal, Kategori (mis. Gaji), jumlah, dan Ke = pos tempat uang masuk (mis. Mandiri)." },
+    where: { en: "General Journal", id: "Jurnal Umum" },
   },
   {
     title: { en: "The account balance rises", id: "Saldo pos bertambah" },
@@ -39,8 +39,8 @@ const FLOW: { title: Bi; body: Bi; where: Bi }[] = [
   },
   {
     title: { en: "Money moves on", id: "Uang dipakai / dipindah" },
-    body: { en: "From there the money is spent (Expense), saved or moved (Wealth transfer), or used to pay a debt (Debt → Pay debt) — each recorded in the Ledger with a From account.", id: "Selanjutnya uang dibelanjakan (Pengeluaran), ditabung atau dipindah (Transfer Kekayaan), atau dipakai membayar utang (Utang → Bayar utang) — masing-masing dicatat di Buku Kas dengan pos Dari." },
-    where: { en: "Ledger", id: "Buku Kas" },
+    body: { en: "From there the money is spent (Expense), saved or moved (Wealth transfer), or used to pay a debt (Debt → Pay debt) — each recorded in the General Journal with a From account.", id: "Selanjutnya uang dibelanjakan (Pengeluaran), ditabung atau dipindah (Transfer Kekayaan), atau dipakai membayar utang (Utang → Bayar utang) — masing-masing dicatat di Jurnal Umum dengan pos Dari." },
+    where: { en: "General Journal", id: "Jurnal Umum" },
   },
 ];
 
@@ -48,14 +48,14 @@ type Section = { id: string; title: Bi; intro?: Bi; steps?: Bi[]; points?: Bi[];
 
 const SECTIONS: { group: Bi; items: Section[] }[] = [
   {
-    group: { en: "Recording transactions (Ledger)", id: "Mencatat transaksi (Buku Kas)" },
+    group: { en: "Recording transactions (General Journal)", id: "Mencatat transaksi (Jurnal Umum)" },
     items: [
       {
         id: "tx-in",
         title: { en: "Income", id: "Pemasukan" },
         intro: { en: "Money you receive. Counted as income in every report.", id: "Uang yang Anda terima. Dihitung sebagai pemasukan di semua laporan." },
         steps: [
-          { en: "Open Ledger and pick type Income.", id: "Buka Buku Kas, pilih jenis Pemasukan." },
+          { en: "Open General Journal and pick type Income.", id: "Buka Jurnal Umum, pilih jenis Pemasukan." },
           { en: "Pick the date (clicking a day in the sidebar calendar also sets it).", id: "Pilih tanggal (klik tanggal di kalender sidebar juga mengisinya)." },
           { en: "To: the account the money lands in (e.g. a bank account).", id: "Ke: pos tempat uang masuk (mis. rekening bank)." },
           { en: "Category: the source, written the same as the budget Item (e.g. Gaji) so Actual is matched.", id: "Kategori: sumbernya, ditulis sama dengan Item anggaran (mis. Gaji) agar Aktual tercocokkan." },
@@ -74,7 +74,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Debt only, optional: tick “This item becomes an asset” for work tools or business capital, and open Instalment schedule to fill instalment, tenor and first date.", id: "Khusus Utang, opsional: centang “Barang ini jadi aset” untuk alat kerja atau modal usaha, dan buka Jadwal cicilan untuk mengisi cicilan, tenor, dan tanggal pertama." },
         ],
         points: [
-          { en: "Cash: the account balance falls and it is an expense on this date. Debt: the debt grows and cash is untouched — with “Count debt as expense: When paid” (default) it becomes an expense only when you pay the instalments; with “When bought” it is an expense on this date (unless the item becomes an asset). The switch is in the Ledger, under the summary cards.", id: "Tunai: saldo pos berkurang dan jadi pengeluaran di tanggal ini. Utang: utangnya bertambah, kas tidak berubah — dengan “Utang dihitung pengeluaran: Saat bayar” (bawaan) baru jadi pengeluaran saat cicilannya dibayar; dengan “Saat belanja” jadi pengeluaran di tanggal ini (kecuali barangnya jadi aset). Pilihannya ada di Buku Kas, di bawah kartu ringkasan." },
+          { en: "Cash: the account balance falls and it is an expense on this date. Debt: the debt grows and cash is untouched — with “Count debt as expense: When paid” (default) it becomes an expense only when you pay the instalments; with “When bought” it is an expense on this date (unless the item becomes an asset). The switch is in the General Journal, under the summary cards.", id: "Tunai: saldo pos berkurang dan jadi pengeluaran di tanggal ini. Utang: utangnya bertambah, kas tidak berubah — dengan “Utang dihitung pengeluaran: Saat bayar” (bawaan) baru jadi pengeluaran saat cicilannya dibayar; dengan “Saat belanja” jadi pengeluaran di tanggal ini (kecuali barangnya jadi aset). Pilihannya ada di Jurnal Umum, di bawah kartu ringkasan." },
           { en: "Instalment schedule: fill all three or leave all empty. Instalment × tenor must not be less than the amount.", id: "Jadwal cicilan: isi ketiganya atau kosongkan semua. Cicilan × tenor tidak boleh kurang dari jumlah." },
           { en: "Instalments not equal (e.g. 450,000 then 150,000)? Fill Tenor, tick “Instalments differ…”, then set each instalment's date and amount. The total interest (all instalments − amount) is spread in proportion to each instalment.", id: "Cicilan tidak sama (mis. 450.000 lalu 150.000)? Isi Tenor, centang “Jumlah atau tanggal tiap cicilan berbeda…”, lalu atur tanggal dan jumlah tiap cicilan. Total bunga (semua cicilan − jumlah) dibagi sebanding besar tiap cicilan." },
           { en: "If a cash amount is larger than the balance of that account, a red warning appears — check the Wealth balance.", id: "Bila jumlah tunai melebihi saldo pos itu, muncul peringatan merah — periksa saldo di Sistem Kekayaan." },
@@ -131,7 +131,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         id: "cf-actual",
         title: { en: "Actual and Variance", id: "Aktual dan Selisih" },
         points: [
-          { en: "Actual is never typed. It is computed from that month's Ledger transactions: Category = Item, and the Sub-item is searched in the note.", id: "Aktual tidak diketik. Dihitung dari transaksi Buku Kas bulan itu: Kategori = Item, dan Sub-item dicari di catatan." },
+          { en: "Actual is never typed. It is computed from that month's General Journal transactions: Category = Item, and the Sub-item is searched in the note.", id: "Aktual tidak diketik. Dihitung dari transaksi Jurnal Umum bulan itu: Kategori = Item, dan Sub-item dicari di catatan." },
           { en: "Variance = Actual − Projected. Expense with positive Variance = over budget (red). Income with positive Variance = above target (good).", id: "Selisih = Aktual − Anggaran. Pengeluaran dengan Selisih positif = melebihi anggaran (merah). Pemasukan dengan Selisih positif = melampaui target (baik)." },
           { en: "Transactions whose Category matches no budget Item appear as Unbudgeted, itemised per Category in the summary (largest first) — handy for adding budget rows.", id: "Transaksi yang Kategorinya tidak cocok dengan Item anggaran mana pun tampil sebagai Tidak teranggarkan, dirinci per Kategori di ringkasan (terbesar dulu) — bahan untuk menambah baris anggaran." },
           { en: "Next to the Cash Flow Summary: Safe to spend (this month only) = usable money in Current Assets − unpaid debt bills − unspent expense budget, also shown per remaining day. Red = not enough for this month.", id: "Di samping Ringkasan Arus Kas: Sisa Aman Dibelanjakan (hanya bulan berjalan) = uang yang bisa dipakai di Aset Lancar − tagihan utang belum dibayar − anggaran pengeluaran belum terpakai, juga per sisa hari. Merah = tidak cukup untuk bulan ini." },
@@ -167,7 +167,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
       {
         id: "w-items",
         title: { en: "Assets and liabilities", id: "Aset dan kewajiban" },
-        intro: { en: "Every account and possession (asset) and every debt (liability), grouped. These are the From/To accounts in the Ledger.", id: "Setiap rekening dan harta (aset) serta setiap utang (kewajiban), dikelompokkan. Inilah pos Dari/Ke di Buku Kas." },
+        intro: { en: "Every account and possession (asset) and every debt (liability), grouped. These are the From/To accounts in the General Journal.", id: "Setiap rekening dan harta (aset) serta setiap utang (kewajiban), dikelompokkan. Inilah pos Dari/Ke di Jurnal Umum." },
         steps: [
           { en: "Add an item in the right group: Current, Investment, Non-current, Productive or Personal Assets; Debts & Arrears or Paylater & Online Loans.", id: "Tambahkan pos di golongan yang tepat: Aset Lancar, Investasi, Tidak Lancar, Produktif, atau Pribadi; Utang & Tunggakan atau Paylater & Pinjaman Daring." },
           { en: "Cash-type groups (Current, Investment) use Balance and Minimum balance. Others use Purchase, Current and Selling value. Debts use Creditor, Total owed, Instalment, Paid and Remaining.", id: "Golongan berformat kas (Lancar, Investasi) memakai Saldo dan Saldo minimum. Lainnya memakai Nilai beli, Nilai kini, dan Nilai jual. Utang memakai Kreditur, Total utang, Cicilan, Dibayar, dan Sisa." },
@@ -177,7 +177,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         id: "w-balance",
         title: { en: "Balances and reconciliation", id: "Saldo dan rekonsiliasi" },
         points: [
-          { en: "Opening balance + Movement (from Ledger transactions with From/To) = Closing balance. Each closing balance carries over to the next month automatically.", id: "Saldo awal + Mutasi (dari transaksi Buku Kas yang memilih Dari/Ke) = Saldo akhir. Saldo akhir terbawa otomatis ke bulan berikutnya." },
+          { en: "Opening balance + Movement (from General Journal transactions with From/To) = Closing balance. Each closing balance carries over to the next month automatically.", id: "Saldo awal + Mutasi (dari transaksi Jurnal Umum yang memilih Dari/Ke) = Saldo akhir. Saldo akhir terbawa otomatis ke bulan berikutnya." },
           { en: "Reconcile: type the real closing balance from your bank app. The difference appears as Adjustment.", id: "Rekonsiliasi: ketik saldo akhir yang sebenarnya dari aplikasi bank. Bedanya tampil sebagai Penyesuaian." },
           { en: "Net worth = assets at selling value − debts still to pay. Usable cash = current assets above their minimum balance.", id: "Kekayaan bersih = aset pada nilai jual − utang yang belum dibayar. Kas dapat dipakai = aset lancar di atas saldo minimumnya." },
         ],
@@ -191,8 +191,8 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         id: "journal",
         title: { en: "Transaction Journal", id: "Jurnal Transaksi" },
         points: [
-          { en: "Every transaction of the month in full detail: timestamp, date, quantity, amount, category, notes, type, account, invoice and platform.", id: "Semua transaksi bulan itu secara lengkap: timestamp, tanggal, kuantitas, jumlah, kategori, catatan, jenis, pos, invoice, dan platform." },
-          { en: "Edit (in the Ledger list and the Journal) works on every transaction: it is loaded into the Ledger form — change it, then Save replaces it (same timestamp). Cancel leaves it as it was.", id: "Ubah (di daftar Buku Kas dan Jurnal) berlaku untuk semua transaksi: transaksi dimuat ke form Buku Kas — ubah, lalu Simpan menggantinya (timestamp tetap). Batal membiarkannya seperti semula." },
+          { en: "At the bottom of General Journal: every transaction of the month in full detail: timestamp, date, quantity, amount, category, notes, type, account, invoice and platform.", id: "Di bagian bawah Jurnal Umum: semua transaksi bulan itu secara lengkap: timestamp, tanggal, kuantitas, jumlah, kategori, catatan, jenis, pos, invoice, dan platform." },
+          { en: "Edit (in the Transaction Journal list) works on every transaction: it is loaded into the General Journal form — change it, then Save replaces it (same timestamp). Cancel leaves it as it was.", id: "Ubah (di daftar Jurnal Transaksi) berlaku untuk semua transaksi: transaksi dimuat ke form Jurnal Umum — ubah, lalu Simpan menggantinya (timestamp tetap). Batal membiarkannya seperti semula." },
           { en: "Edit on a purchase on credit changes classification, source, category and description. After an instalment is paid, principal, instalment, tenor and first date are locked.", id: "Ubah pada belanja dengan utang mengganti klasifikasi, sumber, kategori, dan keterangan. Setelah ada cicilan dibayar, pokok, cicilan, tenor, dan tanggal pertama dikunci." },
           { en: "A purchase with paid instalments cannot be deleted — delete its payments first. Deleting a payment recomputes the remaining debt and next due date.", id: "Pembelian yang sudah dicicil tidak bisa dihapus — hapus pembayarannya dulu. Menghapus pembayaran menghitung ulang sisa utang dan jatuh tempo berikutnya." },
           { en: "“Unclassified only” lists old purchases on credit that still need Consumptive/Productive.", id: "“Hanya belum diklasifikasikan” menampilkan belanja dengan utang lama yang belum dipilih Konsumtif/Produktif." },
@@ -243,7 +243,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         id: "ws",
         title: { en: "Calendar, export and settings", id: "Kalender, ekspor, dan pengaturan" },
         points: [
-          { en: "Sidebar calendar: ‹ › change month, « » change year. Every tab follows the chosen month. A dot = the day has transactions. Click a day to see its summary below and set it as the Ledger date.", id: "Kalender sidebar: ‹ › ganti bulan, « » ganti tahun. Semua tab mengikuti bulan terpilih. Titik = hari itu ada transaksi. Klik tanggal untuk melihat ringkasannya di bawah dan menjadikannya tanggal Buku Kas." },
+          { en: "Sidebar calendar: ‹ › change month, « » change year. Every tab follows the chosen month. A dot = the day has transactions. Click a day to see its summary below and set it as the General Journal date.", id: "Kalender sidebar: ‹ › ganti bulan, « » ganti tahun. Semua tab mengikuti bulan terpilih. Titik = hari itu ada transaksi. Klik tanggal untuk melihat ringkasannya di bawah dan menjadikannya tanggal Jurnal Umum." },
           { en: "File → Export: choose tabs, period (this month, a range, or all) and format (CSV, MD, XLSX, PDF).", id: "File → Ekspor: pilih tab, periode (bulan ini, rentang, atau semua), dan format (CSV, MD, XLSX, PDF)." },
           { en: "⚙ Settings (bottom-left, or the ☀/☾ EN/ID button in the status bar) — see Settings below.", id: "⚙ Pengaturan (kiri bawah, atau tombol ☀/☾ EN/ID di status bar) — lihat Pengaturan di bawah." },
           { en: "Category dropdown: type to filter, ↑ ↓ Enter to pick. × on a row hides that suggestion; “Hide default categories…” at the bottom removes the 9 built-in ones. Only suggestions change — transactions, budget and the dictionary stay as they are. Undo in ⚙ Settings.", id: "Dropdown Kategori: ketik untuk menyaring, ↑ ↓ Enter untuk memilih. × di sebuah baris menyembunyikan saran itu; “Sembunyikan kategori bawaan…” di bagian bawah menghilangkan 9 kategori bawaan. Yang berubah hanya saran — transaksi, anggaran, dan kamus tetap. Kembalikan lewat ⚙ Pengaturan." },
@@ -382,8 +382,8 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
   {
     group: { en: "Transactions", id: "Transaksi" },
     terms: [
-      { term: { en: "Income", id: "Pemasukan" }, meaning: { en: "Money received.", id: "Uang yang diterima." }, use: { en: "Ledger type; raises the To account; counted in income reports.", id: "Jenis di Buku Kas; menambah pos Ke; dihitung di laporan pemasukan." } },
-      { term: { en: "Expense", id: "Pengeluaran" }, meaning: { en: "Money spent from your own funds.", id: "Uang yang dibelanjakan dari dana sendiri." }, use: { en: "Ledger type; lowers the From account; counted in expense reports.", id: "Jenis di Buku Kas; mengurangi pos Dari; dihitung di laporan pengeluaran." } },
+      { term: { en: "Income", id: "Pemasukan" }, meaning: { en: "Money received.", id: "Uang yang diterima." }, use: { en: "General Journal type; raises the To account; counted in income reports.", id: "Jenis di Jurnal Umum; menambah pos Ke; dihitung di laporan pemasukan." } },
+      { term: { en: "Expense", id: "Pengeluaran" }, meaning: { en: "Money spent from your own funds.", id: "Uang yang dibelanjakan dari dana sendiri." }, use: { en: "General Journal type; lowers the From account; counted in expense reports.", id: "Jenis di Jurnal Umum; mengurangi pos Dari; dihitung di laporan pengeluaran." } },
       { term: { en: "Wealth transfer", id: "Transfer Kekayaan" }, meaning: { en: "Moving money between your own accounts.", id: "Memindah uang antar-pos milik sendiri." }, use: { en: "Moves two balances; not income or expense.", id: "Menggeser dua saldo; bukan pemasukan atau pengeluaran." } },
       { term: { en: "Spent on debt", id: "Belanja dengan utang" }, meaning: { en: "An expense paid with a debt account (Expense → Pay with: Debt).", id: "Pengeluaran yang dibayar memakai pos utang (Pengeluaran → Bayar pakai: Utang)." }, use: { en: "The debt account grows; cash untouched.", id: "Utang di pos itu bertambah; kas tidak berubah." } },
       { term: { en: "Borrow money", id: "Pinjam uang" }, meaning: { en: "Cash lent to you by a person, bank or online lender (Debt → Borrow money).", id: "Uang yang dipinjamkan orang, bank, atau pinjol kepada Anda (Utang → Pinjam uang)." }, use: { en: "Cash and debt both rise; not income.", id: "Kas dan utang sama-sama naik; bukan pemasukan." } },
@@ -430,7 +430,7 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
       { term: { en: "Usable cash", id: "Kas dapat dipakai" }, meaning: { en: "Current assets above their minimum balances.", id: "Aset lancar di atas saldo minimumnya." }, use: { en: "What you can actually spend.", id: "Uang yang benar-benar bisa dibelanjakan." } },
       { term: { en: "Purchase / Current / Selling value", id: "Nilai beli / kini / jual" }, meaning: { en: "Price paid / worth now / price if sold.", id: "Harga saat beli / nilai sekarang / harga bila dijual." }, use: { en: "Net worth uses the selling value.", id: "Kekayaan bersih memakai nilai jual." } },
       { term: { en: "Opening balance", id: "Saldo awal" }, meaning: { en: "Balance at the start of the month.", id: "Saldo di awal bulan." }, use: { en: "= last month's closing balance.", id: "= saldo akhir bulan lalu." } },
-      { term: { en: "Movement", id: "Mutasi" }, meaning: { en: "Net change from Ledger transactions this month.", id: "Perubahan bersih dari transaksi Buku Kas bulan ini." }, use: { en: "Opening + Movement = Closing.", id: "Saldo awal + Mutasi = Saldo akhir." } },
+      { term: { en: "Movement", id: "Mutasi" }, meaning: { en: "Net change from General Journal transactions this month.", id: "Perubahan bersih dari transaksi Jurnal Umum bulan ini." }, use: { en: "Opening + Movement = Closing.", id: "Saldo awal + Mutasi = Saldo akhir." } },
       { term: { en: "Closing balance", id: "Saldo akhir" }, meaning: { en: "Balance at the end of the month.", id: "Saldo di akhir bulan." }, use: { en: "Carries to next month; type the real figure to reconcile.", id: "Terbawa ke bulan depan; ketik angka sebenarnya untuk rekonsiliasi." } },
       { term: { en: "Reconciliation", id: "Rekonsiliasi" }, meaning: { en: "Matching the app's balance to your real balance.", id: "Menyamakan saldo aplikasi dengan saldo sebenarnya." }, use: { en: "Done by typing the closing balance.", id: "Dilakukan dengan mengetik saldo akhir." } },
       { term: { en: "Adjustment", id: "Penyesuaian" }, meaning: { en: "Difference created by reconciliation.", id: "Selisih yang muncul dari rekonsiliasi." }, use: { en: "Explains why opening ≠ last closing.", id: "Menjelaskan mengapa saldo awal ≠ saldo akhir lalu." } },
@@ -442,7 +442,7 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
     group: { en: "Budget (Monthly Cash Flow)", id: "Anggaran (Arus Kas Bulanan)" },
     terms: [
       { term: { en: "Projected", id: "Anggaran" }, meaning: { en: "The planned amount for a line.", id: "Jumlah yang direncanakan untuk satu baris." }, use: { en: "Typed by you; carries forward month to month.", id: "Diketik sendiri; berantai dari bulan ke bulan." } },
-      { term: { en: "Actual", id: "Aktual" }, meaning: { en: "What really happened.", id: "Yang benar-benar terjadi." }, use: { en: "Computed from the Ledger; never typed.", id: "Dihitung dari Buku Kas; tidak diketik." } },
+      { term: { en: "Actual", id: "Aktual" }, meaning: { en: "What really happened.", id: "Yang benar-benar terjadi." }, use: { en: "Computed from the General Journal; never typed.", id: "Dihitung dari Jurnal Umum; tidak diketik." } },
       { term: { en: "Variance", id: "Selisih" }, meaning: { en: "Actual − Projected.", id: "Aktual − Anggaran." }, use: { en: "Shows over / under budget.", id: "Menunjukkan lebih / kurang dari anggaran." } },
       { term: { en: "Item / Sub-item", id: "Item / Sub-item" }, meaning: { en: "The name of a budget line and its detail.", id: "Nama baris anggaran dan rinciannya." }, use: { en: "Item = Category; Sub-item is searched in the note.", id: "Item = Kategori; Sub-item dicari di catatan." } },
       { term: { en: "Q · P · T", id: "Q · P · T" }, meaning: { en: "Quantity · Price per unit · Total (Q × P).", id: "Kuantitas · Harga per unit · Total (Q × P)." }, use: { en: "Columns of a budget row.", id: "Kolom baris anggaran." } },
@@ -461,7 +461,7 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
     group: { en: "Reports", id: "Laporan" },
     terms: [
       { term: { en: "Surplus / Deficit / Break-even", id: "Surplus / Defisit / Impas" }, meaning: { en: "Income above / below / equal to expenses.", id: "Pemasukan di atas / di bawah / sama dengan pengeluaran." }, use: { en: "Status in the Dashboard summary.", id: "Status di ringkasan Dasbor." } },
-      { term: { en: "Net", id: "Bersih" }, meaning: { en: "Income − expenses.", id: "Pemasukan − pengeluaran." }, use: { en: "Ledger month, sidebar summary.", id: "Bulan di Buku Kas, ringkasan sidebar." } },
+      { term: { en: "Net", id: "Bersih" }, meaning: { en: "Income − expenses.", id: "Pemasukan − pengeluaran." }, use: { en: "General Journal month, sidebar summary.", id: "Bulan di Jurnal Umum, ringkasan sidebar." } },
       { term: { en: "In-out ratio", id: "Rasio masuk-keluar" }, meaning: { en: "Income ÷ expenses.", id: "Pemasukan ÷ pengeluaran." }, use: { en: "Above 1 : 1 means you earn more than you spend.", id: "Di atas 1 : 1 berarti pemasukan lebih besar dari pengeluaran." } },
       { term: { en: "Income / Outcome Trend", id: "Tren Pemasukan / Pengeluaran" }, meaning: { en: "Month-by-month totals and change.", id: "Total per bulan dan perubahannya." }, use: { en: "Dashboard tables; ≈ marks an estimate for the running month.", id: "Tabel Dasbor; ≈ menandai perkiraan bulan berjalan." } },
       { term: { en: "Candlestick", id: "Candlestick" }, meaning: { en: "Trading-style chart: one candle per period showing opening, highest, lowest and closing balance.", id: "Diagram gaya trading: satu lilin per periode berisi saldo awal, tertinggi, terendah, dan akhir." }, use: { en: "Dashboard chart; choose it in ⚙ Settings → Charts.", id: "Diagram Dasbor; pilih di ⚙ Pengaturan → Diagram." } },

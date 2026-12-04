@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanFinance } from "../server/finance-clean.ts";
 import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
+import { debtCostYear, debtForecast, monthDebtBills } from "../src/lib/finance-debt.ts";
+import { netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
-import { allocateActuals, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type FinanceTx } from "../src/lib/finance.ts";
+import { type Position, allocateActuals, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
 
 // Uji 0–12 menguji cara hitung LAMA ("buy" = utang dihitung saat belanja). Cara "pay" (saat bayar) diuji di Uji 13.
 configureDebt("buy", [], new Set());
@@ -474,6 +476,25 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   const positions = wealthSeries(balances, txs, "2026-12", "2026-12").get("2026-12")!;
   const o = monthOutlook({ ym: "2026-12", today: "2026-12-04", txs, dues, lines, actual: al.actual, positions });
   eq("Sisa Aman: kas − tagihan − anggaran", [o.cash, o.billsLeft, o.budgetLeft, o.safe, o.daysLeft], [1_000_000 + 2_000_000 - 150_000 - 200_000 - 102_500 - 400_000, 150_000, 500_000, 2_147_500 - 150_000 - 500_000, 28]); // pinjaman Nov sebelum saldo BCA dicatat (Des) → tidak ikut
+  // rincian tooltip menjumlah ke angka panel
+  eq("Rincian Sisa Aman: jumlah per pos/tagihan/anggaran = total", [o.cashItems.reduce((s, c) => s + c.usable, 0), o.debtItems.reduce((s, b) => s + b.left, 0), o.budgetItems.reduce((s, b) => s + b.left, 0)], [o.cash, o.billsLeft, o.budgetLeft]);
+  eq("Anggaran Tertutupi Kas: kas cukup → semua tertutup", o.covered.map((c) => c.covered), o.budgetItems.map((b) => b.left));
+  // kas kurang: hanya 300rb sesudah tagihan → yang berjatuh tempo dulu, lalu urutan tabel
+  {
+    const L3: BudgetLine[] = [
+      { id: "a", ym: "2026-12", section: "variable", item: "A", sub: "", qty: 1, price: 200_000 },
+      { id: "b", ym: "2026-12", section: "variable", item: "B", sub: "", qty: 1, price: 150_000, due: "2026-12-20" },
+      { id: "c", ym: "2026-12", section: "variable", item: "C", sub: "", qty: 1, price: 100_000, due: "2026-12-10" },
+    ] as BudgetLine[];
+    const cashP = positions.filter((p) => p.kind === "asset").map((p) => ({ ...p, amount: 0, locked: 0 }));
+    cashP[0] = { ...cashP[0], amount: 300_000 };
+    const o3 = monthOutlook({ ym: "2026-12", today: "2026-12-04", txs: [], dues: [], lines: L3, actual: new Map(), positions: cashP });
+    eq("Anggaran Tertutupi Kas: urutan jatuh tempo dulu, lalu tabel; sisa sebagian", o3.covered.map((c) => [c.lineId, c.covered]), [["c", 100_000], ["b", 150_000], ["a", 50_000]]);
+    // kas 100rb < tagihan Kredivo 150rb → utang tertutup sebagian, anggaran tidak kebagian
+    cashP[0] = { ...cashP[0], amount: 100_000 };
+    const o4 = monthOutlook({ ym: "2026-12", today: "2026-12-04", txs, dues, lines, actual: al.actual, positions: cashP });
+    eq("Kewajiban: kas dipakai untuk tagihan utang dulu", [o4.debtItems.map((b) => [b.left, b.covered]), o4.covered.map((c) => c.covered)], [[[150_000, 100_000]], [0]]);
+  }
   // Saran untukmu
   const tips = buildTips({ lang: "id", today: "2026-12-04", txs, dues, budget: lines, dict: [], positions, money: (n) => `Rp${n}`, dayMonth: (s) => s.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
   const ids = tips.map((t) => t.id.split(":")[0]);
@@ -497,6 +518,53 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   const ab = allocateActuals(bill, billTx, "2026-12", []);
   eq("Tagihan tunggal: bayar wifi masuk ke baris Biznet", ab.actual.get("NET"), 166_500);
   eq("Tagihan tunggal: baris tanpa jatuh tempo (Hibah) tidak menyedot kategori serba-guna", [ab.actual.get("HIB"), ab.unbudgeted.in], [undefined, 1_839]);
+}
+
+// ── Tab Kewajiban: proyeksi sisa cicilan per pos (debtForecast) ──
+{
+  configureDebt("pay", [], new Set());
+  const liab = (pid: string, amount: number, installment?: number): Position => ({ pid, kind: "liability", group: "paylater", name: pid, sub: "", category: "", amount, opening: amount, flow: 0, adjust: 0, installment, total: amount, paid: 0, totalFlow: 0, paidFlow: 0 });
+  const est = debtForecast({ positions: [liab("stf", 550_000, 50_000)], txs: [], dues: [], fromYm: "2026-12" }).lines[0];
+  eq("Kewajiban: tanpa jadwal → perkiraan dari kolom Cicilan", [est.estimated, est.values, est.lastYm], [true, [...Array(11).fill(50_000), 0], "2027-10"]);
+  const paidNow: FinanceTx = { id: "p0", date: "2026-12-03", type: "debt", to: "stf", category: "STIFIn", amount: 50_000, note: "" };
+  const est2 = debtForecast({ positions: [liab("stf", 500_000, 50_000)], txs: [paidNow], dues: [], fromYm: "2026-12" }).lines[0];
+  eq("Kewajiban: cicilan bulan ini sudah dibayar → mulai bulan depan", [est2.values[0], est2.values[1], est2.lastYm], [0, 50_000, "2027-10"]);
+  const buy: FinanceTx = { id: "buy", date: "2026-10-25", type: "debt", from: "kdv", category: "Belanja", amount: 200_000, note: "", credit: { cls: "consumptive", tenor: 3, installment: 70_000, firstDue: "2026-11-20" } };
+  const pay1: FinanceTx = { id: "pay1", date: "2026-11-19", type: "debt", to: "kdv", category: "Kredivo", amount: 70_000, note: "", planTx: "buy", split: { principal: 66_667, interest: 3_333, fee: 0 } };
+  const pl = debtForecast({ positions: [liab("kdv", 133_333)], txs: [buy, pay1], dues: [], fromYm: "2026-12" }).lines[0];
+  eq("Kewajiban: jadwal cicilan → sisa per bulan, lunas, jatuh tempo berikutnya", [pl.estimated, pl.values.slice(0, 3), pl.lastYm, pl.nextDue], [false, [69_998, 70_002, 0], "2027-01", "2026-12-20"]);
+  const due: DebtDue = { id: "d1", pid: "sek", due: "2026-11-15", amount: 30_000 };
+  const od = debtForecast({ positions: [liab("sek", 100_000)], txs: [], dues: [due], fromYm: "2026-12" }).lines[0];
+  eq("Kewajiban: tagihan lewat jatuh tempo masuk bulan pertama; jadwal kurang → lunas tak diketahui", [od.values[0], od.lastYm], [30_000, null]);
+  eq("Kewajiban: tagihan bulan ini (cicilan otomatis)", monthDebtBills([buy, pay1], [], "2026-12"), { amount: 69_999, paid: 1 });
+  eq("Kewajiban: bunga & denda tahun berjalan", debtCostYear([buy, pay1], "2026-12"), 3_333);
+}
+
+// ── Tab Kekayaan Bersih: laporan perubahan kekayaan bersih (netWorthChange) ──
+{
+  const items: BalanceItem[] = [
+    { id: "bca", pid: "bca", ym: "2026-11", kind: "asset", group: "current", name: "BCA", sub: "", category: "", amount: 1_000_000 },
+    { id: "pc", pid: "pc", ym: "2026-11", kind: "asset", group: "productive", name: "PC", sub: "", category: "", amount: 5_000_000 },
+    { id: "kdv", pid: "kdv", ym: "2026-11", kind: "liability", group: "paylater", name: "Kredivo", sub: "", category: "", total: 0, paid: 0 },
+    { id: "bca2", pid: "bca", ym: "2026-12", kind: "asset", amount: 1_010_000 },
+    { id: "pc2", pid: "pc", ym: "2026-12", kind: "asset", amount: 4_800_000 },
+    { id: "emas", pid: "emas", ym: "2026-12", kind: "asset", group: "investment", name: "Emas", sub: "", category: "", amount: 50_000 },
+  ];
+  const nwTx: FinanceTx[] = [
+    { id: "i1", date: "2026-12-01", type: "in", to: "bca", category: "Gaji", amount: 500_000, note: "" },
+    { id: "o1", date: "2026-12-02", type: "out", from: "bca", category: "Makan", amount: 200_000, note: "" },
+    { id: "c1", date: "2026-12-03", type: "debt", from: "kdv", category: "Belanja", amount: 300_000, note: "", credit: { cls: "consumptive" } },
+    { id: "p1", date: "2026-12-04", type: "debt", from: "bca", to: "kdv", category: "Kredivo", amount: 110_000, note: "", split: { principal: 100_000, interest: 10_000, fee: 0 } },
+  ];
+  const ser = wealthSeries(items, nwTx, "2026-11", "2026-12");
+  const ch = netWorthChange(ser.get("2026-11")!, ser.get("2026-12")!, nwTx, "2026-12");
+  eq("Kekayaan bersih: awal & akhir", [ch.start, ch.end], [6_000_000, 5_850_000]);
+  eq("Kekayaan bersih: rincian transaksi (bayar pokok netral, hanya bunga)", ch.tx, { income: 500_000, expense: -200_000, debtNew: -300_000, debtCost: -10_000, other: 0, total: -10_000 });
+  eq("Kekayaan bersih: koreksi saldo, perubahan nilai, pos baru", [ch.cashFix, ch.revalue, ch.debtFix, ch.added, ch.closed], [10_000, -200_000, 0, 50_000, 0]);
+  eq("Kekayaan bersih: awal + semua baris = akhir", ch.start + ch.tx.total + ch.cashFix + ch.revalue + ch.debtFix + ch.added + ch.closed, ch.end);
+  const closedSer = wealthSeries([...items, { id: "x", pid: "pc", ym: "2026-12", kind: "asset", removed: true }], nwTx, "2026-11", "2026-12");
+  const ch2 = netWorthChange(closedSer.get("2026-11")!, closedSer.get("2026-12")!, nwTx, "2026-12");
+  eq("Kekayaan bersih: pos ditutup = nilai terakhirnya hilang", [ch2.closed, ch2.start + ch2.tx.total + ch2.cashFix + ch2.revalue + ch2.debtFix + ch2.added + ch2.closed === ch2.end], [-5_000_000, true]);
 }
 
 console.log(`\n${pass} lulus, ${fail} gagal`);

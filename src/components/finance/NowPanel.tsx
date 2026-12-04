@@ -221,7 +221,7 @@ export function NowPanel({ lang, today, data: d, money, monthShort, monthLabel, 
       </PanelSection>
 
       {/* 5 · CATAT CEPAT */}
-      <PanelSection id="quick" title={L({ en: "Quick entry", id: "Catat cepat" })} link={L({ en: "Ledger", id: "Buku Kas" })} onLink={() => onOpen("ledger", "ledger-form")}>
+      <PanelSection id="quick" title={L({ en: "Quick entry", id: "Catat cepat" })} link={L({ en: "General Journal", id: "Jurnal Umum" })} onLink={() => onOpen("ledger", "ledger-form")}>
         {/* Enter sengaja tidak mencatat: pilih Masuk / Keluar */}
         <form onSubmit={(e) => e.preventDefault()} className="grid grid-cols-2 gap-1.5">
           <input
