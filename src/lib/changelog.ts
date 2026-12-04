@@ -27,6 +27,14 @@ export const CHANGELOG: Release[] = [
         },
       },
       {
+        icon: "◕",
+        title: { en: "Asset mix as a donut", id: "Komposisi aset jadi diagram donat" },
+        text: {
+          en: "Wealth → Assets shows a donut per asset group with a short explanation of each group, its holdings count, value and share beside it.",
+          id: "Kekayaan → Aset menampilkan diagram donat per golongan aset, dengan penjelasan singkat tiap golongan, jumlah pos, nilai, dan porsinya di sampingnya.",
+        },
+      },
+      {
         icon: "∿",
         title: { en: "Charts by the day", id: "Grafik per hari" },
         text: {

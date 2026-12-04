@@ -27,6 +27,7 @@ import { FitCatList } from "@/components/finance/FitCatList";
 import { GoalsView } from "@/components/finance/GoalsView";
 import { InvestView } from "@/components/finance/InvestView";
 import { investReport } from "@/lib/finance-invest";
+import { AssetMix } from "@/components/finance/AssetMix";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
 import { debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
 import { NetWorthView } from "@/components/finance/NetWorthView";
@@ -2234,20 +2235,16 @@ export default function FinancePage() {
         ) : wealthPart === "assets" ? (
           <section role="tabpanel" className="mt-6">
             {mix.length > 0 && (
-              <div className="border border-fog p-4">
-                <p className="kicker !text-[0.62rem] flex justify-between"><span>{t["fin.w.mix"]}</span><span className="normal-case tracking-normal">{t["fin.w.mixNote"]}</span></p>
-                <div className="mt-2 flex h-3 gap-0.5 overflow-hidden rounded-full">
-                  {mix.map((x) => <div key={x.g} className="min-w-1" style={{ flex: `${x.v} 1 0`, background: x.color }} />)}
-                </div>
-                <ul className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-3 lg:grid-cols-5">
-                  {mix.map((x) => (
-                    <li key={x.g}>
-                      <span className="flex items-center gap-1.5 text-xs text-umber"><span aria-hidden className="inline-block h-2 w-2 rounded-full" style={{ background: x.color }} />{t[G_LABEL[x.g]]}</span>
-                      <span className="tabular-nums"><b>{fmt.money.format(x.v)}</b> <span className="text-xs text-umber">{fmt.pct.format(A ? x.v / A : 0).replace("+", "")}</span></span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <AssetMix
+                title={t["fin.w.mix"]}
+                note={t["fin.w.mixNote"]}
+                items={mix.map((x) => ({ key: x.g, label: t[G_LABEL[x.g]], desc: t[G_DESC[x.g]], value: x.v, count: inGroup(x.g).length, color: x.color }))}
+                total={A}
+                money={(n) => fmt.money.format(n)}
+                pct={(n) => fmt.pct.format(n).replace("+", "")}
+                posLabel={(n) => (lang === "id" ? `${n} pos` : `${n} holding${n === 1 ? "" : "s"}`)}
+                totalLabel={lang === "id" ? "Total aset" : "Total assets"}
+              />
             )}
             {ASSET_GROUPS.map(assetTable)}
           </section>
