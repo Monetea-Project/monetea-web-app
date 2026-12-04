@@ -1,12 +1,13 @@
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { shiftYm } from "@/lib/finance";
 import { ymDiff, type GoalRow } from "@/lib/finance-goals";
 import { LANG_HTML } from "@/lib/i18n";
 
 // Grafik di tab TUJUAN KEUANGAN (di atas tabel), semuanya diturunkan dari planGoals + avgSurplus:
-//  1. TIMELINE   — tiap tujuan aktif = satu baris; batang dari bulan mulai diisi (setelah tujuan di atasnya terpenuhi)
-//                  sampai perkiraan tercapai; garis tegak = tenggat. Warna ikut status (sesuai jalur / meleset / tanpa tenggat).
+//  1. TIMELINE   — tiap tujuan aktif = satu baris; GARIS DETAK dari bulan mulai diisi (setelah tujuan di atasnya terpenuhi)
+//                  sampai perkiraan tercapai; garis tegak = tenggat. Tempo: sedang diisi cepat, antre pelan;
+//                  meleset = merah tak teratur, berhenti (surplus ≤ 0) = merah datar. Animasi ikut Pengaturan → Animasi.
 //  2. PROYEKSI   — kas bebas sekarang + rata-rata surplus × bulan; garis putus-putus datar = total kumulatif tujuan #1, #1+#2, …
 //                  titik potong = bulan tujuan itu tercapai.
 //  3. SURPLUS    — riwayat pemasukan − pengeluaran per bulan (dasar perkiraan) + garis rata-rata.
@@ -67,8 +68,8 @@ export function GoalsCharts({ money, monthLabel, thisMonth, rows, kas, surplus }
           className="lg:col-span-2"
           title={L({ en: "Goal Timeline Chart", id: "Grafik Timeline Tujuan" })}
           sub={L({
-            en: "Each bar runs from when a goal starts being funded (after the goals above it are met) to its estimated completion. The vertical mark is the deadline.",
-            id: "Batang = rentang waktu mengumpulkan dana, mulai setelah tujuan di atasnya terpenuhi sampai perkiraan tercapai. Garis tegak = tenggat.",
+            en: "Each heartbeat line runs from when a goal starts being funded (after the goals above it are met) to its estimated completion. The goal being funded now beats fastest; a red line goes irregular when it misses its deadline and flat when savings stop. The vertical mark is the deadline.",
+            id: "Garis detak = rentang waktu mengumpulkan dana, mulai setelah tujuan di atasnya terpenuhi sampai perkiraan tercapai. Tujuan yang sedang diisi berdetak paling cepat; merah tak teratur = meleset dari tenggat, merah datar = berhenti karena tidak ada surplus. Garis tegak = tenggat.",
           })}
         >
           <Timeline rows={rows} thisMonth={thisMonth} horizon={horizon} monthLabel={monthLabel} />
@@ -103,11 +104,50 @@ const axisTicks = (horizon: number) => {
   return out;
 };
 
+/* ── GARIS DETAK ──
+   Satu ketukan EKG (48×24 px) diulang mendatar sebagai mask, warnanya currentColor; .ecg-live menggesernya ke kiri (globals.css).
+   · normal    — tujuan yang sedang diisi (tempo cepat) / antre di belakangnya (tempo pelan)
+   · irregular — meleset dari tenggat: detak tak teratur
+   · flat      — berhenti: rata-rata surplus ≤ 0, tidak ada dana yang masuk */
+type EcgKind = "normal" | "irregular" | "flat";
+const ECG_PATH: Record<EcgKind, { w: number; d: string }> = {
+  normal: { w: 48, d: "M0 12H14Q16.5 8.5 19 12H22L24 14L27 2L30 21L32 12H36Q39.5 7.5 43 12H48" },
+  irregular: { w: 96, d: "M0 12H8L10 14L13 3L16 20L18 12H30Q32 10 34 12H56L58 13L60 7L62 16L64 12H70L72 14L75 1L78 22L80 12H96" },
+  flat: { w: 48, d: "M0 12H48" },
+};
+const ecgMask = (k: EcgKind) =>
+  `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns='http://www.w3.org/2000/svg' width='${ECG_PATH[k].w}' height='24' viewBox='0 0 ${ECG_PATH[k].w} 24' preserveAspectRatio='none'><path d='${ECG_PATH[k].d}' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'/></svg>`,
+  )}")`;
+/** detik per ketukan: tujuan yang sedang diisi vs yang antre */
+const BEAT = { lead: 0.9, queued: 2.2 };
+
+function Ecg({ kind, beat, className = "", style }: { kind: EcgKind; beat?: number; className?: string; style?: CSSProperties }) {
+  const { w } = ECG_PATH[kind];
+  const live = kind !== "flat" && beat != null;
+  return (
+    <span
+      aria-hidden
+      className={`ecg ${live ? "ecg-live" : ""} ${className}`}
+      style={{
+        ...style,
+        WebkitMaskImage: ecgMask(kind),
+        maskImage: ecgMask(kind),
+        ["--ecg-w" as string]: `${w}px`,
+        // satu ubin "irregular" = 2 ketukan → durasi ubin ×2 supaya tempo tetap sebanding
+        ["--beat" as string]: live ? `${beat! * (w / 48)}s` : undefined,
+      }}
+    />
+  );
+}
+
 function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; thisMonth: string; horizon: number; monthLabel: (ym: string) => string }) {
   const { L } = useL();
   const pct = (m: number) => `${(Math.max(0, Math.min(horizon, m)) / horizon) * 100}%`;
   const ticks = axisTicks(horizon);
   let prevEnd = 0; // bulan selesai tujuan sebelumnya (antrean prioritas)
+  // tujuan yang SEDANG diisi = yang pertama belum tertutupi kas (detaknya paling cepat)
+  const leadId = rows.find((r) => r.status !== "covered")?.goal.id;
 
   if (!rows.length) {
     return (
@@ -137,12 +177,19 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
           const start = covered ? 0 : prevEnd;
           if (end != null) prevEnd = Math.max(prevEnd, end);
           const dl = r.goal.target ? ymDiff(thisMonth, r.goal.target) : null;
-          const beyond = end == null || end > horizon;
-          const tip = covered
+          const lead = r.goal.id === leadId;
+          const stopped = end == null;
+          const kind: EcgKind = stopped ? "flat" : r.status === "off" ? "irregular" : "normal";
+          const state = covered
             ? L({ en: "Covered by free cash now", id: "Sudah tertutupi kas bebas sekarang" })
-            : end == null
-              ? L({ en: "Can't be estimated — average surplus is zero or negative", id: "Belum bisa diperkirakan — rata-rata surplus nol atau minus" })
-              : `${L({ en: "Estimated", id: "Perkiraan" })} ± ${monthLabel(r.eta!)}${r.goal.target ? ` · ${L({ en: "deadline", id: "tenggat" })} ${monthLabel(r.goal.target)}` : ""}${r.late ? ` · ${L({ en: `${r.late} mo late`, id: `telat ${r.late} bln` })}` : ""}`;
+            : stopped
+              ? L({ en: "Stopped — average surplus is zero or negative, so it can't be estimated", id: "Berhenti — rata-rata surplus nol atau minus, belum bisa diperkirakan" })
+              : lead
+                ? L({ en: "Being funded now", id: "Sedang diisi" })
+                : L({ en: "Queued after the goals above", id: "Antre setelah tujuan di atasnya" });
+          const tip = covered || stopped
+            ? state
+            : `${state} · ${L({ en: "Estimated", id: "Perkiraan" })} ± ${monthLabel(r.eta!)}${r.goal.target ? ` · ${L({ en: "deadline", id: "tenggat" })} ${monthLabel(r.goal.target)}` : ""}${r.late ? ` · ${L({ en: `${r.late} mo late`, id: `telat ${r.late} bln` })}` : ""}`;
           return (
             <div key={r.goal.id} className="grid grid-cols-[minmax(7rem,11rem)_1fr] items-center gap-3">
               <p className="truncate text-[13px]" title={r.goal.name}>
@@ -158,15 +205,15 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
                     <svg aria-hidden width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>
                   </span>
                 ) : (
-                  <span
-                    className={`absolute inset-y-1 rounded-sm ${TONE[r.status]} ${end == null ? "opacity-40" : ""}`}
+                  <Ecg
+                    kind={kind}
+                    beat={lead ? BEAT.lead : BEAT.queued}
+                    className={`absolute inset-y-0 ${stopped ? "text-red-800" : TONE[r.status]}`}
                     style={{
                       left: pct(start),
                       width: `calc(${pct(end ?? horizon)} - ${pct(start)})`,
-                      minWidth: 4,
-                      background: end == null ? "repeating-linear-gradient(135deg, currentColor 0 4px, transparent 4px 8px)" : "currentColor",
-                      opacity: end == null ? undefined : 0.75,
-                      ...(beyond ? { borderTopRightRadius: 0, borderBottomRightRadius: 0 } : {}),
+                      minWidth: 6,
+                      opacity: lead || stopped ? 1 : 0.6,
                     }}
                   />
                 )}
@@ -179,10 +226,12 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
           );
         })}
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-umber">
-        <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-4 rounded-sm bg-olive opacity-75" />{L({ en: "On track / covered", id: "Sesuai jalur / tertutupi" })}</span>
-        <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-4 rounded-sm bg-red-800 opacity-75" />{L({ en: "Misses deadline", id: "Meleset dari tenggat" })}</span>
-        <span className="flex items-center gap-1.5"><i className="inline-block h-2.5 w-4 rounded-sm bg-umber opacity-75" />{L({ en: "No deadline", id: "Tanpa tenggat" })}</span>
+      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-umber">
+        <span className="flex items-center gap-1.5"><Ecg kind="normal" beat={BEAT.lead} className="inline-block h-4 w-9 text-olive" />{L({ en: "Being funded (fast beat)", id: "Sedang diisi (detak cepat)" })}</span>
+        <span className="flex items-center gap-1.5"><Ecg kind="normal" beat={BEAT.queued} className="inline-block h-4 w-9 text-olive opacity-60" />{L({ en: "Queued (slow beat)", id: "Antre (detak pelan)" })}</span>
+        <span className="flex items-center gap-1.5"><Ecg kind="irregular" beat={BEAT.lead} className="inline-block h-4 w-9 text-red-800" />{L({ en: "Misses deadline (irregular)", id: "Meleset dari tenggat (tak teratur)" })}</span>
+        <span className="flex items-center gap-1.5"><Ecg kind="flat" className="inline-block h-4 w-9 text-red-800" />{L({ en: "Stopped — no surplus", id: "Berhenti — tidak ada surplus" })}</span>
+        <span className="flex items-center gap-1.5"><Ecg kind="normal" className="inline-block h-4 w-9 text-umber" />{L({ en: "No deadline", id: "Tanpa tenggat" })}</span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-[3px] rounded bg-ink" />{L({ en: "Deadline", id: "Tenggat" })}</span>
       </div>
     </div>

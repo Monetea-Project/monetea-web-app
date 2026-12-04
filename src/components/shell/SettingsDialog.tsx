@@ -7,6 +7,8 @@ import { useCatPrefs } from "@/lib/cat-prefs";
 import { ACCENTS, useAccent } from "@/lib/accent";
 import { useChartStyle, type ChartStyle } from "@/lib/chart-style";
 import { SATURATIONS, SIGNAL, useSaturation, useSignal, type Saturation } from "@/lib/signal-color";
+import { MOTION_PREFS, useMotionPref } from "@/lib/motion";
+import { useNickname } from "@/lib/profile";
 
 /**
  * Pengaturan sebagai POP-UP di tengah layar: menu bagian + kotak cari di kiri, isi bagian di kanan.
@@ -20,12 +22,16 @@ const UI = {
   noMatch: { en: "No settings match “{q}”.", id: "Tidak ada pengaturan yang cocok dengan “{q}”." },
   close: { en: "Close", id: "Tutup" },
   // bagian
+  profile: { en: "Profile", id: "Profil" },
   appearance: { en: "Appearance", id: "Tampilan" },
   chart: { en: "Charts", id: "Diagram" },
   language: { en: "Language", id: "Bahasa" },
   categories: { en: "Categories", id: "Kategori" },
   calc: { en: "Calculation", id: "Perhitungan" },
   // baris
+  nick: { en: "Nickname", id: "Nama panggilan" },
+  nickDesc: { en: "Used to greet you on the Dashboard. Leave empty for a greeting without a name. Saved with this vault.", id: "Dipakai untuk menyapamu di Dasbor. Kosongkan untuk sapaan tanpa nama. Tersimpan bersama vault ini." },
+  nickPh: { en: "e.g. Hans", id: "mis. Hans" },
   theme: { en: "Theme", id: "Tema" },
   themeDesc: { en: "Light or dark interface.", id: "Antarmuka terang atau gelap." },
   light: { en: "Light", id: "Terang" },
@@ -42,6 +48,11 @@ const UI = {
   satDesc: { en: "Green and red for income, assets, expenses and debts — in charts, bars and numbers.", id: "Hijau dan merah untuk pemasukan, aset, pengeluaran, dan utang — di grafik, batang, dan angka." },
   soft: { en: "Soft", id: "Lembut" },
   vivid: { en: "Vivid", id: "Tegas" },
+  motion: { en: "Animation", id: "Animasi" },
+  motionDesc: { en: "Moving parts like the heartbeat lines in the goal timeline. “Reduce” keeps them still.", id: "Bagian yang bergerak, seperti garis detak di timeline tujuan. “Kurangi” membuatnya diam." },
+  system: { en: "Follow device", id: "Ikuti perangkat" },
+  full: { en: "Full", id: "Penuh" },
+  reduce: { en: "Reduce", id: "Kurangi" },
   chartType: { en: "Dashboard chart", id: "Jenis diagram dashboard" },
   chartTypeDesc: { en: "How income and expenses are drawn on the dashboard.", id: "Cara pemasukan dan pengeluaran digambar di dashboard." },
   line: { en: "Line", id: "Garis" },
@@ -60,12 +71,13 @@ const UI = {
   unhide: { en: "Show again", id: "Tampilkan lagi" },
 } satisfies Record<string, Record<Lang, string>>;
 
-type SectionId = "appearance" | "chart" | "language" | "categories" | "calc";
-const SECTIONS: SectionId[] = ["appearance", "chart", "language", "categories", "calc"];
+export type SectionId = "profile" | "appearance" | "chart" | "language" | "categories" | "calc";
+const SECTIONS: SectionId[] = ["profile", "appearance", "chart", "language", "categories", "calc"];
 /** bagian terakhir yang dibuka diingat selama app berjalan */
 let lastSection: SectionId = "appearance";
 
 const ICON: Record<SectionId, ReactNode> = {
+  profile: <><circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6" /></>,
   appearance: <><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17" /><path d="M12 3.5a8.5 8.5 0 0 1 0 17Z" fill="currentColor" /></>,
   chart: <><path d="M7 4v16M17 6v12" /><rect x="5" y="8" width="4" height="7" rx="0.5" /><rect x="15" y="10" width="4" height="5" rx="0.5" fill="currentColor" /></>,
   language: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></>,
@@ -148,7 +160,7 @@ function ChartPreview({ kind }: { kind: ChartStyle }) {
   );
 }
 
-export function SettingsDialog({ onClose }: { onClose: () => void }) {
+export function SettingsDialog({ onClose, section: initial }: { onClose: () => void; section?: SectionId }) {
   const { lang, setLang } = useLang();
   const t = (k: keyof typeof UI) => UI[k][lang];
   const [theme, setTheme] = useTheme();
@@ -157,9 +169,11 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
   const [accent, setAccent] = useAccent();
   const [sat, setSat] = useSaturation();
   const [chartStyle, setChartStyle] = useChartStyle();
+  const [motion, setMotion] = useMotionPref();
+  const [nick, setNick] = useNickname();
   const [debtMode, setDebtMode] = useDebtMode();
   const d = DICT[lang];
-  const [section, setSectionState] = useState<SectionId>(lastSection);
+  const [section, setSectionState] = useState<SectionId>(() => (initial && SECTIONS.includes(initial) ? (lastSection = initial) : lastSection));
   const setSection = (s: SectionId) => { lastSection = s; setSectionState(s); };
   const [q, setQ] = useState("");
   const boxRef = useRef<HTMLDivElement>(null);
@@ -191,6 +205,14 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
 
   // Semua baris, per bagian. `find` = teks yang dicocokkan kotak cari (judul + keterangan + kata kunci).
   const rows: { section: SectionId; key: string; find: string; node: ReactNode }[] = [
+    {
+      section: "profile", key: "nick", find: `${t("nick")} ${t("nickDesc")} nama name nickname panggilan sapaan greeting profil profile`,
+      node: (
+        <Row title={t("nick")} desc={t("nickDesc")} htmlFor="s-nick">
+          <input id="s-nick" className="field !w-56 !py-1.5" maxLength={40} placeholder={t("nickPh")} value={nick} onChange={(e) => setNick(e.target.value)} autoComplete="nickname" />
+        </Row>
+      ),
+    },
     {
       section: "appearance", key: "theme", find: `${t("theme")} ${t("themeDesc")} ${t("light")} ${t("dark")} theme`,
       node: (
@@ -265,6 +287,20 @@ export function SettingsDialog({ onClose }: { onClose: () => void }) {
                 </button>
               );
             })}
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "appearance", key: "motion", find: `${t("motion")} ${t("motionDesc")} ${t("system")} ${t("full")} ${t("reduce")} animasi animation gerak motion detak heartbeat`,
+      node: (
+        <Row title={t("motion")} desc={t("motionDesc")}>
+          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("motion")}>
+            {MOTION_PREFS.map((m) => (
+              <button key={m} type="button" role="radio" aria-checked={motion === m} className={seg(motion === m)} onClick={() => setMotion(m)}>
+                {t(m)}
+              </button>
+            ))}
           </div>
         </Row>
       ),

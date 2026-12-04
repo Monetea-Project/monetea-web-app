@@ -7,6 +7,52 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.2.0",
+    date: "2026-12-04",
+    items: [
+      {
+        icon: "☀",
+        title: { en: "A greeting on the Dashboard", id: "Sapaan di Dasbor" },
+        text: {
+          en: "A greeting for the time of day with your nickname (Settings → Profile), an overview of this month and one tip. Late at night it reminds you to rest.",
+          id: "Salam sesuai jam dengan nama panggilanmu (Pengaturan → Profil), gambaran keuangan bulan ini, dan satu saran. Kalau sudah larut, kamu diingatkan istirahat.",
+        },
+      },
+      {
+        icon: "♥",
+        title: { en: "Heartbeat timeline for goals", id: "Timeline Tujuan bergaya detak jantung" },
+        text: {
+          en: "The goal being funded now beats fast, queued goals beat slowly, a missed deadline turns irregular and red. Settings → Appearance → Animation can keep it still.",
+          id: "Tujuan yang sedang diisi berdetak cepat, yang antre pelan, yang meleset dari tenggat jadi merah tak teratur. Pengaturan → Tampilan → Animasi bisa membuatnya diam.",
+        },
+      },
+      {
+        icon: "▤",
+        title: { en: "Tidier General Journal", id: "Jurnal Umum lebih rapi" },
+        text: {
+          en: "This month's summary and the entry form sit side by side at a fixed height. Categories show as many as fit, the rest on hover. Tips moved behind a ? icon.",
+          id: "Ringkasan bulan ini dan form catat berdampingan dengan tinggi tetap. Kategori tampil sebanyak yang muat, sisanya saat di-hover. Penjelasan pindah ke ikon ?.",
+        },
+      },
+      {
+        icon: "⤓",
+        title: { en: "PDF export as a formal report", id: "Ekspor PDF bergaya laporan formal" },
+        text: {
+          en: "A4 portrait with a cover header and table of contents, each chapter on a new page, numbered tables. Now also includes monthly summary, account ledgers, net worth changes and the goal plan.",
+          id: "A4 tegak dengan kepala dokumen dan Daftar Isi, tiap bab di halaman baru, tabel bernomor. Kini juga berisi ringkasan bulanan, buku besar per pos, perubahan kekayaan bersih, dan rencana Tujuan Keuangan.",
+        },
+      },
+      {
+        icon: "✎",
+        title: { en: "Smarter suggestions & word list", id: "Saran kategori & Kamus Ejaan lebih pintar" },
+        text: {
+          en: "Category suggestions follow the entry type (income, expense, transfer); others appear when you type. The word list gets group tabs and Undo after deleting.",
+          id: "Saran kategori mengikuti jenis transaksi (pemasukan, pengeluaran, transfer); kelompok lain muncul saat mengetik. Kamus Ejaan punya tab per kelompok dan Urungkan setelah menghapus.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.1.0",
     date: "2026-12-04",
     items: [

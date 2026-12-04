@@ -3,7 +3,8 @@ import { useLang } from "@/components/i18n/lang-context";
 import { LANG_SHORT } from "@/lib/i18n";
 import { BRAND } from "@/lib/brand";
 import { useTheme } from "@/lib/theme";
-import { SettingsDialog } from "./SettingsDialog";
+import { OPEN_SETTINGS } from "@/lib/profile";
+import { SettingsDialog, type SectionId } from "./SettingsDialog";
 
 /** Kerangka bergaya VS Code: title bar (menu + kotak pencarian di tengah) · activity bar · sidebar · editor bertab · status bar. */
 
@@ -98,6 +99,13 @@ export function Shell({
   const [sideOpen, setSideOpen] = useState(true);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
+  const [settingsSection, setSettingsSection] = useState<SectionId | undefined>();
+  // dibuka dari dalam halaman (mis. "Atur nama panggilan" di sapaan Dasbor) → langsung ke bagian yang diminta
+  useEffect(() => {
+    const open = (e: Event) => { setSettingsSection((e as CustomEvent<SectionId | undefined>).detail); setSettingsOpen(true); };
+    window.addEventListener(OPEN_SETTINGS, open);
+    return () => window.removeEventListener(OPEN_SETTINGS, open);
+  }, []);
   const { lang } = useLang();
   const [theme] = useTheme();
   const inDocs = docs.some((d) => d.id === active);
@@ -188,13 +196,13 @@ export function Shell({
             aria-expanded={settingsOpen}
             title={SETTINGS_TITLE[lang]}
             aria-label={SETTINGS_TITLE[lang]}
-            onClick={() => setSettingsOpen((o) => !o)}
+            onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }}
             className={`grid h-12 w-12 place-items-center text-xl ${settingsOpen ? "text-ink" : "text-umber hover:text-ink"}`}
           >
             ⚙
           </button>
         </nav>
-        {settingsOpen && <SettingsDialog onClose={closeSettings} />}
+        {settingsOpen && <SettingsDialog key={settingsSection ?? ""} onClose={closeSettings} section={settingsSection} />}
 
         {/* sidebar */}
         {/* flex kolom: bagian ber-`mt-auto` (mis. widget Pasar) menempel di bawah sidebar */}
@@ -218,7 +226,7 @@ export function Shell({
       {/* status bar */}
       <footer className="flex h-6 shrink-0 items-center justify-between gap-4 bg-brass px-3 text-xs text-on-brass">
         <div className="flex min-w-0 items-center gap-4 truncate">{status}</div>
-        <button type="button" data-settings-toggle onClick={() => setSettingsOpen((o) => !o)} className="shrink-0 rounded px-1.5 hover:bg-white/20" title={SETTINGS_TITLE[lang]}>
+        <button type="button" data-settings-toggle onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }} className="shrink-0 rounded px-1.5 hover:bg-white/20" title={SETTINGS_TITLE[lang]}>
           {theme === "dark" ? "☾" : "☀"} {LANG_SHORT[lang]}
         </button>
       </footer>

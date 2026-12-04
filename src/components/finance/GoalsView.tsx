@@ -113,16 +113,18 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
   return (
     <section>
-      {/* judul */}
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h2 className="type-title-lg font-display">{t["fin.tab.goals"]}</h2>
-          <p className="mt-1 text-sm text-umber">{t["fin.g.lead"]}</p>
+      {/* judul halaman (H1) · tiap bagian = H2 + garis, seperti Jurnal Umum */}
+      <header className="mb-8 border-b-2 border-fog pb-2">
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h1 className="font-display text-3xl font-bold">{t["fin.tab.goals"]}</h1>
+          <span className="text-sm text-olive">{t["fin.g.asOf"].replace("{d}", asOf)}</span>
         </div>
+        <p className="mt-1 text-sm text-umber">{t["fin.g.lead"]}</p>
       </header>
 
       {/* ringkasan */}
-      <div className="mb-6 grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
+      <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.summary"]}</h2></div>
+      <div className="mb-10 grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
         <div className={tile}>
           <p className={tileHead}>{t["fin.g.kas"]}</p>
           <p className={`text-2xl font-bold tabular-nums ${kas < 0 ? "text-red-800" : ""}`}>{kas < 0 ? "−" : ""}{money(Math.abs(kas))}</p>
@@ -152,9 +154,11 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       </div>
 
       {/* grafik: timeline · proyeksi tabungan · riwayat surplus */}
+      <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.charts"]}</h2></div>
       <GoalsCharts money={money} monthLabel={monthLabel} thisMonth={thisMonth} rows={active} kas={kas} surplus={surplus} />
 
-      {/* tab */}
+      {/* daftar tujuan: tab · toolbar · form · tabel */}
+      <div className="mt-10"><div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.list"]}</h2></div></div>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-fog">
         <div role="tablist" aria-label={t["fin.tab.goals"]} className="flex gap-6">
           {([["all", "fin.g.tab.all", rows.length], ["run", "fin.g.tab.run", active.length], ["done", "fin.g.tab.done", done.length]] as const).map(([id, key, n]) => (
@@ -170,7 +174,6 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
             </button>
           ))}
         </div>
-        <p className="mb-2 text-xs text-umber">{t["fin.g.asOf"].replace("{d}", asOf)}</p>
       </div>
 
       {/* toolbar */}
@@ -274,9 +277,21 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
         </table>
         {shown.length === 0 && <p className="p-7 text-center text-sm text-umber">{goals.length ? t["fin.g.emptyFilter"] : t["fin.g.empty"]}</p>}
       </div>
+      {/* dasar perkiraan: kenapa kolom Estimasi berisi tanggal (atau belum) */}
+      {active.some((r) => r.status !== "covered") && (
+        <p className={`mt-3 text-xs leading-relaxed ${surplus.months.length && surplus.avg <= 0 ? "text-red-800" : "text-umber"}`}>
+          {!surplus.months.length
+            ? t["fin.g.etaNone"]
+            : t[surplus.avg > 0 ? "fin.g.etaBasis" : "fin.g.etaWait"]
+                .replace("{x}", money(surplus.avg))
+                .replace("{n}", String(surplus.months.length))
+                .replace("{r}", surplusRange)}
+        </p>
+      )}
 
       {/* cara hitung */}
-      <div className="mt-6 grid gap-4 bg-chrome p-5 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
+      <div className="mt-10"><div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.how"]}</h2></div></div>
+      <div className="grid gap-4 bg-chrome p-5 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
         {(["1", "2", "3"] as const).map((n) => (
           <div key={n}>
             <p className="text-[13px] font-bold">{t[`fin.g.how${n}t`]}</p>

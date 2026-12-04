@@ -51,6 +51,19 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
     group: { en: "Recording transactions (General Journal)", id: "Mencatat transaksi (Jurnal Umum)" },
     items: [
       {
+        id: "ledger-page",
+        title: { en: "The General Journal page", id: "Halaman Jurnal Umum" },
+        intro: { en: "This month's summary on the left, the Record a transaction form on the right, and the Transaction Journal below.", id: "Ringkasan Bulan Ini di kiri, form Catat Transaksi di kanan, dan Jurnal Transaksi di bawahnya." },
+        points: [
+          { en: "This month's summary: cash balance, income and expenses this month, debt/transfers, then income and expenses per category with a bar showing each category's share of the total.", id: "Ringkasan Bulan Ini: saldo kas, pemasukan dan pengeluaran bulan ini, utang/transfer, lalu pemasukan dan pengeluaran per kategori dengan garis porsi tiap kategori dari totalnya." },
+          { en: "The category lists show as many categories as fit in the box (largest first). The rest are combined into “+N more categories” — hover it to see them.", id: "Daftar kategori menampilkan sebanyak yang muat di kotaknya (terbesar dulu). Sisanya digabung jadi “+N kategori lain” — arahkan kursor ke situ untuk melihat rinciannya." },
+          { en: "The form keeps the same height for every type, so switching tabs does not move the page. When the box is narrow (e.g. the right panel is open), the type tabs become icons.", id: "Tinggi form sama untuk semua jenis, jadi pindah tab tidak menggeser halaman. Bila kotaknya sempit (mis. panel kanan terbuka), tab jenis berubah jadi ikon." },
+          { en: "? at the end of the type tabs explains what the chosen type does — hover or focus it.", id: "? di ujung tab jenis menjelaskan apa yang dilakukan jenis yang dipilih — arahkan kursor atau fokuskan." },
+          { en: "Save sits at the bottom of the form; “Still needed” next to it lists what is missing. The red “Pick the account (From/To)” warning appears only after you start filling the form.", id: "Simpan ada di dasar form; “Lengkapi dulu” di sebelahnya menyebut yang belum diisi. Peringatan merah “Pilih pos (Dari/Ke)” baru muncul setelah form mulai diisi." },
+          { en: "The same form is in the right panel as Quick entry (on other tabs): icon tabs with the active type written below, and Platform and Invoice folded under “More details”.", id: "Form yang sama ada di panel kanan sebagai Catat cepat (di tab lain): tab berupa ikon dengan nama jenis aktif di bawahnya, serta Platform dan Invoice dilipat di “Detail lainnya”." },
+        ],
+      },
+      {
         id: "tx-in",
         title: { en: "Income", id: "Pemasukan" },
         intro: { en: "Money you receive. Counted as income in every report.", id: "Uang yang Anda terima. Dihitung sebagai pemasukan di semua laporan." },
@@ -162,6 +175,29 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
     ],
   },
   {
+    group: { en: "Goals (Financial Goals)", id: "Tujuan (Tujuan Keuangan)" },
+    items: [
+      {
+        id: "goals",
+        title: { en: "Financial Goals", id: "Tujuan Keuangan" },
+        intro: { en: "What you are saving for, how much, by when — and whether your current assets already cover it.", id: "Mau beli apa, berapa, kapan — dan apakah Aset Lancar sudah cukup." },
+        steps: [
+          { en: "Press Add goal: what to buy, amount, optional note and optional deadline (month).", id: "Tekan Tambah Tujuan: untuk beli apa, nominal, keterangan (opsional), dan tenggat (opsional, bulan)." },
+          { en: "Set the order with the arrows in the Priority column — #1 is filled first.", id: "Atur urutan dengan panah di kolom Prioritas — #1 diisi lebih dulu." },
+          { en: "When a goal is bought, open its menu → Mark as reached; it leaves the allocation.", id: "Bila sudah terbeli, buka menunya → Tandai tercapai; tujuan itu keluar dari alokasi." },
+        ],
+        points: [
+          { en: "Free cash for goals = usable cash in Current Assets − this month's bills − unspent expense budget (+ Investments if ticked). It fills goal #1 completely, the rest goes to #2, and so on.", id: "Kas bebas untuk tujuan = kas dapat dipakai di Aset Lancar − tagihan bulan ini − sisa anggaran pengeluaran (+ Investasi bila dicentang). Kas ini mengisi tujuan #1 sampai penuh, sisanya turun ke #2, dan seterusnya." },
+          { en: "Estimated date = the shortfall up to that goal ÷ average monthly surplus (income − expenses) of the last 6 full months. Goals without a deadline get an estimate too. The note under the table shows the basis; no estimate appears while the average surplus is zero or below.", id: "Estimasi tercapai = kekurangan kumulatif sampai tujuan itu ÷ rata-rata surplus bulanan (pemasukan − pengeluaran) 6 bulan penuh terakhir. Tujuan tanpa tenggat juga dapat estimasi. Catatan di bawah tabel menyebut dasarnya; estimasi belum muncul selama rata-rata surplus nol atau minus." },
+          { en: "Status: Covered = enough cash now · On track = estimate on or before the deadline · Off track = estimate after the deadline · No deadline · Reached.", id: "Status: Tertutupi = kas cukup sekarang · Sesuai jalur = estimasi ≤ tenggat · Meleset = estimasi lewat tenggat · Tanpa tenggat · Tercapai." },
+          { en: "Goal Timeline Chart: each goal is a heartbeat line. The goal being filled now beats fastest, queued goals beat slower, an off-track goal turns red and irregular, and a goal with no estimate is a flat line. Hover a row for details.", id: "Grafik Timeline Tujuan: tiap tujuan berupa garis detak jantung. Tujuan yang sedang diisi berdetak paling cepat, yang antre lebih lambat, yang meleset merah dan tidak beraturan, dan yang belum punya estimasi berupa garis datar. Arahkan kursor ke baris untuk rinciannya." },
+          { en: "The heartbeat stops moving when ⚙ Settings → Appearance → Animation is set to Reduce.", id: "Detaknya berhenti bergerak bila ⚙ Pengaturan → Tampilan → Animasi diatur ke Kurangi." },
+        ],
+        example: { en: "Free cash Rp3,000,000, goals Emergency fund Rp2,000,000 (#1) and Laptop Rp10,000,000 (#2), average surplus Rp1,000,000: #1 is Covered, #2 gets Rp1,000,000 now and needs Rp9,000,000 more → about 9 months.", id: "Kas bebas Rp3.000.000, tujuan Dana Darurat Rp2.000.000 (#1) dan Laptop Rp10.000.000 (#2), rata-rata surplus Rp1.000.000: #1 Tertutupi, #2 dapat Rp1.000.000 sekarang dan kurang Rp9.000.000 → kira-kira 9 bulan lagi." },
+      },
+    ],
+  },
+  {
     group: { en: "Wealth (Wealth System)", id: "Kekayaan (Sistem Kekayaan)" },
     items: [
       {
@@ -211,6 +247,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         id: "dash",
         title: { en: "Dashboard", id: "Dasbor" },
         points: [
+          { en: "At the top, a greeting that follows the time of day (morning, afternoon, evening, night) with your nickname from ⚙ Settings → Profile, an illustration that changes with the time, a break reminder at lunchtime and late at night, a one-line overview of this month (good, still safe but thin, short, break-even, no income yet, or nothing recorded) and one tip. Details per bill or category are in “For you” in the right panel.", id: "Paling atas, sapaan sesuai waktu (pagi, siang, sore, malam) dengan nama panggilan dari ⚙ Pengaturan → Profil, ilustrasi yang berganti mengikuti waktu, pengingat istirahat saat jam makan siang dan larut malam, satu kalimat gambaran bulan ini (bagus, masih aman tapi tipis, kurang, pas-pasan, belum ada pemasukan, atau belum ada catatan), dan satu saran. Rincian per tagihan atau kategori ada di “Saran untukmu” di panel kanan." },
           { en: "Read-only. Income vs expense chart, Income and Outcome Trend per month, Summary (surplus/deficit, in-out ratio), Balance Sheet, and asset & liability growth.", id: "Hanya dibaca. Diagram pemasukan vs pengeluaran, Tren Pemasukan dan Pengeluaran per bulan, Ringkasan (surplus/defisit, rasio masuk-keluar), Neraca Saldo, serta pertumbuhan aset & kewajiban." },
           { en: "Chart range above the chart: 3M / 6M / 1Y (one point per month), 3Y / 5Y / 10Y (one per year) or Custom (pick start and end month). It counts back from the month chosen in the calendar.", id: "Rentang di atas diagram: 3B / 6B / 12B (satu per bulan), 3T / 5T / 10T (satu per tahun), atau Rentang sendiri (pilih bulan awal dan akhir). Dihitung mundur dari bulan terpilih di kalender." },
           { en: "Chart type is chosen in ⚙ Settings → Charts: Line (income vs expenses) or Candlestick (trading style).", id: "Jenis diagram dipilih di ⚙ Pengaturan → Diagram: Garis (pemasukan vs pengeluaran) atau Candlestick (gaya trading)." },
@@ -232,7 +269,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "File → Back up vault (.zip) downloads a backup file; File → Switch vault… returns to the home page.", id: "File → Backup vault (.zip) mengunduh berkas backup; File → Ganti vault… kembali ke halaman utama." },
         ],
         points: [
-          { en: "Inside the folder: finance.json (all data), kasbook.json (vault marker; the name is kept from Kasbook so older vaults keep working), settings.json (category suggestions) and backups/ — an automatic copy each day, the last 14 kept.", id: "Isi folder: finance.json (semua data), kasbook.json (penanda vault; namanya tetap dari Kasbook supaya vault lama tetap terbaca), settings.json (saran kategori), dan backups/ — salinan otomatis tiap hari, 14 terakhir disimpan." },
+          { en: "Inside the folder: finance.json (all data), kasbook.json (vault marker; the name is kept from Kasbook so older vaults keep working), settings.json (category suggestions, debt counting and nickname) and backups/ — an automatic copy each day, the last 14 kept.", id: "Isi folder: finance.json (semua data), kasbook.json (penanda vault; namanya tetap dari Kasbook supaya vault lama tetap terbaca), settings.json (saran kategori, cara hitung utang, dan nama panggilan), dan backups/ — salinan otomatis tiap hari, 14 terakhir disimpan." },
           { en: "Use separate vaults for separate books, e.g. Personal and Business.", id: "Pakai vault terpisah untuk buku terpisah, mis. Pribadi dan Usaha." },
           { en: "A vault inside Google Drive / OneDrive is backed up automatically. Do not open the same vault on two computers at once.", id: "Vault di dalam Google Drive / OneDrive ikut ter-backup otomatis. Jangan buka vault yang sama di dua komputer sekaligus." },
           { en: "“Open the last vault automatically” on the home page skips the home page next time.", id: "“Buka vault terakhir otomatis” di halaman utama melewati halaman utama di pembukaan berikutnya." },
@@ -246,6 +283,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Sidebar calendar: ‹ › change month, « » change year. Every tab follows the chosen month. A dot = the day has transactions. Click a day to see its summary below and set it as the General Journal date.", id: "Kalender sidebar: ‹ › ganti bulan, « » ganti tahun. Semua tab mengikuti bulan terpilih. Titik = hari itu ada transaksi. Klik tanggal untuk melihat ringkasannya di bawah dan menjadikannya tanggal Jurnal Umum." },
           { en: "File → Export: choose tabs, period (this month, a range, or all) and format (CSV, MD, XLSX, PDF).", id: "File → Ekspor: pilih tab, periode (bulan ini, rentang, atau semua), dan format (CSV, MD, XLSX, PDF)." },
           { en: "⚙ Settings (bottom-left, or the ☀/☾ EN/ID button in the status bar) — see Settings below.", id: "⚙ Pengaturan (kiri bawah, atau tombol ☀/☾ EN/ID di status bar) — lihat Pengaturan di bawah." },
+          { en: "Category suggestions follow what you are filling in (income, expense, transfer/debt), based on where each word has been used. While typing, matches from other groups appear under “Other groups”. The Spelling Dictionary has matching filter tabs.", id: "Saran Kategori mengikuti yang sedang diisi (pemasukan, pengeluaran, transfer/utang), berdasarkan tempat tiap kata pernah dipakai. Saat mengetik, yang cocok dari kelompok lain muncul di bawah “Kelompok lain”. Kamus Ejaan punya tab filter yang sama." },
           { en: "Category dropdown: type to filter, ↑ ↓ Enter to pick. × on a row hides that suggestion; “Hide default categories…” at the bottom removes the 9 built-in ones. Only suggestions change — transactions, budget and the dictionary stay as they are. Undo in ⚙ Settings.", id: "Dropdown Kategori: ketik untuk menyaring, ↑ ↓ Enter untuk memilih. × di sebuah baris menyembunyikan saran itu; “Sembunyikan kategori bawaan…” di bagian bawah menghilangkan 9 kategori bawaan. Yang berubah hanya saran — transaksi, anggaran, dan kamus tetap. Kembalikan lewat ⚙ Pengaturan." },
           { en: "Data is saved automatically into the open vault; the status bar shows ✓ Saved and the vault name. File → Save (Ctrl+S) saves right away.", id: "Data tersimpan otomatis ke vault yang dibuka; status bar menampilkan ✓ Saved dan nama vault. File → Simpan (Ctrl+S) menyimpan saat itu juga." },
           { en: "The right-panel button (top-right, next to the left-panel button) opens “For you”: suggestions read from this month’s finances — overdue or upcoming bills, a tight or negative safe-to-spend, unbudgeted spending, new paylater purchases, unrecorded spending. Most important first; a red dot on that button means something important. × hides a tip (it returns when the month or figure changes).", id: "Tombol panel kanan (kanan atas, di samping tombol panel kiri) membuka “Saran untukmu”: saran yang dibaca dari keuangan bulan berjalan — tagihan terlambat atau segera jatuh tempo, sisa aman mepet atau minus, pengeluaran tak teranggarkan, belanja paylater baru, pengeluaran yang belum dicatat. Yang terpenting di atas; titik merah di tombol itu = ada yang penting. × menyembunyikan saran (muncul lagi bila bulan atau angkanya berubah)." },
@@ -257,7 +295,9 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         intro: { en: "⚙ (bottom-left) opens Settings as a pop-up: sections on the left, each setting on the right with its control.", id: "⚙ (kiri bawah) membuka Pengaturan sebagai pop-up: bagian di kiri, tiap pengaturan di kanan beserta kontrolnya." },
         points: [
           { en: "Search (top-left) filters settings from every section at once, e.g. “dark” or “candle”.", id: "Cari (kiri atas) menyaring pengaturan dari semua bagian sekaligus, mis. “gelap” atau “candle”." },
+          { en: "Profile: your nickname for the Dashboard greeting. It is saved in the vault, so it moves with the vault. Empty = a greeting without a name.", id: "Profil: nama panggilan untuk sapaan di Dasbor. Tersimpan di vault, jadi ikut pindah bersama vault. Kosong = sapaan tanpa nama." },
           { en: "Appearance: theme (light/dark), darkness (saved separately per theme) and accent colour.", id: "Tampilan: tema (terang/gelap), kegelapan (tersimpan terpisah per tema), dan warna aksen." },
+          { en: "Appearance → Animation: Follow device (default, uses the device's reduce-motion setting), Full, or Reduce — stops the heartbeat lines, chart growth and other transitions. Saved per computer.", id: "Tampilan → Animasi: Ikuti perangkat (bawaan, mengikuti setelan kurangi gerakan di perangkat), Penuh, atau Kurangi — menghentikan garis detak, animasi grafik, dan transisi lain. Tersimpan per komputer." },
           { en: "Charts: the Dashboard chart type — Line or Candlestick. Changes apply immediately.", id: "Diagram: jenis diagram Dasbor — Garis atau Candlestick. Langsung berlaku." },
           { en: "Language: interface language and number format. Categories: show default categories, and show hidden suggestions again.", id: "Bahasa: bahasa antarmuka dan format angka. Kategori: tampilkan kategori bawaan, dan tampilkan lagi saran yang disembunyikan." },
           { en: "Close with ×, Esc, or a click outside the box.", id: "Tutup dengan ×, Esc, atau klik di luar kotak." },
@@ -455,6 +495,18 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
       { term: { en: "Debt payments (summary row)", id: "Pembayaran Utang (baris ringkasan)" }, meaning: { en: "“When paid” mode: this month's bills vs every debt payment made.", id: "Mode “Saat bayar”: tagihan bulan ini vs semua pembayaran utang." }, use: { en: "Counted in Expenses; payments with no bill that month are listed separately.", id: "Dihitung ke Pengeluaran; pembayaran tanpa tagihan bulan itu dirinci terpisah." } },
       { term: { en: "Over / Within budget", id: "Melebihi / Dalam anggaran" }, meaning: { en: "Expense Actual above / not above Projected.", id: "Aktual pengeluaran di atas / tidak di atas Anggaran." }, use: { en: "Label on the expense totals.", id: "Label pada total pengeluaran." } },
       { term: { en: "Carried-over row ↻", id: "Baris turunan ↻" }, meaning: { en: "A budget row inherited from an earlier month.", id: "Baris anggaran yang diwarisi dari bulan sebelumnya." }, use: { en: "Confirm with ✓ or Confirm derived data.", id: "Konfirmasi dengan ✓ atau Konfirmasi Turunan Data." } },
+    ],
+  },
+  {
+    group: { en: "Financial Goals", id: "Tujuan Keuangan" },
+    terms: [
+      { term: { en: "Goal", id: "Tujuan" }, meaning: { en: "Something you are saving for: a name, an amount and an optional deadline.", id: "Sesuatu yang sedang ditabung: nama, nominal, dan tenggat opsional." }, use: { en: "Financial Goals tab → Add goal.", id: "Tab Tujuan Keuangan → Tambah Tujuan." } },
+      { term: { en: "Priority", id: "Prioritas" }, meaning: { en: "The order goals are filled in.", id: "Urutan pengisian tujuan." }, use: { en: "#1 is filled completely before #2 gets anything. Change it with the arrows.", id: "#1 diisi penuh dulu sebelum #2 kebagian. Ubah dengan panah." } },
+      { term: { en: "Free cash for goals", id: "Kas bebas untuk tujuan" }, meaning: { en: "Usable cash − this month's bills − unspent expense budget (+ Investments if ticked).", id: "Kas dapat dipakai − tagihan bulan ini − sisa anggaran pengeluaran (+ Investasi bila dicentang)." }, use: { en: "The money divided among goals by priority.", id: "Uang yang dibagi ke tujuan menurut prioritas." } },
+      { term: { en: "Average surplus / month", id: "Rata-rata surplus / bulan" }, meaning: { en: "Income − expenses, averaged over the last 6 full months.", id: "Pemasukan − pengeluaran, dirata-rata dari 6 bulan penuh terakhir." }, use: { en: "Covers the shortfall to estimate when a goal is reached. The current month counts once it ends.", id: "Menutup kekurangan untuk memperkirakan kapan tujuan tercapai. Bulan berjalan ikut dihitung setelah selesai." } },
+      { term: { en: "Estimated date", id: "Estimasi tercapai" }, meaning: { en: "The month a goal is expected to be fully funded.", id: "Bulan tujuan diperkirakan terkumpul penuh." }, use: { en: "Shortfall up to that goal ÷ average surplus. Empty while the average surplus is zero or below.", id: "Kekurangan kumulatif ÷ rata-rata surplus. Kosong selama rata-rata surplus nol atau minus." } },
+      { term: { en: "Savings needed / month", id: "Perlu nabung / bln" }, meaning: { en: "What to save each month to make the deadline, including the goals queued above it.", id: "Yang perlu ditabung tiap bulan agar tepat tenggat, termasuk antrean tujuan di atasnya." }, use: { en: "Goals with a deadline only.", id: "Hanya tujuan yang punya tenggat." } },
+      { term: { en: "Covered / On track / Off track", id: "Tertutupi / Sesuai jalur / Meleset" }, meaning: { en: "Enough cash now / estimate on or before the deadline / estimate after the deadline.", id: "Kas cukup sekarang / estimasi ≤ tenggat / estimasi lewat tenggat." }, use: { en: "Status column and the heartbeat lines in the Goal Timeline Chart.", id: "Kolom Status dan garis detak di Grafik Timeline Tujuan." } },
     ],
   },
   {

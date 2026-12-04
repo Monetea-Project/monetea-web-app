@@ -10,7 +10,10 @@ import { NowPanel, type NowData, type NowTab } from "@/components/finance/NowPan
 import { buildTips, generalTips, type Tip } from "@/lib/tips";
 import { Combo, DefaultCatsFooter } from "@/components/finance/Combo";
 import { catKey, loadCatPrefs, useCatPrefs } from "@/lib/cat-prefs";
+import { DEFAULT_CATS, DEFAULT_IN_CATS, DEFAULT_OUT_CATS, wordGroups } from "@/lib/cat-groups";
 import { loadDebtMode, useDebtMode } from "@/lib/debt-mode";
+import { loadNickname } from "@/lib/profile";
+import { DashGreeting } from "@/components/finance/DashGreeting";
 import { desktop, vaultApi, type Vault } from "@/lib/vault-api";
 import { GroupAllButtons, GroupToggle } from "@/components/finance/RowGroups";
 import { groupRows, useOpenGroups } from "@/lib/finance-groups";
@@ -20,6 +23,7 @@ import { useSignal } from "@/lib/signal-color";
 import { MarketWidget } from "@/components/finance/MarketWidget";
 import { CategorySummary } from "@/components/finance/CategorySummary";
 import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
+import { FitCatList } from "@/components/finance/FitCatList";
 import { GoalsView } from "@/components/finance/GoalsView";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
 import { debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
@@ -79,7 +83,10 @@ const label = "block text-xs text-umber mb-1";
 const fieldSm = "w-full border border-fog bg-paper px-2 py-1 text-[13px]";
 const labelSm = "block text-[11px] text-umber mb-0.5";
 // Saran kategori = isi data (disimpan apa adanya), jadi tetap satu bahasa.
-const DEFAULT_CATS = ["Gaji", "Usaha", "Makan", "Transport", "Tagihan", "Belanja", "Sedekah", "Tabungan", "Lainnya"];
+/** tab filter Kamus Ejaan: semua · per kelompok pemakaian · belum dipakai */
+const DICT_TABS = ["all", "in", "out", "move", "pos", "sub", "unused"] as const;
+type DictTab = (typeof DICT_TABS)[number];
+const DICT_TAB_LABEL: Record<DictTab, DictKey> = { all: "fin.d.tab.all", in: "fin.d.tab.in", out: "fin.d.tab.out", move: "fin.d.tab.move", pos: "fin.d.tab.pos", sub: "fin.d.tab.sub", unused: "fin.d.tab.unused" };
 
 /** Nama & keterangan golongan Wealth System (kamus fin.w.*). */
 const G_LABEL: Record<BalanceGroup, DictKey> = {
@@ -114,6 +121,16 @@ type TxKind = "out" | "in" | "pay" | "transfer" | "credit" | "borrow";
 type TxTab = "out" | "in" | "debt" | "transfer";
 const TX_TABS: TxTab[] = ["out", "in", "debt", "transfer"];
 const TAB_OF: Record<TxKind, TxTab> = { out: "out", credit: "out", in: "in", pay: "debt", borrow: "debt", transfer: "transfer" };
+/** ikon tab jenis transaksi (form compact di panel samping) */
+function TxTabIcon({ tab }: { tab: TxTab }) {
+  const d: Record<TxTab, ReactNode> = {
+    out: <><path d="M12 19V5" /><path d="m6 11 6-6 6 6" /></>, // uang keluar
+    in: <><path d="M12 5v14" /><path d="m6 13 6 6 6-6" /></>, // uang masuk
+    debt: <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10.5h18M7 15h4" /></>, // kartu / utang
+    transfer: <><path d="M4 8h15l-4-4" /><path d="M20 16H5l4 4" /></>, // pindah antar pos
+  };
+  return <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{d[tab]}</svg>;
+}
 const TX_TAB_LABEL: Record<TxTab, DictKey> = { out: "fin.out", in: "fin.in", debt: "fin.k.debt", transfer: "fin.k.transfer" };
 const KIND_LABEL: Record<TxKind, DictKey> = { out: "fin.out", in: "fin.in", pay: "fin.k.pay", transfer: "fin.k.transfer", credit: "fin.k.credit", borrow: "fin.k.borrow" };
 /** Jenis tampilan sebuah transaksi (data lama sudah dirapikan normalizeTxs: belanja utang selalu punya `credit`).
@@ -453,6 +470,8 @@ export default function FinancePage() {
   const [spelling, setSpelling] = useState<SpellEntry[]>([]); // Kamus Ejaan
   const [dictForm, setDictForm] = useState({ word: "", aliases: "", note: "", q: "" });
   const [dictMsg, setDictMsg] = useState("");
+  const [dictTab, setDictTab] = useState<DictTab>("all");
+  const [dictDeleted, setDictDeleted] = useState<SpellEntry[]>([]); // entri kamus yang baru dihapus (untuk Urungkan)
   const [status, setStatus] = useState<"loading" | "ok" | "error" | "stale">("loading");
   // versi berkas saat dimuat/terakhir disimpan (dikirim saat simpan → server menolak bila berkas berubah dari luar) + isi terakhir yang sudah sinkron dengan berkas
   const revRef = useRef("");
@@ -482,7 +501,7 @@ export default function FinancePage() {
   useEffect(() => {
     vaultApi.state().then((s) => (s.current ? setVault(s.current) : navigate("/", { replace: true }))).catch(() => {});
   }, [navigate]);
-  useEffect(() => { if (vault) { void loadCatPrefs(); void loadDebtMode(); } }, [vault]);
+  useEffect(() => { if (vault) { void loadCatPrefs(); void loadDebtMode(); void loadNickname(); } }, [vault]);
 
   // muat dari berkas finance.json di vault aktif
   useEffect(() => {
@@ -635,13 +654,26 @@ export default function FinancePage() {
     }
     return [...seen.values()].sort((a, b) => a.localeCompare(b, "id"));
   }, [all, budget, spelling, speller, catPrefs.prefs]);
+  const groups = useMemo(() => wordGroups({ txs: all, budget, balances, dict: spelling }), [all, budget, balances, spelling]);
+  // saran sesuai jenis yang sedang diisi; sisanya masuk "Kelompok lain" (muncul saat mengetik)
+  const catsFor = (g: "in" | "out" | "move") => {
+    const base = new Set((catPrefs.prefs.hideDefaults ? [] : g === "in" ? DEFAULT_IN_CATS : g === "out" ? DEFAULT_OUT_CATS : []).map((c) => speller.key(c)));
+    const mine = (c: string) => base.has(speller.key(c)) || groups.of(c).has(g);
+    return { options: cats.filter(mine), others: cats.filter((c) => !mine(c)) };
+  };
+  // saran Sub-item: yang pernah dipakai sebagai Sub-item; kata kamus lainnya muncul saat mengetik
+  const subCombo = () => {
+    const used = [...new Set(budget.map((b) => speller.canon(b.sub)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "id"));
+    const keys = new Set(used.map((s) => speller.key(s)));
+    return { options: used, others: spelling.map((e) => e.word).filter((w) => !keys.has(speller.key(w))) };
+  };
   // props dropdown Kategori/Item: × per baris + tombol sembunyikan kategori bawaan
-  const catCombo = {
-    options: cats,
+  const catCombo = (g: "in" | "out" | "move") => ({
+    ...catsFor(g),
     onRemove: catPrefs.hide,
     removeLabel: lang === "id" ? "Sembunyikan dari saran" : "Hide from suggestions",
     footer: <DefaultCatsFooter count={DEFAULT_CATS.length} hidden={catPrefs.prefs.hideDefaults} onConfirm={() => catPrefs.setHideDefaults(true)} />,
-  };
+  });
 
   if (!todayIso || txs == null) {
     return <p className="text-umber">{status === "error" ? t["fin.loadError"] : t["fin.loading"]}</p>;
@@ -919,7 +951,7 @@ export default function FinancePage() {
         : c.format === "md"
           ? new Blob([toMarkdownFile(sheets, { title: tt["fin.title"], period: periodLabel, generated })], { type: "text/markdown;charset=utf-8" })
         : await adminApi.exportFinance(c.format, {
-            title: tt["fin.title"],
+            title: tt["fin.x.docTitle"],
             period: periodLabel,
             generated,
             sheets,
@@ -1310,8 +1342,8 @@ export default function FinancePage() {
       return (
         <tr key={l.id} className={`border-t border-fog ${l.from ? "bg-gold/10" : ""}`}>
           <td className="px-2 py-1 text-umber">{n}</td>
-          <td className={`px-1 ${child ? "pl-5" : ""}`}><Combo {...catCombo} className={cell} value={l.item} onChange={(v) => setLine(l.id, { item: v })} onBlur={(v) => speller.canon(v) !== l.item && setLine(l.id, { item: speller.canon(v) })} /></td>
-          <td className="px-1"><Combo options={spelling.map((e) => e.word)} className={cell} value={l.sub} onChange={(v) => setLine(l.id, { sub: v })} onBlur={(v) => speller.canon(v) !== l.sub && setLine(l.id, { sub: speller.canon(v) })} /></td>
+          <td className={`px-1 ${child ? "pl-5" : ""}`}><Combo {...catCombo(cfType(l.section))} className={cell} value={l.item} onChange={(v) => setLine(l.id, { item: v })} onBlur={(v) => speller.canon(v) !== l.item && setLine(l.id, { item: speller.canon(v) })} /></td>
+          <td className="px-1"><Combo {...subCombo()} className={cell} value={l.sub} onChange={(v) => setLine(l.id, { sub: v })} onBlur={(v) => speller.canon(v) !== l.sub && setLine(l.id, { sub: speller.canon(v) })} /></td>
           <td className="px-1"><input type="date" className={cell} value={l.due ?? ""} onChange={(e) => setLine(l.id, { due: e.target.value || undefined })} /></td>
           <td className="px-1"><DecimalInput className={cell + " text-right"} value={l.qty} onChange={(x) => setLine(l.id, { qty: x })} /></td>
           <td className="px-1"><MoneyInput className={cell + " text-right tabular-nums"} value={l.price} onChange={(x) => setLine(l.id, { price: x })} /></td>
@@ -1452,7 +1484,6 @@ export default function FinancePage() {
         <section className="mb-10" data-shot="cf-summary">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-1">
             <h2 className="type-title-lg font-display">{t["fin.cf.sumTitle"]}</h2>
-            <span className="text-sm capitalize text-olive">{fmt.monthYear.format(ymDate(month))}</span>
           </div>
           <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
         <div className="overflow-x-auto">
@@ -1753,6 +1784,13 @@ export default function FinancePage() {
   /** WEALTH SYSTEM — format sheet pemilik. Posisi dihitung BERANTAI (wealthSeries): saldo akhir bulan lalu terbawa jadi saldo awal,
    *  lalu digeser transaksi Buku Kas yang memilih pos Dari/Ke (Mutasi). Mengetik saldo akhir = rekonsiliasi (saldo awal bulan ini
    *  disesuaikan, selisihnya tampil sebagai Penyesuaian). Aset dihitung pada nilai jual; kewajiban pada sisa. */
+  /** judul utama halaman (H1) + bulan aktif di kanan + garis — dipakai Dasbor, Arus Kas, Kekayaan, Jurnal Umum */
+  const pageHead = (title: DictKey) => (
+    <div className="mb-8 flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-2">
+      <h1 className="font-display text-3xl font-bold">{t[title]}</h1>
+      <span className="text-sm capitalize text-olive">{fmt.monthYear.format(ymDate(month))}</span>
+    </div>
+  );
   const wealthView = () => {
     const mine = posAt(month);
     const prev = posAt(prevMonth);
@@ -2230,10 +2268,9 @@ export default function FinancePage() {
     return (
       <>
         {/* kepala: judul + bulan · filter belum diklasifikasikan · bersih bulan ini (pemasukan/pengeluaran ada di kartu atas) */}
-        <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2" data-shot="journal">
-          <h2 className="type-title-lg font-display">
-            {t["fin.tab.journal"]} <span className="capitalize text-umber">· {fmt.monthYear.format(ymDate(month))}</span>
-          </h2>
+        <div data-shot="journal">
+        <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.tab.journal"]}</h2></div>
+        <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
           <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={onlyUnclassified} onChange={(e) => setOnlyUnclassified(e.target.checked)} />
             {t["fin.j.unclassified"]} ({unclassified.length})
@@ -2241,6 +2278,7 @@ export default function FinancePage() {
           <span className="ml-auto text-sm tabular-nums text-umber">
             {t["fin.net"]}: <b className={inc - out < 0 ? "text-red-800" : "text-olive"}>{money2.format(inc - out)}</b>
           </span>
+        </div>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[60rem] text-sm tabular-nums">
@@ -2376,7 +2414,24 @@ export default function FinancePage() {
       setDictMsg(t["fin.d.fixDone"].replace("{n}", String(r.changed)));
     };
     const q = looseKey(dictForm.q);
+    // kelompok tiap entri (kata baku + variannya)
+    const groupsOf = (e: SpellEntry) => new Set([e.word, ...e.aliases].flatMap((w) => [...groups.of(w)]));
+    const inTab = (e: SpellEntry, tab: DictTab) => tab === "all" || (tab === "unused" ? groupsOf(e).size === 0 : groupsOf(e).has(tab));
+    const removeEntry = (e: SpellEntry) => {
+      setSpelling(spelling.filter((x) => x.id !== e.id));
+      setDictDeleted([...dictDeleted, e]);
+      setDictMsg("");
+    };
+    const undoRemove = () => {
+      const e = dictDeleted.at(-1);
+      if (!e) return;
+      setDictDeleted(dictDeleted.slice(0, -1));
+      const c = clash(e.word, e.aliases);
+      if (c) setDictMsg(t["fin.d.dup"].replace("{w}", c.word));
+      else setSpelling([...spelling, e]);
+    };
     const rows = [...spelling]
+      .filter((e) => inTab(e, dictTab))
       .filter((e) => !q || [e.word, ...e.aliases, e.note ?? ""].some((w) => looseKey(w).includes(q)))
       .sort((a, b) => a.word.localeCompare(b.word, "id"));
     const usedText = (id: string) => (usedBy.get(id) ?? []).map((x) => `${t[FIELD_LABEL[x.field]]} ${x.count}×`).join(" · ");
@@ -2389,7 +2444,10 @@ export default function FinancePage() {
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (addEntry(dictForm.word, splitAliases(dictForm.aliases), dictForm.note)) setDictForm({ ...dictForm, word: "", aliases: "", note: "" });
+            if (addEntry(dictForm.word, splitAliases(dictForm.aliases), dictForm.note)) {
+              setDictForm({ ...dictForm, word: "", aliases: "", note: "" });
+              setDictTab("all"); // entri baru belum dipakai → pastikan terlihat
+            }
           }}
           className="mb-6 grid gap-3 border border-fog p-4 sm:grid-cols-12"
         >
@@ -2422,6 +2480,26 @@ export default function FinancePage() {
             <h2 className="type-title-lg font-display">{t["fin.tab.dictionary"]} <span className="text-base font-normal text-umber">({spelling.length})</span></h2>
             <input aria-label={t["fin.d.search"]} placeholder={t["fin.d.search"]} className="w-48 border border-fog bg-paper px-2 py-1 text-sm" value={dictForm.q} onChange={(e) => setDictForm({ ...dictForm, q: e.target.value })} />
           </div>
+          <div role="tablist" aria-label={t["fin.tab.dictionary"]} className="mb-3 flex overflow-x-auto overflow-y-hidden border-b border-fog">
+            {DICT_TABS.map((tab) => (
+              <button
+                key={tab}
+                type="button"
+                role="tab"
+                aria-selected={dictTab === tab}
+                onClick={() => setDictTab(tab)}
+                className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm ${dictTab === tab ? "border-brass font-semibold text-link" : "border-transparent text-umber hover:text-ink"}`}
+              >
+                {t[DICT_TAB_LABEL[tab]]} <span className="text-xs tabular-nums">({spelling.filter((e) => inTab(e, tab)).length})</span>
+              </button>
+            ))}
+          </div>
+          {dictDeleted.length > 0 && (
+            <p role="status" className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border border-brass bg-brass/10 px-3 py-1.5 text-sm">
+              <span>{t["fin.d.deleted"].replace("{w}", dictDeleted.at(-1)!.word)}</span>
+              <button type="button" className="text-btn !py-0" onClick={undoRemove}>{t["fin.d.undo"]}</button>
+            </p>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full min-w-[48rem] text-sm">
               <thead>
@@ -2473,10 +2551,10 @@ export default function FinancePage() {
                     </td>
                     <td className="px-2 py-1 text-xs text-umber">{usedText(e.id) || t["fin.d.none"]}</td>
                     <td className="px-1"><input className={cell + " text-umber"} defaultValue={e.note ?? ""} onBlur={(ev) => ev.target.value.trim() !== (e.note ?? "") && setEntry(e.id, { note: ev.target.value.trim() || undefined })} /></td>
-                    <td className="px-1 text-right"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => setSpelling(spelling.filter((x) => x.id !== e.id))}>×</button></td>
+                    <td className="px-1 text-right"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => removeEntry(e)}>×</button></td>
                   </tr>
                 ))}
-                {rows.length === 0 && <tr><td colSpan={6} className="px-2 py-6 text-center text-umber/70">{t["fin.d.empty"]}</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={6} className="px-2 py-6 text-center text-umber/70">{t[spelling.length ? "fin.d.noMatch" : "fin.d.empty"]}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -2616,7 +2694,7 @@ export default function FinancePage() {
               </div>
             )}
             <div><label className={lab} htmlFor="e-src">{t["fin.c.source"]}</label><Combo id="e-src" options={[...DEBT_SOURCES]} className={fieldE} maxLength={40} value={draft.source} onChange={(v) => setDraft({ ...draft, source: v })} /></div>
-            <div><label className={lab} htmlFor="e-cat">{t["fin.category"]}</label><Combo id="e-cat" {...catCombo} className={fieldE} value={draft.category} onChange={(v) => setDraft({ ...draft, category: v })} /></div>
+            <div><label className={lab} htmlFor="e-cat">{t["fin.category"]}</label><Combo id="e-cat" {...catCombo("out")} className={fieldE} value={draft.category} onChange={(v) => setDraft({ ...draft, category: v })} /></div>
             <div className="sm:col-span-2"><label className={lab} htmlFor="e-note">{t["fin.c.item"]}</label><input id="e-note" className={fieldE} maxLength={300} value={draft.note} onChange={(e) => setDraft({ ...draft, note: e.target.value })} /></div>
             {locked && <p className="sm:col-span-2 border border-gold bg-gold/10 px-2 py-1 text-xs">{t["fin.e.locked"]}</p>}
             <div><label className={lab} htmlFor="e-amt">{t["fin.c.principal"]}</label><input id="e-amt" disabled={locked} inputMode="numeric" className={fieldE} value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} /></div>
@@ -2667,8 +2745,9 @@ export default function FinancePage() {
   const hideTip = (id: string) => setHiddenTips((h) => { const n = [...h.filter((x) => x !== id), id].slice(-300); try { localStorage.setItem("finance-tips-hidden", JSON.stringify(n)); } catch { /* */ } return n; });
   const restoreTips = () => { const ids = new Set([...situational, ...generalTips(tipsLang, todayIso)].map((x) => x.id)); setHiddenTips((h) => { const n = h.filter((x) => !ids.has(x)); try { localStorage.setItem("finance-tips-hidden", JSON.stringify(n)); } catch { /* */ } return n; }); };
   // ── KEADAAN BULAN INI di bawah saran (NowPanel) — juga selalu BULAN BERJALAN; hitungan sama dengan Arus Kas & Tujuan ──
-  const nowData: NowData | null = (() => {
-    if (!tipsOpen || !vault || txs == null || !todayIso) return null;
+  // nowCore dipakai SAPAAN Dasbor & panel kanan → hanya dihitung bila salah satunya tampil
+  const nowCore: NowData | null = (() => {
+    if ((!tipsOpen && tab !== "dashboard") || !vault || txs == null || !todayIso) return null;
     const pos = posAt(thisMonth);
     const lines = budgetAt(budget, thisMonth).lines;
     const { actual } = allocateActuals(lines, cfBudgetTxs(all), thisMonth, spelling);
@@ -2707,6 +2786,7 @@ export default function FinancePage() {
       goal,
     };
   })();
+  const nowData = tipsOpen ? nowCore : null;
   const openFromPanel = (target: NowTab, shot?: string) => {
     setYm(thisMonth);
     setTab(target);
@@ -2720,13 +2800,15 @@ export default function FinancePage() {
     const fid = (x: string) => (compact ? "q-" : "f-") + x;
     // Tanggal · Dari · Ke satu baris bila Dari DAN Ke tampil (Bayar utang, Pinjam uang, Transfer)
     const row3 = needBoth ? "sm:col-span-2" : "sm:col-span-3";
+    const hint = t[(debtMode === "pay" && (form.kind === "pay" || form.kind === "credit") ? `fin.k.hint.${form.kind}P` : `fin.k.hint.${form.kind}`) as DictKey];
+    // peringatan "Pilih pos" baru tampil setelah form mulai diisi (bukan saat masih kosong)
+    const touched = !!(form.amount.trim() || form.category.trim() || form.note.trim());
     const qtyEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("qty")}>{t["fin.qty"]}</label><input id={fid("qty")} inputMode="decimal" className={fld} value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} /></div>;
-    const catEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("cat")}>{t["fin.category"]}</label><Combo id={fid("cat")} {...catCombo} className={fld} value={form.category} onChange={(v) => setForm({ ...form, category: v })} /></div>;
+    const catEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("cat")}>{t["fin.category"]}</label><Combo id={fid("cat")} {...catCombo(form.kind === "in" ? "in" : form.kind === "out" || form.kind === "credit" ? "out" : "move")} className={fld} value={form.category} onChange={(v) => setForm({ ...form, category: v })} /></div>;
     const noteEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("note")}>{t[form.kind === "credit" ? "fin.c.item" : "fin.otherNote"]}</label><input id={fid("note")} className={fld} maxLength={300} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>;
     const platEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("plat")}>{t["fin.platform"]}</label><Combo id={fid("plat")} options={opts("platform", [])} className={fld} maxLength={80} value={form.platform} onChange={(v) => setForm({ ...form, platform: v })} /></div>;
     return (
-          <section className={compact ? "min-w-0" : "min-w-0 border border-fog p-4"} data-shot={compact ? undefined : "ledger-form"}>
-            {!compact && <h2 className="type-title-md font-display mb-2">{t[editOrig ? "fin.editTx" : "fin.record"]}</h2>}
+          <section className={compact ? "min-w-0" : "tx-full flex min-w-0 flex-1 flex-col border border-fog p-4 lg:min-h-[46.75rem]"} data-shot={compact ? undefined : "ledger-form"}>
             {editOrig && (
               <p className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border border-brass bg-brass/10 px-3 py-1.5 text-sm">
                 <span>{t["fin.editing"].replace("{d}", editOrig.date).replace("{x}", [editOrig.category, fmt.money.format(editOrig.amount)].filter(Boolean).join(" · "))}</span>
@@ -2734,7 +2816,8 @@ export default function FinancePage() {
               </p>
             )}
             {/* JENIS transaksi = 4 tab; Pengeluaran & Utang punya pilihan di dalamnya (hijau masuk · merah keluar/utang · biru lainnya) */}
-            <div role="tablist" aria-label={t["fin.type"]} className={`${compact ? "mb-2" : "mb-4"} flex overflow-x-auto overflow-y-hidden border-b border-fog`}>
+            <div className={`${compact ? "mb-1" : "mb-4"} flex items-stretch`}>
+            <div role="tablist" aria-label={t["fin.type"]} className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden border-b border-fog">
               {TX_TABS.map((tb) => {
                 const on = TAB_OF[form.kind] === tb;
                 const tone = tb === "in" ? "border-olive text-olive" : tb === "out" || tb === "debt" ? "border-red-800 text-red-800" : "border-brass text-link";
@@ -2745,14 +2828,27 @@ export default function FinancePage() {
                     role="tab"
                     aria-selected={on}
                     onClick={() => { if (!on) setKind(tb === "debt" ? "pay" : tb); }}
-                    className={`-mb-px shrink-0 border-b-2 ${compact ? "px-2 py-1.5 text-xs" : "px-4 py-2 text-sm"} whitespace-nowrap ${on ? `${tone} font-semibold` : "border-transparent text-umber hover:text-ink"}`}
+                    aria-label={t[TX_TAB_LABEL[tb]]}
+                    title={t[TX_TAB_LABEL[tb]]}
+                    className={`-mb-px flex-1 shrink-0 border-b-2 ${compact ? "flex justify-center px-2 py-1.5" : "px-4 py-2 text-center text-sm"} whitespace-nowrap ${on ? `${tone} font-semibold` : "border-transparent text-umber hover:text-ink"}`}
                   >
-                    {t[TX_TAB_LABEL[tb]]}
+                    {/* panel samping / kotak sempit (globals.css .tx-full): ikon saja, nama jenis di tooltip */}
+                    {compact ? <TxTabIcon tab={tb} /> : <><span className="tx-tab-icon justify-center"><TxTabIcon tab={tb} /></span><span className="tx-tab-label">{t[TX_TAB_LABEL[tb]]}</span></>}
                   </button>
                 );
               })}
             </div>
-            <form onSubmit={(e) => { e.preventDefault(); add(); }} className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-3"}`}>
+            {/* TIPS jenis transaksi: ikon "?" — penjelasan muncul saat di-hover / difokus */}
+            <span className="flex items-center border-b border-fog pl-2">
+              <HoverDetail bare detail={hint}>
+                <span aria-label={lang === "id" ? "Penjelasan" : "Explanation"} className="flex h-5 w-5 items-center justify-center rounded-full border border-umber/60 text-[11px] font-semibold text-umber hover:border-ink hover:text-ink">?</span>
+              </HoverDetail>
+            </span>
+            </div>
+            {/* tab hanya ikon (panel samping / kotak sempit) → nama jenis yang aktif ditulis di bawahnya */}
+            {<p className={`${compact ? "mb-2" : "tx-tab-icon -mt-3 mb-3"} text-xs font-semibold ${TAB_OF[form.kind] === "in" ? "text-olive" : TAB_OF[form.kind] === "transfer" ? "text-link" : "text-red-800"}`}>{t[TX_TAB_LABEL[TAB_OF[form.kind]]]}</p>}
+            <form onSubmit={(e) => { e.preventDefault(); add(); }} className={compact ? "" : "flex flex-1 flex-col"}>
+            <div className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-3"}`}>
               {/* pilihan di dalam tab: Pengeluaran → Bayar pakai Tunai / Utang · Utang → Bayar utang / Pinjam uang */}
               {(TAB_OF[form.kind] === "out" || TAB_OF[form.kind] === "debt") && (
                 <div className="sm:col-span-6">
@@ -2766,7 +2862,7 @@ export default function FinancePage() {
                   </div>
                 </div>
               )}
-              <div className={row3}><label className={lbl} htmlFor={fid("date")}>{t["fin.date"]}</label><input id={fid("date")} type="date" className={fld} value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
+              <div className={`${row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t["fin.date"]}</label><input id={fid("date")} type="date" className={fld} value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
               {form.kind !== "in" && form.kind !== "credit" && (
                 <div className={row3}>
                   <label className={lbl} htmlFor={fid("from")}>{t[form.kind === "borrow" ? "fin.k.lender" : "fin.from"]}</label>
@@ -2878,11 +2974,10 @@ export default function FinancePage() {
                   <p className="sm:col-span-6 -mt-1 text-xs tabular-nums">{t["fin.p.total"]}: <b>{fmt.money.format(formAmount)}</b></p>
                 </>
               )}
-              <p className="sm:col-span-6 -mt-1 text-xs text-umber">{t[(debtMode === "pay" && (form.kind === "pay" || form.kind === "credit") ? `fin.k.hint.${form.kind}P` : `fin.k.hint.${form.kind}`) as DictKey]}</p>
               {(form.kind === "pay" || form.kind === "out" || form.kind === "transfer") && fromPosCash != null && formAmount > fromPosCash && (
                 <p role="alert" className="sm:col-span-6 -mt-2 text-xs font-bold text-red-800">{t["fin.k.lowCash"].replace("{d}", fmt.money.format(fromPosCash))}</p>
               )}
-              {form.kind !== "credit" && (missingPos || overpay) && (
+              {form.kind !== "credit" && ((missingPos && touched) || overpay) && (
                 <p role="alert" className="sm:col-span-6 -mt-2 text-xs font-bold text-red-800">
                   {missingPos ? t["fin.k.needPos"] : t["fin.k.overpay"].replace("{d}", fmt.money.format(payTarget!.amount))}
                 </p>
@@ -2899,26 +2994,44 @@ export default function FinancePage() {
               {form.kind === "pay" ? (
                 <>
                   {catEl("sm:col-span-3")}
-                  {platEl("sm:col-span-3")}
+                  {!compact && platEl("sm:col-span-3")}
                   {noteEl("sm:col-span-6")}
                 </>
               ) : (
-                // Nama barang/Keterangan (60%, paling kiri) · Kategori · Jumlah · Kuantitas (sempit, ≤ 3 digit) satu baris
-                <div className={`sm:col-span-6 grid sm:grid-cols-[60%_minmax(0,1fr)_minmax(0,1fr)_4.5rem] q-line ${compact ? "gap-2" : "gap-3"}`}>
-                  {noteEl("q-wide")}
-                  {catEl("")}
+                // Keterangan satu baris penuh · lalu Kategori · Jumlah · Kuantitas sebaris (panel samping: lihat .form-compact di globals.css)
+                <div className={`sm:col-span-6 grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5rem] ${compact ? "gap-2" : "gap-3"} q-line`}>
+                  {noteEl("q-wide sm:col-span-3")}
+                  {catEl("q-full")}
                   <div><label className={lbl} htmlFor={fid("amt")}>{t["fin.amount"]}{form.kind === "credit" && form.custom && form.amtAuto && <span className="text-olive"> · {t["fin.c.amtAuto"]}</span>}</label><input id={fid("amt")} inputMode="numeric" className={fld} value={form.amount} onChange={(e) => { const v = e.target.value; setForm(form.kind === "credit" && form.custom && !v.trim() ? withAutoAmt({ ...form, amtAuto: true }) : { ...form, amount: v, amtAuto: false }); }} placeholder="50000" />{form.kind === "credit" && form.custom && form.amtAuto && <p className="mt-0.5 text-xs text-umber">{t["fin.c.amtAutoHint"]}</p>}</div>
                   {qtyEl("")}
                 </div>
               )}
-              {form.kind !== "pay" && platEl("sm:col-span-2")}
-              <div className={form.kind === "pay" ? "sm:col-span-5" : "sm:col-span-3"}><label className={lbl} htmlFor={fid("inv")}>{t["fin.invoice"]}</label><InvoiceField id={fid("inv")} className={fld} value={form.invoice} onChange={(v) => setForm({ ...form, invoice: v })} t={t} /></div>
-              <div className="sm:col-span-1 flex items-end"><button type="submit" disabled={!formOk} title={formOk ? undefined : `${t["fin.need.prefix"]} ${missing.map((k) => t[k]).join(", ")}`} className="btn btn-brass w-full justify-center">{t[editOrig ? "fin.e.save" : "fin.save"]}</button></div>
-              {!formOk && (
-                <p className="sm:col-span-6 -mt-1 text-right text-xs text-umber" data-missing>
-                  {t["fin.need.prefix"]} <b className="text-ink">{missing.map((k) => t[k]).join(" · ")}</b>
-                </p>
+              {compact ? (
+                // panel samping: Platform & Invoice (jarang dipakai saat catat cepat) dilipat
+                <details className="sm:col-span-6 q-full" open={!!(form.platform || form.invoice)}>
+                  <summary className="cursor-pointer select-none text-xs text-link">{lang === "id" ? "Detail lainnya (platform, invoice)" : "More details (platform, invoice)"}</summary>
+                  <div className="mt-2 grid gap-2">
+                    {platEl("")}
+                    <div><label className={lbl} htmlFor={fid("inv")}>{t["fin.invoice"]}</label><InvoiceField id={fid("inv")} className={fld} value={form.invoice} onChange={(v) => setForm({ ...form, invoice: v })} t={t} /></div>
+                  </div>
+                </details>
+              ) : (
+                <>
+                  {form.kind !== "pay" && platEl("sm:col-span-3")}
+                  <div className={form.kind === "pay" ? "sm:col-span-6" : "sm:col-span-3"}><label className={lbl} htmlFor={fid("inv")}>{t["fin.invoice"]}</label><InvoiceField id={fid("inv")} className={fld} value={form.invoice} onChange={(v) => setForm({ ...form, invoice: v })} t={t} /></div>
+                </>
               )}
+            </div>
+            {/* AKSI: form Jurnal Umum → menempel di dasar kotak (rata kanan, "Lengkapi dulu" di kirinya); panel samping → tombol selebar form */}
+            <div className={compact ? "mt-2" : "mt-auto flex items-center justify-end gap-4 pt-4"}>
+              {!formOk && !compact && (
+                <p className="text-right text-xs text-umber" data-missing>{t["fin.need.prefix"]} <b className="text-ink">{missing.map((k) => t[k]).join(" · ")}</b></p>
+              )}
+              <button type="submit" disabled={!formOk} title={formOk ? undefined : `${t["fin.need.prefix"]} ${missing.map((k) => t[k]).join(", ")}`} className={`btn btn-brass justify-center ${compact ? "w-full" : "min-w-36"}`}>{t[editOrig ? "fin.e.save" : "fin.save"]}</button>
+              {!formOk && compact && (
+                <p className="mt-1 text-right text-xs text-umber" data-missing>{t["fin.need.prefix"]} <b className="text-ink">{missing.map((k) => t[k]).join(" · ")}</b></p>
+              )}
+            </div>
             </form>
           </section>
     );
@@ -3086,6 +3199,12 @@ export default function FinancePage() {
 
       {tab === "dashboard" && (
         <>
+          {pageHead("fin.tab.dashboard")}
+          <DashGreeting
+            lang={tipsLang}
+            data={nowCore}
+            money={(n) => fmt.money.format(n)}
+          />
 
           {/* 1. diagram garis per tahun sejak data pertama */}
           <FinanceChart txs={all} month={month} />
@@ -3174,8 +3293,8 @@ export default function FinancePage() {
         </p>
       )}
       {editPanel()}
-      {tab === "cashflow" && cashflowView()}
-      {tab === "wealth" && wealthView()}
+      {tab === "cashflow" && <>{pageHead("fin.tab.cashflow")}{cashflowView()}</>}
+      {tab === "wealth" && <>{pageHead("fin.tab.wealth")}{wealthView()}</>}
       {tab === "goals" && goalsView()}
       {tab === "dictionary" && dictionaryView()}
       {tab === "learn" && <LearnView lang={lang} onOpen={openDoc} />}
@@ -3184,60 +3303,68 @@ export default function FinancePage() {
 
       {tab === "ledger" && (
         <>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 mb-6">
+          {pageHead("fin.tab.ledger")}
+
+          {/* RINGKASAN (kiri, ringkas ±40 %) · CATAT TRANSAKSI (kanan, ±60 %) berdampingan di layar lebar */}
+          <div className="mb-10 grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          {/* kedua kolom setinggi yang paling tinggi → ujung bawah ringkasan & form satu garis */}
+          <div className="flex min-w-0 flex-col">
+          <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.j.monthSummary"]}</h2></div>
+          <div className="mb-2 grid grid-cols-2 gap-2">
             {cashNow != null ? (
-              <div className="border border-fog p-3">
-                <p className="kicker !text-[0.62rem]">{t["fin.cashNow"]}</p>
-                <p className={`font-display font-black text-2xl mt-1 tabular-nums ${cashNow < 0 ? "text-red-800" : ""}`}>{fmt.money.format(cashNow)}</p>
-                <p className="mt-0.5 text-xs text-umber">{t["fin.cashNowNote"]}</p>
+              <div className="col-span-2 border border-fog px-2.5 py-2">
+                <p className="kicker !text-[0.6rem]">{t["fin.cashNow"]}</p>
+                <p className={`font-display font-bold text-xl tabular-nums ${cashNow < 0 ? "text-red-800" : ""}`}>{fmt.money.format(cashNow)}</p>
+                <p className="text-[11px] text-umber">{t["fin.cashNowNote"]}</p>
               </div>
             ) : (
-              <div className="border border-fog p-3"><p className="kicker !text-[0.62rem]">{t["fin.balanceAll"]}</p><p className={`font-display font-black text-2xl mt-1 tabular-nums ${balance < 0 ? "text-red-800" : ""}`}>{fmt.money.format(balance)}</p></div>
+              <div className="col-span-2 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.balanceAll"]}</p><p className={`font-display font-bold text-xl tabular-nums ${balance < 0 ? "text-red-800" : ""}`}>{fmt.money.format(balance)}</p></div>
             )}
-            <div className="border border-fog p-3"><p className="kicker !text-[0.62rem]">{t["fin.incomeMonth"]}</p><p className="font-display font-black text-2xl mt-1 tabular-nums text-olive">{fmt.money.format(inc)}</p></div>
-            <div className="border border-fog p-3"><p className="kicker !text-[0.62rem]">{t["fin.expenseMonth"]}</p><p className="font-display font-black text-2xl mt-1 tabular-nums text-red-800">{fmt.money.format(out)}</p></div>
+            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.incomeMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-olive">{fmt.money.format(inc)}</p></div>
+            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.expenseMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-red-800">{fmt.money.format(out)}</p></div>
             {debtMode === "pay" ? (
               // SAAT BAYAR: kartu = indikator utang (sisa akhir bulan, utang baru, pokok dibayar) + transfer kekayaan
-              <div className="border border-fog p-3">
-                <p className="kicker !text-[0.62rem]">{t["fin.moveDebt"]}</p>
-                <p className="mt-1 flex items-baseline justify-between gap-2 text-sm text-umber"><span>{t["fin.dm.left"]}</span><span className="font-display font-bold text-lg tabular-nums text-red-800">{fmt.money.format(debtLeft)}</span></p>
-                <p className="flex items-baseline justify-between gap-2 text-xs text-umber"><span>{t["fin.dm.added"]}</span><span className="tabular-nums text-ink">+{fmt.money.format(dFlow.added)}</span></p>
-                <p className="flex items-baseline justify-between gap-2 text-xs text-umber"><span>{t["fin.dm.paid"]}</span><span className="tabular-nums text-ink">−{fmt.money.format(dFlow.paid)}</span></p>
-                <p className="mt-1 flex items-baseline justify-between gap-2 border-t border-fog pt-1 text-xs text-umber"><span>{t["fin.moveWealth"]}</span><span className="tabular-nums text-ink">{fmt.money.format(moves.transfer)}</span></p>
+              <div className="col-span-2 border border-fog px-2.5 py-2 text-xs text-umber">
+                <p className="kicker !text-[0.6rem]">{t["fin.moveDebt"]}</p>
+                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.dm.left"]}</span><span className="font-semibold tabular-nums text-red-800">{fmt.money.format(debtLeft)}</span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.added"]}</span><span className="tabular-nums text-ink">+{fmt.money.format(dFlow.added)}</span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.paid"]}</span><span className="tabular-nums text-ink">−{fmt.money.format(dFlow.paid)}</span></p>
+                <p className="mt-0.5 flex items-baseline justify-between gap-2 border-t border-fog pt-0.5"><span>{t["fin.moveWealth"]}</span><span className="tabular-nums text-ink">{fmt.money.format(moves.transfer)}</span></p>
               </div>
             ) : (
-              <div className="border border-fog p-3">
-                <p className="kicker !text-[0.62rem]">{t["fin.moveMonth"]}</p>
-                <p className="mt-1 flex items-baseline justify-between gap-2 text-sm text-umber"><span>{t["fin.moveDebt"]}</span><span className="font-display font-bold text-lg tabular-nums text-ink">{fmt.money.format(moves.debt)}</span></p>
-                <p className="mt-0.5 flex items-baseline justify-between gap-2 text-sm text-umber"><span>{t["fin.moveWealth"]}</span><span className="font-display font-bold text-lg tabular-nums text-ink">{fmt.money.format(moves.transfer)}</span></p>
+              <div className="col-span-2 border border-fog px-2.5 py-2 text-xs text-umber">
+                <p className="kicker !text-[0.6rem]">{t["fin.moveMonth"]}</p>
+                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.moveDebt"]}</span><span className="font-semibold tabular-nums text-ink">{fmt.money.format(moves.debt)}</span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.moveWealth"]}</span><span className="font-semibold tabular-nums text-ink">{fmt.money.format(moves.transfer)}</span></p>
               </div>
             )}
           </div>
 
-          {/* kiri: ringkasan per kategori bulan ini · kanan: form catat */}
-          <div className="mb-8 grid gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
-            <aside className="space-y-4 text-sm">
+          {/* ringkasan per kategori bulan ini: pemasukan · pengeluaran */}
+          <div className="grid flex-1 gap-2 text-xs sm:grid-cols-2">
               {(["in", "out"] as const).map((type) => {
                 const rows = sumBy(inMonth, type, t["fin.noCat"]);
                 const total = rows.reduce((s, [, v]) => s + v, 0);
                 return (
-                  <div key={type} className="border border-fog p-3">
-                    <p className="kicker !text-[0.62rem]">{t[type === "out" ? "fin.byCatOut" : "fin.byCatIn"]}</p>
-                    <ul className="mt-1 space-y-0.5">
-                      {rows.map(([c, v]) => <li key={c} className="flex justify-between gap-2"><span className="min-w-0 truncate">{c}</span><b className="tabular-nums">{fmt.money.format(v)}</b></li>)}
-                      {rows.length === 0 && <li className="text-umber/70">—</li>}
-                    </ul>
+                  <div key={type} className="flex min-w-0 flex-col border border-fog px-2.5 py-2">
+                    <p className="kicker !text-[0.6rem]">{t[type === "out" ? "fin.byCatOut" : "fin.byCatIn"]}</p>
+                    {/* sebanyak yang muat di kotak; sisanya "+N kategori lain" (hover) */}
+                    <FitCatList rows={rows} total={total} tone={type} lang={lang} money={(n) => fmt.money.format(n)} />
                     {rows.length > 1 && (
-                      <p className={`mt-1.5 flex justify-between gap-2 border-t border-fog pt-1.5 font-bold tabular-nums ${type === "in" ? "text-olive" : "text-red-800"}`}>
+                      <p className={`mt-auto flex justify-between gap-2 border-t border-fog pt-1 font-bold tabular-nums ${type === "in" ? "text-olive" : "text-red-800"}`}>
                         <span>{t["fin.debt.total"]}</span><span>{fmt.money.format(total)}</span>
                       </p>
                     )}
                   </div>
                 );
               })}
-            </aside>
-          {txForm(false)}
+          </div>
+          </div>
 
+          <div className="flex min-w-0 flex-col">
+            <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t[editOrig ? "fin.editTx" : "fin.record"]}</h2></div>
+            {txForm(false)}
+          </div>
           </div>
 
           {/* Jurnal Transaksi (dulu tab sendiri) */}

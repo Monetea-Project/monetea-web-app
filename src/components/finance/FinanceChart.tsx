@@ -5,6 +5,7 @@ import { T } from "@/components/i18n/LangProvider";
 import { balanceCandles, shiftYm, type BalanceCandle, type FinanceTx } from "@/lib/finance";
 import { DICT, LANG_HTML } from "@/lib/i18n";
 import { useChartStyle } from "@/lib/chart-style";
+import { isReducedMotion } from "@/lib/motion";
 import { useSignal } from "@/lib/signal-color";
 
 // Diagram dashboard. JENIS dipilih di Pengaturan → Diagram:
@@ -282,10 +283,10 @@ const easeOut = (t: number) => 1 - (1 - t) ** 3;
  * Nilai yang DITAMPILKAN diagram garis, dianimasikan menuju `target`:
  *  · pertama kali diagram terlihat di layar → semua titik naik dari Rp 0, bergelombang kiri→kanan (~0,8 dtk)
  *  · data berubah sesudahnya (ganti rentang, transaksi baru) → bergeser dari bentuk lama ke bentuk baru (~0,4 dtk)
- *  · "kurangi animasi" di sistem → langsung nilai akhir.
+ *  · "kurangi animasi" (Pengaturan → Animasi, atau setelan perangkat) → langsung nilai akhir.
  */
 function useGrowValues(target: Pair[], box: RefObject<HTMLElement | null>) {
-  const reduce = typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  const reduce = isReducedMotion();
   const [shown, setShown] = useState<Pair[]>(() => (reduce ? target : target.map(() => ZERO)));
   const shownRef = useRef(shown);
   shownRef.current = shown;

@@ -232,6 +232,56 @@ body {
 .tl-flash {
   animation: tl-flash 1.8s ease-out;
 }
+/* Pengaturan → Animasi: "Kurangi" (atau "Ikuti perangkat" + kurangi gerakan di sistem) → lib/motion.ts memasang data-motion */
+html[data-motion="reduce"] *,
+html[data-motion="reduce"] *::before,
+html[data-motion="reduce"] *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+/* Garis detak (Grafik Timeline Tujuan): pola satu ketukan diulang mendatar lalu digeser ke kiri seperti monitor jantung.
+   Warna = currentColor (lewat mask), tempo = --beat (durasi satu ketukan). */
+@keyframes ecg-scroll {
+  from { -webkit-mask-position: 0 50%; mask-position: 0 50%; }
+  to { -webkit-mask-position: calc(-1 * var(--ecg-w)) 50%; mask-position: calc(-1 * var(--ecg-w)) 50%; }
+}
+.ecg {
+  background-color: currentColor;
+  -webkit-mask-repeat: repeat-x;
+  mask-repeat: repeat-x;
+  -webkit-mask-position: 0 50%;
+  mask-position: 0 50%;
+  -webkit-mask-size: var(--ecg-w) 100%;
+  mask-size: var(--ecg-w) 100%;
+}
+.ecg-live {
+  animation: ecg-scroll var(--beat, 1s) linear infinite;
+}
+html[data-motion="reduce"] .ecg-live {
+  animation: none !important;
+}
+/* Ilustrasi sapaan Dasbor (GreetScene): uap kopi naik, bintang berkedip */
+@keyframes gs-steam {
+  0% { opacity: 0; transform: translateY(4px); }
+  40% { opacity: 0.9; }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+.gs-steam {
+  animation: gs-steam 2.6s ease-out infinite;
+}
+@keyframes gs-twinkle {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.25; }
+}
+.gs-twinkle {
+  animation: gs-twinkle 3s ease-in-out infinite;
+}
+html[data-motion="reduce"] .gs-steam,
+html[data-motion="reduce"] .gs-twinkle {
+  animation: none !important;
+}
 .text-btn {
     display: inline-flex;
     align-items: center;
@@ -339,7 +389,23 @@ main .border:has(> table) { border: 0; align-self: start; }
   .form-compact .sm\:col-span-2 { grid-column: span 3 / span 3; }
   .form-compact .q-four { grid-template-columns: repeat(2, minmax(0, 1fr)); } /* Pokok · Bunga · Denda · Kuantitas: 2 × 2 */
   /* Kategori · Jumlah · Kuantitas sebaris, Keterangan di baris sendiri */
-  .form-compact .q-line { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 3.5rem; }
-  .form-compact .q-wide { grid-column: 1 / -1; }
+  /* Keterangan · Kategori masing-masing satu baris penuh; Jumlah + Kuantitas sebaris */
+  .form-compact .q-line { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+  .form-compact .q-wide, .form-compact .q-full { grid-column: 1 / -1; }
+  /* Tanggal satu baris penuh bila Dari & Ke tampil (lalu Dari · Ke berdampingan) */
+  .form-compact .q-date { grid-column: span 6 / span 6; }
   .form-compact .btn { padding-top: 0.35rem; padding-bottom: 0.35rem; font-size: 0.75rem; }
+}
+
+/* ── FORM CATAT TRANSAKSI di Jurnal Umum: menyesuaikan LEBAR KOTAKNYA (bukan layar) — mis. saat panel samping terbuka ── */
+.tx-full { container-type: inline-size; }
+.tx-full .tx-tab-icon { display: none; }
+@container (max-width: 34rem) {
+  .tx-full .tx-tab-icon { display: flex; }
+  .tx-full .tx-tab-label { display: none; }
+}
+@container (max-width: 30rem) {
+  /* Tanggal satu baris penuh; Dari · Ke berdampingan di bawahnya */
+  .tx-full .q-date { grid-column: 1 / -1; }
+  .tx-full .q-date + .sm\:col-span-2, .tx-full .q-date + .sm\:col-span-2 + .sm\:col-span-2 { grid-column: span 3 / span 3; }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "@/components/i18n/lang-context";
 import { catKey } from "@/lib/cat-prefs";
@@ -7,12 +7,14 @@ import { catKey } from "@/lib/cat-prefs";
  *  Ketik = saring · ↑ ↓ = pilih · Enter = pakai · Esc = tutup. Teks bebas tetap boleh (tidak wajib dari daftar).
  *  Daftar dirender lewat portal (posisi fixed) supaya tidak terpotong tabel / wadah ber-overflow. */
 export function Combo({
-  value, onChange, onBlur, options, id, className = "", placeholder, maxLength, onRemove, removeLabel, footer,
+  value, onChange, onBlur, options, others, id, className = "", placeholder, maxLength, onRemove, removeLabel, footer,
 }: {
   value: string;
   onChange: (v: string) => void;
   onBlur?: (v: string) => void;
   options: string[];
+  /** saran dari kelompok lain: hanya muncul saat mengetik, di bawah judul "Kelompok lain" */
+  others?: string[];
   id?: string;
   className?: string;
   placeholder?: string;
@@ -31,10 +33,13 @@ export function Combo({
   const [hi, setHi] = useState(0);
   const [rect, setRect] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
 
-  const shown = useMemo(() => {
+  const { shown, own } = useMemo(() => {
     const q = (query ?? "").trim().toLowerCase();
-    return q ? options.filter((o) => o.toLowerCase().includes(q)) : options;
-  }, [options, query]);
+    if (!q) return { shown: options, own: options.length };
+    const match = (o: string) => o.toLowerCase().includes(q);
+    const mine = options.filter(match);
+    return { shown: [...mine, ...(others ?? []).filter(match)], own: mine.length };
+  }, [options, others, query]);
 
   const place = () => {
     const r = input.current?.getBoundingClientRect();
@@ -99,13 +104,18 @@ export function Combo({
         >
           <div className="max-h-60 overflow-y-auto py-1">
             {shown.length === 0 && (
-              <p className="px-3 py-1.5 text-umber">{lang === "id" ? "Tidak ada saran — teks bebas tetap bisa dipakai" : "No suggestion — free text is fine"}</p>
+              <p className="px-3 py-1.5 text-umber">
+                {others?.length && !query
+                  ? lang === "id" ? "Belum ada saran di kelompok ini — ketik untuk mencari di kelompok lain" : "Nothing in this group yet — type to search the others"
+                  : lang === "id" ? "Tidak ada saran — teks bebas tetap bisa dipakai" : "No suggestion — free text is fine"}
+              </p>
             )}
             {shown.map((o, i) => {
               const sel = catKey(o) === catKey(value);
               return (
+                <Fragment key={o}>
+                {i === own && <p role="presentation" className="border-t border-fog px-3 pb-0.5 pt-2 text-xs font-semibold text-umber">{lang === "id" ? "Kelompok lain" : "Other groups"}</p>}
                 <div
-                  key={o}
                   data-i={i}
                   role="option"
                   aria-selected={sel}
@@ -127,6 +137,7 @@ export function Combo({
                     </button>
                   )}
                 </div>
+                </Fragment>
               );
             })}
           </div>

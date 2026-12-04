@@ -216,14 +216,17 @@ export function readVaultSettings(): Record<string, unknown> {
   try { return JSON.parse(readFileSync(path.join(vaultDir(), SETTINGS), "utf-8")); } catch (e) { if ((e as { noVault?: boolean }).noVault) throw e; return {}; }
 }
 export function writeVaultSettings(raw: unknown) {
-  // GABUNG dengan pengaturan yang ada: tiap pemanggil hanya mengirim bagiannya (catPrefs dari saran kategori, debtMode dari Buku Kas)
-  const prev = readVaultSettings() as { catPrefs?: unknown; debtMode?: unknown };
-  const r = { ...prev, ...((raw ?? {}) as object) } as { catPrefs?: { hideDefaults?: unknown; hidden?: unknown }; debtMode?: unknown };
+  // GABUNG dengan pengaturan yang ada: tiap pemanggil hanya mengirim bagiannya (catPrefs dari saran kategori, debtMode dari Buku Kas, nickname dari Profil)
+  const prev = readVaultSettings() as { catPrefs?: unknown; debtMode?: unknown; nickname?: unknown };
+  const r = { ...prev, ...((raw ?? {}) as object) } as { catPrefs?: { hideDefaults?: unknown; hidden?: unknown }; debtMode?: unknown; nickname?: unknown };
+  // nama panggilan untuk sapaan di Dasbor (Pengaturan → Profil); spasi dirapikan, maks 40 karakter, kosong = tidak disimpan
+  const nickname = typeof r.nickname === "string" ? r.nickname.replace(/\s+/g, " ").trim().slice(0, 40) : "";
   const hidden = Array.isArray(r.catPrefs?.hidden) ? r.catPrefs.hidden.filter((x): x is string => typeof x === "string").map((x) => x.slice(0, 60)).slice(0, 500) : [];
   const clean = {
     catPrefs: { hideDefaults: r.catPrefs?.hideDefaults === true, hidden },
     // cara hitung utang: "pay" (saat bayar, bawaan) · "buy" (saat belanja, cara lama)
     ...(r.debtMode === "pay" || r.debtMode === "buy" ? { debtMode: r.debtMode } : {}),
+    ...(nickname ? { nickname } : {}),
   };
   writeFileSync(path.join(vaultDir(), SETTINGS), JSON.stringify(clean, null, 2) + "\n");
   return clean;
