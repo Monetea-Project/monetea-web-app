@@ -28,7 +28,7 @@ export function TipsPanel({ lang, tips, hiddenCount, onDismiss, onRestore, onAct
   const L = (v: { en: string; id: string }) => (lang === "id" ? v.id : v.en);
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center justify-between border-b border-fog px-4 py-2">
+      <div className="flex shrink-0 items-center justify-between border-b border-fog px-4 py-2 max-md:hidden">
         <h2
           className="text-[11px] font-semibold uppercase tracking-wider text-umber"
           title={L({ en: "Financial suggestions based on your current finances", id: "Saran keuangan berdasarkan keadaan keuanganmu" })}

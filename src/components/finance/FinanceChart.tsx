@@ -192,13 +192,13 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
 
   return (
     <section>
-    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-fog pb-2">
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-fog pb-2 max-md:mb-2 max-md:gap-y-1.5">
       <div>
         <h2 className="type-title-lg font-display">{L(title)}</h2>
-        <p className="mt-0.5 text-xs text-umber">{L(kindName)}</p>
+        <p className="mt-0.5 text-xs text-umber max-md:hidden">{L(kindName)}</p>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <span className={chip}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}><HoverDetail detail={
+      <div className="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap max-md:justify-between max-md:gap-3">
+        <span className={`${chip} max-md:flex max-md:flex-col max-md:bg-transparent max-md:p-0`}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums max-md:text-lg max-md:font-bold ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}><HoverDetail detail={
           <>
             <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Total over", id: "Total selama" })} {rangeLabel}</span>
             <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />
@@ -206,7 +206,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
             <DetailRow strong label={L({ en: "Difference", id: "Selisih" })} value={`${tNet > 0 ? "+" : tNet < 0 ? "−" : ""}${money.format(Math.abs(tNet))}`} />
           </>
         }>{tNet > 0 ? "+" : tNet < 0 ? "−" : ""}{money.format(Math.abs(tNet))}</HoverDetail></b></span>
-        <span className={chip}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink"><HoverDetail detail={
+        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-end max-md:bg-transparent max-md:p-0`}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink max-md:text-lg max-md:font-bold"><HoverDetail detail={
           <>
             <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Income ÷ expenses, total over", id: "Pemasukan ÷ pengeluaran, total selama" })} {rangeLabel}</span>
             <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />
@@ -224,40 +224,40 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
         }>{tOut > 0 ? `${ratio.format(tIn / tOut)} : 1` : "—"}</HoverDetail></b></span>
       </div>
     </div>
-    <figure className="border border-fog p-4">
-      <div className={`mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 ${style === "candle" ? "justify-center" : "justify-between"}`}>
+    <figure className="border border-fog p-4 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0">
+      <div className={`mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 max-md:contents ${style === "candle" ? "justify-center" : "justify-between"}`}>
       {style !== "candle" && (
-        <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">
+        <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] max-md:order-1 max-md:w-full max-md:justify-between max-md:gap-x-3 max-md:text-xs">
           <span className="flex items-center gap-2"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: INCOME }} /><T k="home.finance.income" /> <b className="font-semibold tabular-nums" style={{ color: INCOME }}>{money.format(tIn)}</b></span>
           <span className="flex items-center gap-2 text-umber"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: EXPENSE }} /><T k="home.finance.expense" /> <b className="font-semibold tabular-nums" style={{ color: EXPENSE }}>{money.format(tOut)}</b></span>
         </figcaption>
       )}
-      <div role="tablist" aria-label={lang === "id" ? "Rentang diagram" : "Chart range"} className="flex flex-wrap items-center justify-center gap-1">
+      <div role="tablist" aria-label={lang === "id" ? "Rentang diagram" : "Chart range"} className="flex items-center justify-center gap-0.5 max-md:order-3 max-md:mt-3 max-md:w-full max-md:justify-between max-md:border-t max-md:border-fog max-md:pt-2 md:flex-wrap md:gap-1">
         {RANGES.map((r, i) => (
-          <span key={r.id} className="flex items-center gap-1">
-            {r.id === "3y" && <span aria-hidden className="mx-1 h-4 w-px bg-fog" />}
+          <span key={r.id} className="flex items-center gap-0.5 md:gap-1">
+            {r.id === "3y" && <span aria-hidden className="mx-0.5 h-4 w-px bg-fog md:mx-1" />}
             <button
               type="button"
               role="tab"
               aria-selected={r.id === rangeId}
               title={L(r.full)}
               onClick={() => pick(r.id)}
-              className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${r.id === rangeId ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
+              className={`rounded px-3 py-1 text-[13px] max-md:px-1.5 max-md:py-1 max-md:text-xs transition-colors duration-150 ${r.id === rangeId ? "bg-brass font-semibold text-on-brass max-md:rounded-none max-md:border-b-2 max-md:border-brass max-md:bg-transparent max-md:text-ink" : "text-umber hover:bg-hover hover:text-ink max-md:rounded-none max-md:border-b-2 max-md:border-transparent"}`}
             >
               {L(r.short)}
             </button>
           </span>
         ))}
-        <span aria-hidden className="mx-1 h-4 w-px bg-fog" />
+        <span aria-hidden className="mx-0.5 h-4 w-px bg-fog md:mx-1" />
         <button
           type="button"
           role="tab"
           aria-selected={isCustom}
           title={L({ en: "Pick your own start and end month", id: "Pilih sendiri bulan awal dan akhir" })}
           onClick={() => pick(CUSTOM)}
-          className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${isCustom ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
+          className={`rounded px-3 py-1 text-[13px] max-md:px-1.5 max-md:py-1 max-md:text-xs transition-colors duration-150 ${isCustom ? "bg-brass font-semibold text-on-brass max-md:rounded-none max-md:border-b-2 max-md:border-brass max-md:bg-transparent max-md:text-ink" : "text-umber hover:bg-hover hover:text-ink max-md:rounded-none max-md:border-b-2 max-md:border-transparent"}`}
         >
-          {L({ en: "Custom", id: "Rentang sendiri" })}
+          <span className="md:hidden">{L({ en: "Custom", id: "Kustom" })}</span><span className="max-md:hidden">{L({ en: "Custom", id: "Rentang sendiri" })}</span>
         </button>
       </div>
       </div>
@@ -265,7 +265,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
       <div
         aria-hidden={!isCustom}
         inert={!isCustom}
-        className={`grid transition-[grid-template-rows,opacity,transform] duration-300 ease-out motion-reduce:transition-none ${isCustom ? "grid-rows-[1fr] translate-y-0 opacity-100" : "grid-rows-[0fr] -translate-y-1 opacity-0"}`}
+        className={`max-md:order-4 grid transition-[grid-template-rows,opacity,transform] duration-300 ease-out motion-reduce:transition-none ${isCustom ? "grid-rows-[1fr] translate-y-0 opacity-100" : "grid-rows-[0fr] -translate-y-1 opacity-0"}`}
       >
        <div className="min-h-0 overflow-hidden">
         <div className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-1 pt-1 text-sm">
@@ -290,11 +290,13 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
         </div>
        </div>
       </div>
-      {style === "candle" ? (
-        <CandleView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} />
-      ) : (
-        <LineView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} area={style === "area"} shade={shade} fit={daySeries} />
-      )}
+      <div className="max-md:order-2 max-md:-mx-1">
+        {style === "candle" ? (
+          <CandleView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} />
+        ) : (
+          <LineView candles={candles} periods={periods} empty={txs.length === 0} ariaLabel={aria} area={style === "area"} shade={shade} fit={daySeries} />
+        )}
+      </div>
     </figure>
     </section>
   );
@@ -624,10 +626,10 @@ function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
         </svg>
         {empty && <EmptyNote W={W} H={H} left={PAD_L} top={P_TOP} bottom={P_BOT} />}
       </div>
-      <figcaption className="mt-2 flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-umber">
+      <figcaption className="mt-2 flex flex-wrap justify-center gap-x-6 gap-y-1 text-xs text-umber max-md:gap-x-2.5 max-md:text-[11px]">
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-2 rounded-[1px]" style={{ background: INCOME }} />{L({ en: "Balance up", id: "Saldo naik" })}</span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-2 rounded-[1px]" style={{ background: EXPENSE }} />{L({ en: "Balance down", id: "Saldo turun" })}</span>
-        <span aria-hidden className="h-3 w-px bg-fog" />
+        <span aria-hidden className="h-3 w-px bg-fog max-md:hidden" />
         <span className="flex items-center gap-1.5"><i className="inline-block h-2 w-3 opacity-75" style={{ background: INCOME }} /><T k="home.finance.income" /></span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-2 w-3 opacity-75" style={{ background: EXPENSE }} /><T k="home.finance.expense" /></span>
       </figcaption>

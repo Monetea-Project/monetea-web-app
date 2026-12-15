@@ -66,7 +66,7 @@ function Menus({ menus }: { menus: ShellMenu[] }) {
 }
 
 export function Shell({
-  menus, title, root = BRAND, crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, children,
+  menus, title, root = BRAND, crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, syncSlot, children,
 }: {
   /** tombol tambahan di kanan title bar (mis. Simpan), sebelum tombol sidebar */
   actions?: ReactNode;
@@ -88,6 +88,8 @@ export function Shell({
   /** isi sidebar KANAN (mis. Saran untukmu); tampil bila asideOpen */
   aside?: ReactNode;
   asideOpen?: boolean;
+  /** HP: ikon (mis. awan sinkron) di bar atas, tepat di kanan tombol profil */
+  syncSlot?: ReactNode;
   /** ada → tombol toggle sidebar kanan di title bar (kanan tombol sidebar kiri) */
   onAsideToggle?: () => void;
   asideLabel?: string;
@@ -113,33 +115,10 @@ export function Shell({
   const [profileOpen, setProfileOpenRaw] = useState(false);
   const [storagePage, setStoragePage] = useState(false); // sub-layar "Penyimpanan" di dalam Profil
   const setProfileOpen = (v: boolean) => { setProfileOpenRaw(v); setStoragePage(false); };
-  // HP: panel dibuka/ditutup dengan geser dari tepi layar (tombol panel disembunyikan di layar sempit)
-  const swipe = useRef<{ x: number; y: number; edge: "l" | "r" | null } | null>(null);
-  const onTouchStart = (e: React.TouchEvent) => {
-    if (window.matchMedia("(min-width: 768px)").matches || e.touches.length !== 1) { swipe.current = null; return; }
-    const t = e.touches[0];
-    const E = 32;
-    swipe.current = { x: t.clientX, y: t.clientY, edge: t.clientX <= E ? "l" : t.clientX >= window.innerWidth - E ? "r" : null };
-  };
-  const onTouchEnd = (e: React.TouchEvent) => {
-    const s0 = swipe.current;
-    swipe.current = null;
-    if (!s0) return;
-    const t = e.changedTouches[0];
-    const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return; // harus geser mendatar yang jelas
-    if (dx > 0) { // ke kanan: buka panel kiri dari tepi kiri, atau tutup panel kanan
-      if (asideOpen && aside) onAsideToggle?.();
-      else if (!sideOpen && s0.edge === "l") setSideOpen(true);
-    } else { // ke kiri: tutup panel kiri, atau buka panel kanan dari tepi kanan
-      if (sideOpen) setSideOpen(false);
-      else if (!asideOpen && aside && onAsideToggle && s0.edge === "r") onAsideToggle();
-    }
-  };
   const inDocs = docs.some((d) => d.id === active);
   const activeTab = [...tabs, ...tools, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
-    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
       {/* title bar */}
       {/* app-drag: baris ini menyeret jendela (desktop) · app-titlebar: ruang kanan untuk tombol _ □ X */}
       <div className="app-drag app-titlebar flex h-14 shrink-0 items-center justify-between border-b border-fog bg-chrome pl-3 md:h-9 md:pl-2 md:grid md:grid-cols-[1fr_minmax(0,36rem)_1fr]">
@@ -168,21 +147,24 @@ export function Shell({
             <ProfileIcon />
             {asideBadge && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
           </button>
+          <span className="contents md:hidden">{syncSlot}</span>
         </div>
       </div>
 
+      {/* HP: tombol panel kiri & kanan tepat di bawah bar atas; diketuk = halaman penuh (desktop: panel biasa lewat ikon di bar atas) */}
+      <div className="flex shrink-0 gap-2 border-b border-fog bg-chrome px-3 py-1.5 md:hidden">
+        <button type="button" onClick={() => setSideOpen(true)} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-fog bg-chrome-2 px-3 text-[13px] font-medium text-ink">
+          <PanelIcon side="left" on={false} /><span className="truncate">{SIDE_LABEL_SHORT.left[lang]}</span>
+        </button>
+        {aside && onAsideToggle && (
+          <button type="button" onClick={onAsideToggle} className="relative flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-fog bg-chrome-2 px-3 text-[13px] font-medium text-ink">
+            <PanelIcon side="right" on={false} /><span className="truncate">{asideLabel ?? SIDE_LABEL_SHORT.right[lang]}</span>
+            {asideBadge && <span aria-hidden className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-red-800" />}
+          </button>
+        )}
+      </div>
+
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-        {/* layar sempit: latar gelap di belakang laci; ketuk untuk menutup */}
-        {(sideOpen || (asideOpen && aside)) && (
-          <button type="button" aria-hidden tabIndex={-1} onClick={() => { setSideOpen(false); if (asideOpen) onAsideToggle?.(); }} className="fixed inset-0 z-30 bg-black/50 md:hidden" />
-        )}
-        {/* HP: tab kecil di tepi layar untuk membuka panel (selain geser) */}
-        {!sideOpen && !asideOpen && (
-          <button type="button" onClick={() => setSideOpen(true)} aria-label={SIDE_LABEL.left[lang]} title={SIDE_LABEL.left[lang]} className="fixed left-0 top-1/2 z-20 grid h-12 w-4 -translate-y-1/2 place-items-center rounded-r-md border border-l-0 border-fog bg-chrome/90 text-xs text-umber shadow-sm md:hidden">›</button>
-        )}
-        {!sideOpen && !asideOpen && aside && onAsideToggle && (
-          <button type="button" onClick={onAsideToggle} aria-label={asideLabel ?? SIDE_LABEL.right[lang]} title={asideLabel ?? SIDE_LABEL.right[lang]} className="fixed right-0 top-1/2 z-20 grid h-12 w-4 -translate-y-1/2 place-items-center rounded-l-md border border-r-0 border-fog bg-chrome/90 text-xs text-umber shadow-sm md:hidden">‹</button>
-        )}
         {/* activity bar: tab di atas, Settings ⚙ di paling bawah */}
         <nav className="order-last flex h-12 shrink-0 flex-row items-center overflow-x-auto border-t border-fog bg-chrome px-1 md:order-none md:h-auto md:w-12 md:flex-col md:overflow-visible md:border-r md:border-t-0 md:px-0 md:py-1">
           <div role="tablist" aria-orientation="vertical" className="flex flex-1 flex-row justify-around md:flex-none md:flex-col md:justify-start">
@@ -256,7 +238,15 @@ export function Shell({
 
         {/* sidebar */}
         {/* flex kolom: bagian ber-`mt-auto` (mis. widget Pasar) menempel di bawah sidebar */}
-        {sideOpen && <aside className="fixed bottom-6 left-0 top-14 z-40 flex w-[85vw] max-w-80 flex-col overflow-y-auto border-r border-fog bg-chrome shadow-2xl md:relative md:bottom-auto md:left-auto md:top-auto md:z-auto md:w-64 md:max-w-none md:shrink-0 md:shadow-none">{sidebar}</aside>}
+        {sideOpen && <aside className="app-no-drag fixed inset-0 z-50 flex w-full flex-col overflow-y-auto bg-chrome md:relative md:inset-auto md:z-auto md:w-64 md:shrink-0">
+          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 bg-chrome px-3 md:hidden">
+            <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={() => setSideOpen(false)} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
+              <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+            </button>
+            <h2 className="truncate text-2xl font-bold">{SIDE_LABEL_SHORT.left[lang]}</h2>
+          </header>
+          {sidebar}
+        </aside>}
 
         {/* editor */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -264,13 +254,21 @@ export function Shell({
             <span>{root}</span><span aria-hidden>›</span><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
             {crumb && <><span aria-hidden>›</span><span className="text-ink">{crumb}</span></>}
           </div>
-          <main className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-10 pt-2 md:px-6 lg:px-10">
+          <main className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-10 pt-2 md:px-6 lg:px-10">
             <div className="mx-auto max-w-[88rem]">{children}</div>
           </main>
         </div>
 
         {/* sidebar kanan */}
-        {asideOpen && aside && <aside className="fixed bottom-6 right-0 top-14 z-40 flex w-[90vw] max-w-96 flex-col overflow-y-auto border-l border-fog bg-chrome shadow-2xl md:static md:z-auto md:w-80 md:max-w-none md:shrink-0 md:overflow-visible md:shadow-none">{aside}</aside>}
+        {asideOpen && aside && <aside className="app-no-drag fixed inset-0 z-50 flex w-full flex-col overflow-y-auto bg-chrome md:static md:inset-auto md:z-auto md:w-80 md:shrink-0 md:overflow-visible">
+          <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 bg-chrome px-3 md:hidden">
+            <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={onAsideToggle} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
+              <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+            </button>
+            <h2 className="truncate text-2xl font-bold">{asideLabel ?? SIDE_LABEL_SHORT.right[lang]}</h2>
+          </header>
+          {aside}
+        </aside>}
       </div>
 
 
@@ -363,6 +361,7 @@ function ProfileRow({ icon, label, onClick, current = false, hint, disabled = fa
   );
 }
 
+const SIDE_LABEL_SHORT = { left: { en: "Calendar & summary", id: "Kalender & ringkasan" }, right: { en: "Suggestions", id: "Saran" } } as const;
 const SIDE_LABEL = {
   left: { en: "Toggle left sidebar", id: "Tampilkan/sembunyikan sidebar kiri" },
   right: { en: "Toggle right sidebar", id: "Tampilkan/sembunyikan sidebar kanan" },

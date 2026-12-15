@@ -2,7 +2,7 @@ import JSZip from "jszip";
 import { cleanFinance } from "../../server/finance-clean.ts";
 import { BRAND } from "@/lib/brand";
 import { kv } from "./idb";
-import { DEVICE_ROOT, deviceHandle, deviceStoreAvailable, isDeviceKey, requestPersist } from "./idbfs";
+import { DEVICE_ROOT, deviceHandle, deviceRoot, deviceStoreAvailable, isDeviceKey, requestPersist } from "./idbfs";
 
 // Versi WEB: pengganti server lokal (server/api.ts + server/vault.ts). Vault tetap sebuah FOLDER dengan isi yang sama
 // (kasbook.json · finance.json · settings.json · backups/ · invoices/), dibaca & ditulis lewat File System Access API
@@ -121,7 +121,7 @@ async function remember(v: VaultInfo) {
 }
 
 async function openVault(path: unknown, ask = true): Promise<VaultInfo> {
-  if (path === DEVICE_ROOT) throw fail("“Perangkat ini” adalah tempat penyimpanan, bukan vault. Buka vault dari daftar terakhir, atau buat/ambil dari Drive.");
+  if (path === DEVICE_ROOT) throw fail("“Perangkat ini” adalah tempat penyimpanan, bukan vault. Pilih vault yang tersimpan di perangkat ini dari daftar Terakhir, atau buat/ambil dari Drive.");
   const h = typeof path === "string" ? await getHandle(path) : null;
   if (!h) throw fail("Folder tidak ditemukan. Pilih folder vault lagi lewat tombol Telusuri/Buka.");
   if (!(await permit(h, ask))) throw fail("Izin akses folder ditolak. Klik lagi dan pilih “Izinkan”.");
@@ -153,6 +153,20 @@ async function createVault(parent: unknown, rawName: unknown): Promise<VaultInfo
   return openVault(key);
 }
 
+/** Vault yang tersimpan di cache perangkat (folder berisi finance.json/kasbook.json di bawah "Perangkat ini"), walau entrinya sudah hilang dari daftar terakhir. */
+async function deviceVaults(): Promise<{ path: string; name: string }[]> {
+  if (!deviceStoreAvailable()) return [];
+  const out: { path: string; name: string }[] = [];
+  try {
+    for await (const [n, e] of deviceRoot().entries()) {
+      if (e.kind !== "directory") continue;
+      const d = e as unknown as Dir;
+      if ((await readFile(d, DATA)) || (await readFile(d, MARKER))) out.push({ path: `${DEVICE_ROOT}/${n}`, name: (await readMarker(d))?.name ?? n });
+    }
+  } catch { /* cache tak terbaca → daftar terakhir saja */ }
+  return out;
+}
+
 async function state() {
   const c = await readConfig();
   if (!booted) {
@@ -166,7 +180,12 @@ async function state() {
   return {
     current: current ? { id: current.id, name: current.name, path: current.path } : null,
     autoOpenLast: c.autoOpenLast, renameNotice: false,
-    recent: c.recent.map((r) => ({ ...r, missing: false })), defaultParent: deviceOnly ? DEVICE_ROOT : "", sep: "/",
+    // HP: vault di cache perangkat yang tak ada di daftar terakhir ikut ditampilkan (supaya tetap bisa dibuka)
+    recent: [
+      ...c.recent.map((r) => ({ ...r, missing: false })),
+      ...(deviceOnly ? (await deviceVaults()).filter((v) => !c.recent.some((r) => r.path === v.path)).map((v) => ({ ...v, openedAt: "", missing: false })) : []),
+    ],
+    defaultParent: deviceOnly ? DEVICE_ROOT : "", sep: "/",
   };
 }
 

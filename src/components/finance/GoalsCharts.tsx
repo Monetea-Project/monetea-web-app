@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
+import { InfoNote } from "@/components/finance/InfoNote";
 import { shiftYm } from "@/lib/finance";
 import { ymDiff, type GoalRow } from "@/lib/finance-goals";
 import { LANG_HTML } from "@/lib/i18n";
@@ -226,14 +227,14 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
           );
         })}
       </div>
-      <div className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-umber">
+      <InfoNote title={L({ en: "Legend", id: "Legenda" })} label={L({ en: "Legend", id: "Legenda" })} className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-umber">
         <span className="flex items-center gap-1.5"><Ecg kind="normal" beat={BEAT.lead} className="inline-block h-4 w-9 text-olive" />{L({ en: "Being funded (fast beat)", id: "Sedang diisi (detak cepat)" })}</span>
         <span className="flex items-center gap-1.5"><Ecg kind="normal" beat={BEAT.queued} className="inline-block h-4 w-9 text-olive opacity-60" />{L({ en: "Queued (slow beat)", id: "Antre (detak pelan)" })}</span>
         <span className="flex items-center gap-1.5"><Ecg kind="irregular" beat={BEAT.lead} className="inline-block h-4 w-9 text-red-800" />{L({ en: "Misses deadline (irregular)", id: "Meleset dari tenggat (tak teratur)" })}</span>
         <span className="flex items-center gap-1.5"><Ecg kind="flat" className="inline-block h-4 w-9 text-red-800" />{L({ en: "Stopped — no surplus", id: "Berhenti — tidak ada surplus" })}</span>
         <span className="flex items-center gap-1.5"><Ecg kind="normal" className="inline-block h-4 w-9 text-umber" />{L({ en: "No deadline", id: "Tanpa tenggat" })}</span>
         <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-[3px] rounded bg-ink" />{L({ en: "Deadline", id: "Tenggat" })}</span>
-      </div>
+      </InfoNote>
     </div>
   );
 }

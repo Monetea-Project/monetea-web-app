@@ -412,13 +412,13 @@ main .border:has(> table) { border: 0; align-self: start; }
 
 /* Tabel anggaran (Ringkasan Arus Kas) di HP: lebih rapat supaya Anggaran · Aktual · Selisih muat tanpa geser */
 @media (max-width: 767px) {
-  .budget-tbl { font-size: 12px; }
-  .budget-tbl th, .budget-tbl td { padding-inline: 0.25rem; white-space: nowrap; }
-  .budget-tbl th:first-child, .budget-tbl td:first-child { white-space: normal; padding-left: 0.5rem; }
-  .budget-tbl td:first-child.pl-6 { padding-left: 1rem; }
-  .budget-tbl td:first-child.pl-10 { padding-left: 1.25rem; }
+  .budget-tbl { font-size: 11.5px; }
+  .budget-tbl th, .budget-tbl td { padding-inline: 0.2rem; white-space: nowrap; }
+  .budget-tbl th:first-child, .budget-tbl td:first-child { white-space: normal; padding-left: 0.4rem; overflow-wrap: anywhere; }
+  .budget-tbl td:first-child.pl-6 { padding-left: 0.8rem; }
+  .budget-tbl td:first-child.pl-10 { padding-left: 1rem; }
   .budget-tbl tr > td { padding-block: 0.2rem; }
-  .budget-tbl tbody tr:last-child > td:last-child, .budget-tbl th:last-child, .budget-tbl td:last-child { padding-right: 0.5rem; }
+  .budget-tbl th:last-child, .budget-tbl td:last-child { padding-right: 0.4rem; }
 }
 
 /* Form catat transaksi di HP / layar sempit (<768px, tampil sebagai pop-up): semua kolom SATU baris penuh, rapi dan mudah diketuk

@@ -31,10 +31,10 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
   const hot = items.find((x) => x.key === on);
 
   return (
-    <div className="border border-fog p-4">
+    <div className="border border-fog p-4 max-md:p-3">
       <p className="kicker !text-[0.62rem] flex justify-between"><span>{title}</span><span className="normal-case tracking-normal">{note}</span></p>
-      <div className="mt-3 grid items-center gap-6 md:grid-cols-[auto_1fr]">
-        <div className="relative mx-auto aspect-square w-[clamp(14.25rem,calc((100svh-30rem)*0.889),32rem)] max-w-full">
+      <div className="mt-3 grid min-w-0 items-center gap-6 max-md:mt-2 max-md:gap-3 md:grid-cols-[auto_1fr]">
+        <div className="relative mx-auto aspect-square w-[clamp(14.25rem,calc((100svh-30rem)*0.889),32rem)] max-w-full max-md:w-44">
           <svg viewBox="0 0 200 200" className="size-full -rotate-90" role="img" aria-label={title}>
             <circle cx={100} cy={100} r={R} fill="none" stroke="currentColor" strokeWidth={SW} className="text-fog/40" />
             {arcs.map(({ x, dash, offset }) => (
@@ -54,9 +54,9 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
               </circle>
             ))}
           </svg>
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-10 text-center">
-            <span className="text-base leading-tight text-umber">{hot ? hot.label : totalLabel}</span>
-            <span className="mt-1 text-2xl font-bold tabular-nums">{money(hot ? hot.value : total)}</span>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-10 text-center max-md:px-8">
+            <span className="text-base leading-tight text-umber max-md:text-xs">{hot ? hot.label : totalLabel}</span>
+            <span className="mt-1 text-2xl font-bold tabular-nums max-md:text-base">{money(hot ? hot.value : total)}</span>
             {hot && <span className="text-base tabular-nums text-umber">{pct(total > 0 ? hot.value / total : 0)}</span>}
           </div>
         </div>
@@ -67,16 +67,16 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
               key={x.key}
               onMouseEnter={() => setOn(x.key)}
               onMouseLeave={() => setOn(null)}
-              className={`grid grid-cols-[auto_1fr_auto] gap-x-3 py-2.5 transition-opacity first:pt-0 last:pb-0 ${on && on !== x.key ? "opacity-45" : ""}`}
+              className={`grid grid-cols-[auto_1fr_auto] gap-x-3 py-2.5 transition-opacity max-md:items-center max-md:py-1.5 first:pt-0 last:pb-0 ${on && on !== x.key ? "opacity-45" : ""}`}
             >
-              <span aria-hidden className="mt-1 size-2.5 rounded-sm" style={{ background: x.color }} />
+              <span aria-hidden className="mt-1 size-2.5 max-md:mt-0 rounded-sm" style={{ background: x.color }} />
               <div className="min-w-0">
-                <p className="text-sm font-semibold">
+                <p className="text-sm font-semibold max-md:truncate">
                   {x.label} <span className="font-normal text-umber">· {posLabel(x.count)}</span>
                 </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-umber">{x.desc}</p>
+                <p className="mt-0.5 text-xs leading-relaxed text-umber max-md:hidden">{x.desc}</p>
               </div>
-              <div className="text-right tabular-nums">
+              <div className="whitespace-nowrap text-right tabular-nums">
                 <p className="text-sm font-bold">{money(x.value)}</p>
                 <p className="text-xs text-umber">{pct(share)}</p>
               </div>

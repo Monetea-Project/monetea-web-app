@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from 
 import type { DictKey } from "@/lib/i18n";
 import { parseRupiah } from "@/lib/finance";
 import { GoalsCharts } from "@/components/finance/GoalsCharts";
+import { InfoNote } from "@/components/finance/InfoNote";
+import { useLang } from "@/components/i18n/lang-context";
 import { moveGoal, planGoals, type Goal, type GoalRow, type GoalStatus } from "@/lib/finance-goals";
 
 // Tab TUJUAN KEUANGAN: ringkasan kas bebas & surplus → tab Semua/Berjalan/Tercapai → toolbar (cari, filter status,
@@ -43,6 +45,7 @@ const S_DOT: Record<GoalStatus, string> = { covered: "bg-olive", ontrack: "bg-br
 const blankForm = { name: "", note: "", amount: "", target: "" };
 
 export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goals, onChange, cash, surplus, useInv, onUseInv }: Props) {
+  const { lang } = useLang();
   const [tab, setTab] = useState<TabId>("all");
   const [q, setQ] = useState("");
   const [show, setShow] = useState<Record<GoalStatus, boolean>>({ covered: true, ontrack: true, off: true, open: true, done: true });
@@ -279,26 +282,28 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       </div>
       {/* dasar perkiraan: kenapa kolom Estimasi berisi tanggal (atau belum) */}
       {active.some((r) => r.status !== "covered") && (
-        <p className={`mt-3 text-xs leading-relaxed ${surplus.months.length && surplus.avg <= 0 ? "text-red-800" : "text-umber"}`}>
+        <InfoNote title={lang === "id" ? "Dasar perkiraan" : "Estimate basis"} label={lang === "id" ? "Dasar perkiraan" : "Estimate basis"} className={`mt-3 text-xs leading-relaxed ${surplus.months.length && surplus.avg <= 0 ? "text-red-800" : "text-umber"}`}><p>
           {!surplus.months.length
             ? t["fin.g.etaNone"]
             : t[surplus.avg > 0 ? "fin.g.etaBasis" : "fin.g.etaWait"]
                 .replace("{x}", money(surplus.avg))
                 .replace("{n}", String(surplus.months.length))
                 .replace("{r}", surplusRange)}
-        </p>
+        </p></InfoNote>
       )}
 
-      {/* cara hitung */}
-      <div className="mt-10"><div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.how"]}</h2></div></div>
-      <div className="grid gap-4 bg-chrome p-5 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
-        {(["1", "2", "3"] as const).map((n) => (
-          <div key={n}>
-            <p className="text-[13px] font-bold">{t[`fin.g.how${n}t`]}</p>
-            <p className="mt-1 text-[13px] leading-relaxed text-umber">{t[`fin.g.how${n}`]}</p>
-          </div>
-        ))}
-      </div>
+      {/* cara hitung (HP: tombol ⓘ → pop-up) */}
+      <InfoNote title={t["fin.g.sec.how"]} label={t["fin.g.sec.how"]}>
+        <div className="mt-10 max-md:mt-0"><div className="mb-3 border-b-2 border-fog pb-1 max-md:hidden"><h2 className="type-title-lg font-display">{t["fin.g.sec.how"]}</h2></div></div>
+        <div className="grid gap-4 bg-chrome p-5 max-md:p-0 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
+          {(["1", "2", "3"] as const).map((n) => (
+            <div key={n}>
+              <p className="text-[13px] font-bold">{t[`fin.g.how${n}t`]}</p>
+              <p className="mt-1 text-[13px] leading-relaxed text-umber">{t[`fin.g.how${n}`]}</p>
+            </div>
+          ))}
+        </div>
+      </InfoNote>
     </section>
   );
 }
