@@ -239,6 +239,46 @@ export async function backupZip(): Promise<{ name: string; blob: Blob }> {
   return { name: `${cleanName(current?.name) || BRAND}-backup-${stamp}.zip`, blob: await zip.generateAsync({ type: "blob", compression: "DEFLATE" }) };
 }
 
+// ── sinkronisasi (dipakai src/web/gdrive.ts) ──
+/** Data keuangan vault aktif apa adanya (untuk usulan perubahan). */
+export async function readFinanceRaw(): Promise<Record<string, unknown>> {
+  try { return JSON.parse((await readText(vault(), DATA)) ?? "") as Record<string, unknown>; } catch { return { transactions: [] }; }
+}
+/** Tulis data keuangan (dirapikan cleanFinance) tanpa pengaman baseRev: hanya dipakai setelah pengguna menyetujui usulan. */
+export async function writeFinanceRaw(data: unknown): Promise<void> {
+  const dir = vault();
+  await dailyBackup(dir);
+  await writeFile(dir, DATA, JSON.stringify(cleanFinance(data), null, 2) + "\n");
+}
+export const currentVaultKey = () => current?.path ?? "";
+export const currentVaultName = () => current?.name ?? "";
+
+/** Sidik jari finance.json vault aktif (pembanding sinkronisasi). Kosong bila berkas belum ada. */
+export async function dataRev(): Promise<string> {
+  const f = await readFile(vault(), DATA);
+  if (!f) return "";
+  const h = await crypto.subtle.digest("SHA-1", await f.arrayBuffer());
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** Timpa isi vault AKTIF dengan isi sebuah .zip (penanda vault tidak diubah). */
+export async function applyZipInPlace(buf: ArrayBuffer): Promise<void> {
+  const zip = await JSZip.loadAsync(buf);
+  const data = zip.file(DATA);
+  if (!data) throw fail("Berkas dari Drive bukan data Monetea (tidak ada finance.json).");
+  const json = await data.async("string");
+  try { JSON.parse(json); } catch { throw fail("finance.json dari Drive rusak. Data lokal tidak diubah."); }
+  const dir = vault();
+  await writeFile(dir, DATA, json);
+  const settings = zip.file(SETTINGS);
+  if (settings) await writeFile(dir, SETTINGS, await settings.async("string"));
+  for (const e of Object.values(zip.files)) {
+    const m = /^invoices\/([^/]+)$/.exec(e.name);
+    if (e.dir || !m || safeInvoiceName(m[1]) !== m[1] || !INVOICE_MIME[extOf(m[1])]) continue;
+    await writeFile((await subdir(dir, INVOICES, true))!, m[1], await e.async("uint8array"));
+  }
+}
+
 async function restoreZip(base64: unknown, parent: unknown, rawName: unknown): Promise<VaultInfo> {
   if (typeof base64 !== "string" || !base64) throw fail("Berkas backup kosong.");
   const name = cleanName(rawName);

@@ -1,5 +1,6 @@
 // Pemanggil API vault (server/vault.ts) + jembatan desktop (electron/preload.ts).
 import { BRAND } from "@/lib/brand";
+import type { SyncChoice, SyncResult, SyncStatus } from "@/lib/sync";
 
 export type Vault = { id: string; name: string; path: string };
 export type RecentVault = { path: string; name: string; openedAt: string; missing: boolean };
@@ -54,7 +55,8 @@ export const vaultApi = {
   },
 };
 
-export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; lastBackupAt: string; clientId?: string; builtin?: boolean };
+export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; lastBackupAt: string; clientId?: string; builtin?: boolean; canReadChanges?: boolean; snapshot?: boolean };
+export type PendingChange = { fileId: string; name: string; id: string; note: string; createdAt: string; error?: string; items: { index: number; text: string; error?: string }[] };
 /** Backup ke Google Drive (server/gdrive.ts). */
 export const gdriveApi = {
   status: async (): Promise<GDriveStatus> => {
@@ -66,6 +68,20 @@ export const gdriveApi = {
   connect: async () => (await post<{ url: string }>("/gdrive/connect")).url,
   backupNow: async () => (await post<{ name: string }>("/gdrive/backup")).name,
   disconnect: () => post<object>("/gdrive/disconnect"),
+  syncStatus: async (): Promise<SyncStatus> => {
+    const j = (await (await fetch("/api/gdrive/sync/status")).json()) as Res<{ status: SyncStatus }>;
+    if (!j.ok) throw new Error(j.message);
+    return j.status;
+  },
+  changes: async (lang: string): Promise<PendingChange[]> => {
+    const j = (await (await fetch(`/api/gdrive/changes?lang=${lang === "en" ? "en" : "id"}`)).json()) as Res<{ changes: PendingChange[] }>;
+    if (!j.ok) throw new Error(j.message);
+    return j.changes;
+  },
+  applyChanges: (items: { fileId: string; indexes: number[] }[], dismiss: string[]) =>
+    post<{ applied: number; sync: SyncResult | null; syncError?: string }>("/gdrive/changes/apply", { items, dismiss }),
+  setSnapshot: (on: boolean) => post<object>("/gdrive/snapshot", { on }),
+  sync: async (choice?: SyncChoice) => (await post<{ result: SyncResult }>("/gdrive/sync", { choice })).result,
 };
 
 /** Versi web (`vite --mode web`): server lokal diganti src/web/api.ts, vault dibaca lewat File System Access API. */

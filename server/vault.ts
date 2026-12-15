@@ -1,8 +1,10 @@
+import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import JSZip from "jszip";
 import { BRAND } from "../src/lib/brand.ts";
+import type { SyncLink } from "../src/lib/sync.ts";
 
 // ── VAULT ──
 // Satu vault = satu FOLDER berisi semua data satu buku keuangan → backup cukup menyalin folder itu.
@@ -32,7 +34,7 @@ export type VaultInfo = { id: string; name: string; path: string };
 type Recent = { path: string; name: string; openedAt: string };
 // renameNoticeSeen: sambutan "Kasbook sekarang bernama Monetea" sudah dilihat (atau tidak perlu: pemasangan baru)
 // gdrive: sambungan Google Drive (server/gdrive.ts); disimpan di konfigurasi APLIKASI, bukan di vault, supaya token tidak ikut ter-zip
-export type GDriveConfig = { clientId: string; clientSecret: string; refreshToken?: string; email?: string; lastBackupAt?: string };
+export type GDriveConfig = { clientId: string; clientSecret: string; refreshToken?: string; email?: string; lastBackupAt?: string; sync?: Record<string, SyncLink>; readScope?: boolean; snapshot?: boolean; applied?: Record<string, string[]> };
 type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean; renameNoticeSeen?: boolean; gdrive?: GDriveConfig };
 
 /** Folder konfigurasi aplikasi. Env baru MONETEA_CONFIG_DIR; nama lama KASBOOK_CONFIG_DIR tetap diterima (KOMPATIBILITAS).
@@ -319,4 +321,29 @@ export async function restoreZip(base64: unknown, parent: unknown, rawName: unkn
   }
   writeMarker(dir, name); // id baru: hasil pulihan = vault tersendiri
   return openVault(dir);
+}
+
+/** Sidik jari finance.json vault aktif (pembanding sinkronisasi). Kosong bila berkas belum ada. */
+export function dataRev(): string {
+  const f = path.join(vaultDir(), DATA);
+  return existsSync(f) ? createHash("sha1").update(readFileSync(f)).digest("hex") : "";
+}
+
+/** Timpa isi vault AKTIF dengan isi sebuah backup/sinkron .zip (penanda vault tidak diubah). Dipakai "Ambil dari Drive". */
+export async function applyZipInPlace(buf: Buffer): Promise<void> {
+  const zip = await JSZip.loadAsync(buf);
+  const data = zip.file(DATA);
+  if (!data) throw new Error("Berkas dari Drive bukan data Monetea (tidak ada finance.json).");
+  const json = await data.async("string");
+  try { JSON.parse(json); } catch { throw new Error("finance.json dari Drive rusak. Data lokal tidak diubah."); }
+  const dir = vaultDir();
+  writeFileSync(path.join(dir, DATA), json);
+  const settings = zip.file(SETTINGS);
+  if (settings) writeFileSync(path.join(dir, SETTINGS), await settings.async("string"));
+  for (const e of Object.values(zip.files)) {
+    const m = /^invoices\/([^/]+)$/.exec(e.name);
+    if (e.dir || !m || safeInvoiceName(m[1]) !== m[1] || !INVOICE_MIME[path.extname(m[1]).toLowerCase()]) continue;
+    mkdirSync(path.join(dir, INVOICES), { recursive: true });
+    writeFileSync(path.join(dir, INVOICES, m[1]), await e.async("nodebuffer"));
+  }
 }

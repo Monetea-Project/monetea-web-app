@@ -1,10 +1,18 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { BRAND } from "../src/lib/brand.ts";
-import { backupZip, readGDrive, writeGDrive, type GDriveConfig } from "./vault.ts";
+import os from "node:os";
+import path from "node:path";
+import { applyOps, checkOps, CHANGE_FILE_PREFIX, describeOp, parseChangeFile, type ChangeOp } from "../src/lib/changes.ts";
+import type { FinanceTx } from "../src/lib/finance.ts";
+import { decideSync, type RemoteInfo, type SyncChoice, type SyncLink, type SyncResult, type SyncStatus } from "../src/lib/sync.ts";
+import { cleanFinance } from "./finance-clean.ts";
+import { applyZipInPlace, backupZip, dataRev, readGDrive, vaultDir, writeGDrive, type GDriveConfig } from "./vault.ts";
 
 // Backup vault ke Google Drive pengguna. OAuth 2.0 "Desktop app" + PKCE, redirect loopback ke server lokal ini.
 // Scope drive.file: aplikasi hanya bisa menyentuh berkas/folder buatannya sendiri. Token disimpan di config aplikasi.
-const SCOPE = "https://www.googleapis.com/auth/drive.file openid email";
+// drive.readonly: agar app bisa MEMBACA berkas perubahan yang dibuat Claude lewat konektor Drive (berkas itu bukan buatan app, jadi drive.file saja tidak melihatnya). Menulis tetap hanya berkas buatan app.
+const SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly openid email";
 const FOLDER = `${BRAND} Backup`;
 const KEEP = 14;
 const b64u = (b: Buffer) => b.toString("base64url");
@@ -14,7 +22,7 @@ const pending = new Map<string, Pending>(); // state → data login yang sedang 
 
 export function gdriveStatus() {
   const g = readGDrive();
-  return { hasClient: !!g?.clientId && !!g?.clientSecret, connected: !!g?.refreshToken, email: g?.email ?? "", lastBackupAt: g?.lastBackupAt ?? "" };
+  return { hasClient: !!g?.clientId && !!g?.clientSecret, connected: !!g?.refreshToken, email: g?.email ?? "", lastBackupAt: g?.lastBackupAt ?? "", canReadChanges: !!g?.readScope, snapshot: !!g?.snapshot };
 }
 
 export function gdriveSaveClient(clientId: unknown, clientSecret: unknown) {
@@ -42,11 +50,11 @@ export function gdriveAuthUrl(origin: string): string {
   return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
-async function tokenCall(params: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; id_token?: string }> {
+async function tokenCall(params: Record<string, string>): Promise<{ access_token: string; refresh_token?: string; id_token?: string; scope?: string }> {
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams(params) });
-  const j = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; id_token?: string; error?: string; error_description?: string };
+  const j = (await r.json().catch(() => ({}))) as { access_token?: string; refresh_token?: string; id_token?: string; scope?: string; error?: string; error_description?: string };
   if (!r.ok || !j.access_token) throw new Error(`Google menolak: ${j.error_description ?? j.error ?? r.status}`);
-  return j as { access_token: string; refresh_token?: string; id_token?: string };
+  return j as { access_token: string; refresh_token?: string; id_token?: string; scope?: string };
 }
 
 export async function gdriveCallback(code: string, state: string) {
@@ -58,7 +66,7 @@ export async function gdriveCallback(code: string, state: string) {
   if (!t.refresh_token) throw new Error("Google tidak memberi izin akses offline. Ulangi dan setujui semua izin.");
   let email = "";
   try { email = (JSON.parse(Buffer.from((t.id_token ?? "").split(".")[1] ?? "", "base64url").toString()) as { email?: string }).email ?? ""; } catch { /* email hanya tampilan */ }
-  const next: GDriveConfig = { clientId: g.clientId, clientSecret: g.clientSecret, refreshToken: t.refresh_token, email };
+  const next: GDriveConfig = { clientId: g.clientId, clientSecret: g.clientSecret, refreshToken: t.refresh_token, email, readScope: (t.scope ?? "").includes("drive.readonly"), ...(g.sync ? { sync: g.sync } : {}), ...(g.applied ? { applied: g.applied } : {}), ...(g.snapshot ? { snapshot: true } : {}) };
   writeGDrive(next);
 }
 
@@ -86,12 +94,12 @@ async function drive<T>(tok: string, url: string, init: RequestInit = {}): Promi
   return (r.status === 204 ? {} : await r.json()) as T;
 }
 
-async function folderId(tok: string): Promise<string> {
-  const q = encodeURIComponent(`mimeType='application/vnd.google-apps.folder' and name='${FOLDER}' and trashed=false`);
+async function folderId(tok: string, folder = FOLDER): Promise<string> {
+  const q = encodeURIComponent(`mimeType='application/vnd.google-apps.folder' and name='${folder}' and trashed=false`);
   const found = await drive<{ files: { id: string }[] }>(tok, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&spaces=drive`);
   if (found.files[0]) return found.files[0].id;
   const made = await drive<{ id: string }>(tok, "https://www.googleapis.com/drive/v3/files?fields=id", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: FOLDER, mimeType: "application/vnd.google-apps.folder" }),
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: folder, mimeType: "application/vnd.google-apps.folder" }),
   });
   return made.id;
 }
@@ -134,4 +142,247 @@ export function gdriveAutoDaily() {
   if (!g?.refreshToken || running) return;
   if (g.lastBackupAt && g.lastBackupAt.slice(0, 10) === new Date().toISOString().slice(0, 10)) return;
   void gdriveBackupNow().catch((e) => console.warn("[gdrive] backup otomatis gagal:", e instanceof Error ? e.message : e));
+}
+
+// ── Sinkronisasi dua arah (model Dapodik) ──
+// Satu berkas per vault di folder "Monetea Sync" (terpisah dari folder backup supaya tidak ikut terhapus oleh aturan "14 terakhir").
+// Aturan keputusan ada di src/lib/sync.ts. Konflik tidak pernah diselesaikan diam-diam: pengguna memilih.
+const SYNC_FOLDER = `${BRAND} Sync`;
+const syncFileName = () => `${path.basename(vaultDir())}.sync.zip`;
+type DriveFile = { id: string; modifiedTime?: string; appProperties?: { dataRev?: string; device?: string } };
+const FIELDS = "id,modifiedTime,appProperties";
+const toRemote = (f: DriveFile): RemoteInfo => ({ fileId: f.id, dataRev: f.appProperties?.dataRev ?? "", modifiedTime: f.modifiedTime ?? "", device: f.appProperties?.device ?? "" });
+
+const readLink = (): SyncLink | null => readGDrive()?.sync?.[vaultDir()] ?? null;
+function writeLink(link: SyncLink) {
+  const g = readGDrive();
+  if (g) writeGDrive({ ...g, sync: { ...g.sync, [vaultDir()]: link } });
+}
+
+async function findRemote(tok: string, parent: string, link: SyncLink | null): Promise<RemoteInfo | null> {
+  if (link) {
+    try {
+      const f = await drive<DriveFile & { trashed?: boolean }>(tok, `https://www.googleapis.com/drive/v3/files/${link.fileId}?fields=${FIELDS},trashed`);
+      if (!f.trashed) return toRemote(f);
+    } catch { /* berkas hilang di Drive → cari lagi berdasarkan nama */ }
+  }
+  const q = encodeURIComponent(`'${parent}' in parents and name='${syncFileName().replace(/'/g, "\\'")}' and trashed=false`);
+  const list = await drive<{ files: DriveFile[] }>(tok, `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=modifiedTime desc&pageSize=1&fields=files(${FIELDS})`);
+  return list.files[0] ? toRemote(list.files[0]) : null;
+}
+
+async function upload(tok: string, parent: string, existingId: string | null): Promise<RemoteInfo> {
+  const rev = dataRev();
+  const { buf } = await backupZip();
+  const appProperties = { dataRev: rev, device: os.hostname() };
+  const boundary = `m${randomBytes(8).toString("hex")}`;
+  const meta = JSON.stringify(existingId ? { appProperties } : { name: syncFileName(), parents: [parent], appProperties });
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/zip\r\n\r\n`),
+    buf,
+    Buffer.from(`\r\n--${boundary}--`),
+  ]);
+  const url = existingId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart&fields=${FIELDS}`
+    : `https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=${FIELDS}`;
+  const f = await drive<DriveFile>(tok, url, { method: existingId ? "PATCH" : "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+  return toRemote(f);
+}
+
+async function download(tok: string, fileId: string): Promise<Buffer> {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, { headers: { Authorization: `Bearer ${tok}` } });
+  if (!r.ok) throw new Error(`Google Drive: gagal mengambil berkas (${r.status}).`);
+  return Buffer.from(await r.arrayBuffer());
+}
+
+export async function gdriveSyncStatus(): Promise<SyncStatus> {
+  const g = readGDrive();
+  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
+  const tok = await accessToken(g);
+  const link = readLink();
+  const remote = await findRemote(tok, await folderId(tok, SYNC_FOLDER), link);
+  const state = decideSync(dataRev(), link, remote);
+  return { state, ...(remote ? { remote: { at: remote.modifiedTime, device: remote.device } } : {}), ...(link ? { lastSyncAt: link.at } : {}) };
+}
+
+let syncing = false;
+/** Jalankan sinkron. Bila konflik dan `choice` belum diberikan → kembalikan action "conflict" tanpa mengubah apa pun. */
+async function syncCore(choice?: SyncChoice): Promise<SyncResult> {
+  const g = readGDrive();
+  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
+  if (syncing) throw new Error("Sinkronisasi sedang berjalan.");
+  syncing = true;
+  try {
+    const tok = await accessToken(g);
+    const parent = await folderId(tok, SYNC_FOLDER);
+    const link = readLink();
+    const remote = await findRemote(tok, parent, link);
+    const state = decideSync(dataRev(), link, remote);
+    const now = () => new Date().toISOString();
+    const push = async () => {
+      const r = await upload(tok, parent, remote?.fileId ?? null);
+      const rev = dataRev();
+      writeLink({ fileId: r.fileId, localRev: rev, remoteRev: r.dataRev || rev, at: now() });
+      return { action: "uploaded" as const, at: now() };
+    };
+    const pull = async () => {
+      if (!remote) throw new Error("Belum ada data di Drive.");
+      const buf = await download(tok, remote.fileId);
+      await gdriveBackupNow(); // pengaman: salinan data lokal masuk ke folder backup sebelum ditimpa
+      await applyZipInPlace(buf);
+      writeLink({ fileId: remote.fileId, localRev: dataRev(), remoteRev: remote.dataRev, at: now() });
+      return { action: "downloaded" as const, at: now() };
+    };
+    if (state === "synced") return { action: "none", at: link?.at ?? now() };
+    if (state === "unlinked" || state === "local") return await push();
+    if (state === "remote") return await pull();
+    if (choice === "local") return await push();
+    if (choice === "remote") return await pull();
+    return { action: "conflict", remote: { at: remote?.modifiedTime ?? "", device: remote?.device ?? "" } };
+  } finally {
+    syncing = false;
+  }
+}
+
+/** Sinkron + (bila diaktifkan) perbarui snapshot teks untuk Claude. Kegagalan snapshot tidak menggagalkan sinkron. */
+export async function gdriveSync(choice?: SyncChoice): Promise<SyncResult> {
+  const r = await syncCore(choice);
+  if (r.action !== "conflict" && readGDrive()?.snapshot) await gdriveSnapshotNow().catch((e) => console.warn("[gdrive] snapshot gagal:", e instanceof Error ? e.message : e));
+  return r;
+}
+
+// ── Perubahan yang diusulkan Claude (src/lib/changes.ts) ──
+// Claude MEMBUAT berkas "monetea-perubahan-*.json" di Drive pengguna; app hanya membaca, memvalidasi, menampilkan pratinjau,
+// dan menerapkan yang disetujui pengguna. Berkas yang sudah diproses dicatat di config aplikasi (bukan di vault).
+const SNAPSHOT_MAX_TX = 400;
+const readFinanceFile = (): Record<string, unknown> => {
+  const f = path.join(vaultDir(), "finance.json");
+  return existsSync(f) ? (JSON.parse(readFileSync(f, "utf-8")) as Record<string, unknown>) : { transactions: [] };
+};
+const appliedIds = (): string[] => readGDrive()?.applied?.[vaultDir()] ?? [];
+function markApplied(fileIds: string[]) {
+  const g = readGDrive();
+  if (!g) return;
+  const cur = appliedIds();
+  writeGDrive({ ...g, applied: { ...g.applied, [vaultDir()]: [...new Set([...cur, ...fileIds])].slice(-500) } });
+}
+const posIds = (d: Record<string, unknown>): Set<string> =>
+  new Set(((Array.isArray(d.balances) ? d.balances : []) as { pid?: unknown; id?: unknown }[]).map((b) => String(b.pid ?? b.id ?? "")).filter(Boolean));
+
+export type PendingChange = { fileId: string; name: string; id: string; note: string; createdAt: string; error?: string; items: { index: number; text: string; error?: string }[] };
+
+async function downloadText(tok: string, fileId: string): Promise<string> {
+  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media`, { headers: { Authorization: `Bearer ${tok}` } });
+  if (!r.ok) throw new Error(`Google Drive: gagal membaca berkas (${r.status}).`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > 500_000) throw new Error("Berkas perubahan terlalu besar.");
+  return buf.toString("utf-8");
+}
+
+/** Cari berkas perubahan yang belum diproses untuk vault aktif, sudah divalidasi. */
+export async function gdriveChanges(lang: "id" | "en" = "id"): Promise<PendingChange[]> {
+  const g = readGDrive();
+  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
+  if (!g.readScope) throw new Error("Izin membaca Drive belum diberikan. Putuskan lalu hubungkan ulang.");
+  const tok = await accessToken(g);
+  const q = encodeURIComponent(`name contains '${CHANGE_FILE_PREFIX}' and trashed=false and mimeType!='application/vnd.google-apps.folder'`);
+  const list = await drive<{ files: { id: string; name: string }[] }>(tok, `https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime desc&pageSize=30&fields=files(id,name)`);
+  const done = new Set(appliedIds());
+  const data = readFinanceFile();
+  const txs = (Array.isArray(data.transactions) ? data.transactions : []) as FinanceTx[];
+  const vaultName = path.basename(vaultDir()).toLowerCase();
+  const out: PendingChange[] = [];
+  for (const f of list.files) {
+    if (done.has(f.id) || !f.name.toLowerCase().endsWith(".json")) continue;
+    let raw: unknown;
+    try { raw = JSON.parse(await downloadText(tok, f.id)); } catch (e) {
+      out.push({ fileId: f.id, name: f.name, id: "", note: "", createdAt: "", error: e instanceof Error ? e.message : "Berkas tidak terbaca.", items: [] });
+      continue;
+    }
+    const pf = parseChangeFile(raw);
+    if (typeof pf === "string") { out.push({ fileId: f.id, name: f.name, id: "", note: "", createdAt: "", error: pf, items: [] }); continue; }
+    if (pf.vault.toLowerCase() !== vaultName) continue; // untuk vault lain
+    const checks = checkOps(pf.ops, txs, { pids: posIds(data) });
+    out.push({
+      fileId: f.id, name: f.name, id: pf.id, note: pf.note, createdAt: pf.createdAt,
+      items: checks.map((c) => ({ index: c.index, text: c.op ? describeOp(c.op, txs, lang) : `#${c.index + 1}`, ...(c.error ? { error: c.error } : {}) })),
+    });
+  }
+  return out;
+}
+
+/** Terapkan usulan yang DISETUJUI (per berkas: indeks usulan). Berkas dari `dismiss` hanya ditandai selesai. Validasi diulang dari nol. */
+export async function gdriveApplyChanges(approved: { fileId: string; indexes: number[] }[], dismiss: string[]): Promise<{ applied: number; sync: SyncResult | null; syncError?: string }> {
+  const g = readGDrive();
+  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
+  const tok = await accessToken(g);
+  const data = readFinanceFile();
+  const txs = (Array.isArray(data.transactions) ? data.transactions : []) as FinanceTx[];
+  const pids = posIds(data);
+  const ops: ChangeOp[] = [];
+  const done = new Set(appliedIds());
+  const processed: string[] = [...dismiss];
+  for (const a of approved) {
+    if (done.has(a.fileId)) continue;
+    const pf = parseChangeFile(JSON.parse(await downloadText(tok, a.fileId)));
+    if (typeof pf === "string") throw new Error(pf);
+    if (pf.vault.toLowerCase() !== path.basename(vaultDir()).toLowerCase()) throw new Error("Berkas perubahan ini untuk vault lain.");
+    const pick = new Set(a.indexes);
+    for (const c of checkOps(pf.ops, txs, { pids })) if (pick.has(c.index) && c.op) ops.push(c.op);
+    processed.push(a.fileId);
+  }
+  if (ops.length) {
+    // validasi ulang sebagai satu rangkaian (usulan antar-berkas bisa saling bertabrakan)
+    const final = checkOps(ops, txs, { pids });
+    const bad = final.find((c) => c.error);
+    if (bad) throw new Error(`Usulan bertabrakan: ${bad.error}`);
+    await gdriveBackupNow(); // pengaman: data lokal tersimpan di folder backup sebelum diubah
+    const next = applyOps(txs, ops, { newId: () => randomUUID().slice(0, 12), now: () => new Date().toISOString() });
+    writeFileSync(path.join(vaultDir(), "finance.json"), JSON.stringify(cleanFinance({ ...data, transactions: next }), null, 2) + "\n");
+  }
+  markApplied(processed);
+  if (!ops.length) return { applied: 0, sync: null };
+  try { return { applied: ops.length, sync: await gdriveSync() }; } catch (e) { return { applied: ops.length, sync: null, syncError: e instanceof Error ? e.message : String(e) }; }
+}
+
+/** Unggah/perbarui snapshot teks (untuk dibaca Claude). Hanya data yang perlu: tanpa token dan pengaturan. */
+export async function gdriveSnapshotNow(): Promise<void> {
+  const g = readGDrive();
+  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
+  const tok = await accessToken(g);
+  const parent = await folderId(tok, SYNC_FOLDER);
+  const d = readFinanceFile();
+  const name = `monetea-snapshot-${path.basename(vaultDir())}.json`;
+  const latest = new Map<string, Record<string, unknown>>();
+  for (const b of (Array.isArray(d.balances) ? d.balances : []) as Record<string, unknown>[]) {
+    const k = String(b.pid ?? b.id);
+    const cur = latest.get(k);
+    if (!cur || String(b.ym) >= String(cur.ym)) latest.set(k, b);
+  }
+  const txs = ((Array.isArray(d.transactions) ? d.transactions : []) as FinanceTx[]).slice().sort((a, b) => b.date.localeCompare(a.date)).slice(0, SNAPSHOT_MAX_TX);
+  const snap = {
+    app: "monetea", kind: "snapshot", version: 1, vault: path.basename(vaultDir()), generatedAt: new Date().toISOString(),
+    howTo: `Hanya baca. Untuk mengusulkan perubahan, BUAT berkas baru bernama ${CHANGE_FILE_PREFIX}-<waktu>.json (lihat docs/CLAUDE-PERUBAHAN.md). Pakai id dari "transactions" untuk updateTx/deleteTx dan pid dari "positions" untuk from/to.`,
+    categories: [...new Set(txs.map((t) => t.category).filter(Boolean))].sort(),
+    positions: [...latest.values()], transactions: txs, dues: d.dues ?? [], goals: d.goals ?? [],
+  };
+  const q = encodeURIComponent(`'${parent}' in parents and name='${name.replace(/'/g, "\\'")}' and trashed=false`);
+  const found = await drive<{ files: { id: string }[] }>(tok, `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1&fields=files(id)`);
+  const existing = found.files[0]?.id;
+  const boundary = `m${randomBytes(8).toString("hex")}`;
+  const meta = JSON.stringify(existing ? {} : { name, parents: [parent] });
+  const body = Buffer.concat([
+    Buffer.from(`--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${meta}\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n`),
+    Buffer.from(JSON.stringify(snap, null, 2)),
+    Buffer.from(`\r\n--${boundary}--`),
+  ]);
+  const url = existing ? `https://www.googleapis.com/upload/drive/v3/files/${existing}?uploadType=multipart&fields=id` : "https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id";
+  await drive(tok, url, { method: existing ? "PATCH" : "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body });
+}
+
+export async function gdriveSetSnapshot(on: boolean): Promise<void> {
+  const g = readGDrive();
+  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
+  writeGDrive({ ...g, snapshot: on });
+  if (on) await gdriveSnapshotNow();
 }

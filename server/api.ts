@@ -9,7 +9,7 @@ import { getMarket } from "./market.ts";
 import { getMarketWatch } from "./market-watch.ts";
 import { getMarketHistory } from "./market-history.ts";
 
-import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus } from "./gdrive.ts";
+import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot } from "./gdrive.ts";
 import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
@@ -130,6 +130,25 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
       return;
     }
     if (p === "/gdrive/backup" && req.method === "POST") return send(res, 200, { ok: true, name: await gdriveBackupNow() });
+    if (p === "/gdrive/sync/status" && req.method === "GET") return send(res, 200, { ok: true, status: await gdriveSyncStatus() });
+    if (p === "/gdrive/sync" && req.method === "POST") {
+      const c = ((await readJson(req)) as { choice?: unknown } | null)?.choice;
+      return send(res, 200, { ok: true, result: await gdriveSync(c === "local" || c === "remote" ? c : undefined) });
+    }
+    if (p === "/gdrive/changes" && req.method === "GET") {
+      const lang = new URL(req.url, "http://localhost").searchParams.get("lang") === "en" ? "en" : "id";
+      return send(res, 200, { ok: true, changes: await gdriveChanges(lang) });
+    }
+    if (p === "/gdrive/changes/apply" && req.method === "POST") {
+      const b = (await readJson(req)) as { items?: { fileId?: unknown; indexes?: unknown }[]; dismiss?: unknown[] } | null;
+      const items = (b?.items ?? []).filter((i) => typeof i.fileId === "string" && Array.isArray(i.indexes)).map((i) => ({ fileId: i.fileId as string, indexes: (i.indexes as unknown[]).filter((n): n is number => Number.isInteger(n)) }));
+      const dismiss = (b?.dismiss ?? []).filter((x): x is string => typeof x === "string");
+      return send(res, 200, { ok: true, ...(await gdriveApplyChanges(items, dismiss)) });
+    }
+    if (p === "/gdrive/snapshot" && req.method === "POST") {
+      await gdriveSetSnapshot(((await readJson(req)) as { on?: unknown } | null)?.on === true);
+      return send(res, 200, { ok: true });
+    }
     if (p === "/gdrive/disconnect" && req.method === "POST") { await gdriveDisconnect(); return send(res, 200, { ok: true }); }
     // ── berkas invoice (form transaksi): unggah base64 → nama berkas · buka ?f=<nama> ──
     if (p === "/invoice" && req.method === "POST") {

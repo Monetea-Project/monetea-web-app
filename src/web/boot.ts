@@ -12,7 +12,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (typeof init?.body === "string") { try { body = JSON.parse(init.body); } catch { body = null; } }
   if (u.pathname.startsWith("/api/gdrive/")) {
     let r: unknown;
-    try { r = await gdriveRoute(u.pathname.slice(4), (init?.method ?? "GET").toUpperCase(), body); } catch (e) { r = { ok: false, message: e instanceof Error ? e.message : String(e) }; }
+    try { r = await gdriveRoute(u.pathname.slice(4), (init?.method ?? "GET").toUpperCase(), body ?? Object.fromEntries(u.searchParams)); } catch (e) { r = { ok: false, message: e instanceof Error ? e.message : String(e) }; }
     return new Response(JSON.stringify(r), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
   }
   return webApi(u.pathname.slice(4), (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), body, u.searchParams);
