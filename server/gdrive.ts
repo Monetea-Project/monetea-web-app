@@ -23,7 +23,7 @@ const pending = new Map<string, Pending>(); // state → data login yang sedang 
 
 export function gdriveStatus() {
   const g = readGDrive();
-  return { hasClient: !!g?.clientId && !!g?.clientSecret, connected: !!g?.refreshToken, email: g?.email ?? "", lastBackupAt: g?.lastBackupAt ?? "", canReadChanges: !!g?.readScope, snapshot: !!g?.snapshot };
+  return { hasClient: !!g?.clientId && !!g?.clientSecret, connected: !!g?.refreshToken, email: g?.email ?? "", name: g?.name ?? "", photo: g?.photo ?? "", lastBackupAt: g?.lastBackupAt ?? "", canReadChanges: !!g?.readScope, snapshot: !!g?.snapshot };
 }
 
 export function gdriveSaveClient(clientId: unknown, clientSecret: unknown) {
@@ -67,7 +67,14 @@ export async function gdriveCallback(code: string, state: string) {
   if (!t.refresh_token) throw new Error("Google tidak memberi izin akses offline. Ulangi dan setujui semua izin.");
   let email = "";
   try { email = (JSON.parse(Buffer.from((t.id_token ?? "").split(".")[1] ?? "", "base64url").toString()) as { email?: string }).email ?? ""; } catch { /* email hanya tampilan */ }
-  const next: GDriveConfig = { clientId: g.clientId, clientSecret: g.clientSecret, refreshToken: t.refresh_token, email, readScope: (t.scope ?? "").includes("drive.readonly"), ...(g.sync ? { sync: g.sync } : {}), ...(g.applied ? { applied: g.applied } : {}), ...(g.snapshot ? { snapshot: true } : {}) };
+  // nama lengkap & foto akun (hanya tampilan profil)
+  let prof: { name?: string; photo?: string } = {};
+  try {
+    const r = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(displayName,photoLink)", { headers: { Authorization: `Bearer ${t.access_token}` } });
+    const u = r.ok ? ((await r.json()) as { user?: { displayName?: string; photoLink?: string } }).user : undefined;
+    prof = { name: u?.displayName, photo: u?.photoLink };
+  } catch { /* hanya tampilan */ }
+  const next: GDriveConfig = { clientId: g.clientId, clientSecret: g.clientSecret, refreshToken: t.refresh_token, email, ...(prof.name ? { name: prof.name } : {}), ...(prof.photo ? { photo: prof.photo } : {}), readScope: (t.scope ?? "").includes("drive.readonly"), ...(g.sync ? { sync: g.sync } : {}), ...(g.applied ? { applied: g.applied } : {}), ...(g.snapshot ? { snapshot: true } : {}) };
   writeGDrive(next);
 }
 

@@ -197,8 +197,8 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
         <h2 className="type-title-lg font-display">{L(title)}</h2>
         <p className="mt-0.5 text-xs text-umber max-md:hidden">{L(kindName)}</p>
       </div>
-      <div className="flex flex-wrap gap-2 max-md:w-full max-md:flex-nowrap max-md:justify-between max-md:gap-3">
-        <span className={`${chip} max-md:flex max-md:flex-col max-md:bg-transparent max-md:p-0`}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums max-md:text-lg max-md:font-bold ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}><HoverDetail detail={
+      <div className="flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-0">
+        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-center max-md:rounded-none max-md:border-r max-md:border-fog max-md:bg-transparent max-md:p-0`}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums max-md:text-lg max-md:font-bold ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}><HoverDetail detail={
           <>
             <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Total over", id: "Total selama" })} {rangeLabel}</span>
             <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />
@@ -206,7 +206,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
             <DetailRow strong label={L({ en: "Difference", id: "Selisih" })} value={`${tNet > 0 ? "+" : tNet < 0 ? "−" : ""}${money.format(Math.abs(tNet))}`} />
           </>
         }>{tNet > 0 ? "+" : tNet < 0 ? "−" : ""}{money.format(Math.abs(tNet))}</HoverDetail></b></span>
-        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-end max-md:bg-transparent max-md:p-0`}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink max-md:text-lg max-md:font-bold"><HoverDetail detail={
+        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-center max-md:bg-transparent max-md:p-0`}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink max-md:whitespace-nowrap max-md:text-lg max-md:font-bold"><HoverDetail detail={
           <>
             <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Income ÷ expenses, total over", id: "Pemasukan ÷ pengeluaran, total selama" })} {rangeLabel}</span>
             <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />

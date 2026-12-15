@@ -2,6 +2,8 @@ import JSZip from "jszip";
 import { cleanFinance } from "../../server/finance-clean.ts";
 import { BRAND } from "@/lib/brand";
 import { kv } from "./idb";
+import { getMarket } from "./market";
+import { getMarketHistory, getMarketWatch } from "./market-watch";
 import { DEVICE_ROOT, deviceHandle, deviceRoot, deviceStoreAvailable, isDeviceKey, requestPersist } from "./idbfs";
 
 // Versi WEB: pengganti server lokal (server/api.ts + server/vault.ts). Vault tetap sebuah FOLDER dengan isi yang sama
@@ -398,6 +400,9 @@ export async function webApi(p: string, method: string, body: any, query: URLSea
     if (p === "/finance" && method === "GET") return json(await getFinance());
     if (p === "/finance" && method === "PUT") return json(await putFinance(body));
     if (p === "/finance/export") return NA("Ekspor XLSX/PDF");
+    if (p === "/market" && method === "GET") return json(await getMarket(query.has("refresh")));
+    if (p === "/market/watch" && method === "GET") return json(await getMarketWatch(query.has("refresh")));
+    if (p === "/market/history" && method === "GET") return json(await getMarketHistory(query.get("id") ?? "", query.get("range") ?? "12m"));
     if (p.startsWith("/market")) return NA("Data pasar");
     return new Response(JSON.stringify({ ok: false, message: "Endpoint tidak ditemukan." }), { status: 404, headers: { "Content-Type": "application/json" } });
   } catch (err) {

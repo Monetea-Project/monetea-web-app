@@ -20,7 +20,7 @@ const KEEP = 14;
 
 // Client ID web bawaan (bukan rahasia): diisi saat build lewat VITE_GOOGLE_CLIENT_ID. Bila ada, pengguna tidak perlu mengisi apa pun.
 const BUILTIN = ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? "").trim();
-type Saved = { clientId: string; email?: string; lastBackupAt?: string; sync?: Record<string, SyncLink>; snapshot?: boolean; applied?: Record<string, string[]> };
+type Saved = { clientId: string; email?: string; name?: string; photo?: string; lastBackupAt?: string; sync?: Record<string, SyncLink>; snapshot?: boolean; applied?: Record<string, string[]> };
 type Tok = { value: string; exp: number; read: boolean };
 // Token disimpan di sessionStorage (hilang saat tab ditutup, berumur ±1 jam) agar Ctrl+R tidak memutus koneksi.
 const TOK_KEY = "monetea.gdrive.token";
@@ -52,9 +52,20 @@ const loadGsi = () => (gsi ??= new Promise<void>((resolve, reject) => {
   document.head.append(s);
 }));
 
+/** Nama lengkap & foto akun Google (hanya tampilan profil). Drive "about" boleh dibaca dengan izin drive.file. */
+async function fetchProfile(): Promise<{ name?: string; photo?: string }> {
+  try {
+    const r = await fetch("https://www.googleapis.com/drive/v3/about?fields=user(displayName,photoLink)", { headers: { Authorization: `Bearer ${token!.value}` } });
+    if (!r.ok) return {};
+    const u = ((await r.json()) as { user?: { displayName?: string; photoLink?: string } }).user;
+    return { name: u?.displayName, photo: u?.photoLink };
+  } catch { return {}; }
+}
+let profileTry = false;
 export async function status() {
   const s = await load();
-  return { hasClient: !!(BUILTIN || s?.clientId), builtin: !!BUILTIN, connected: valid(), email: s?.email ?? "", lastBackupAt: s?.lastBackupAt ?? "", clientId: s?.clientId ?? "", canReadChanges: valid() && !!token?.read, snapshot: !!s?.snapshot };
+  if (s && valid() && !s.name && !profileTry) { profileTry = true; void fetchProfile().then(async (p) => { if (p.name) await save({ ...s, ...p }); }); }
+  return { hasClient: !!(BUILTIN || s?.clientId), builtin: !!BUILTIN, connected: valid(), email: s?.email ?? "", name: s?.name ?? "", photo: s?.photo ?? "", lastBackupAt: s?.lastBackupAt ?? "", clientId: s?.clientId ?? "", canReadChanges: valid() && !!token?.read, snapshot: !!s?.snapshot };
 }
 
 export async function saveClient(clientId: unknown) {
@@ -85,7 +96,7 @@ export async function connect() {
     const r = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${token!.value}` } });
     if (r.ok) email = ((await r.json()) as { email?: string }).email ?? email;
   } catch { /* email hanya tampilan */ }
-  await save({ ...s, email });
+  await save({ ...s, email, ...(await fetchProfile()) });
 }
 
 export async function disconnect() {

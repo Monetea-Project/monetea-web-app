@@ -1019,11 +1019,12 @@ export default function FinancePage() {
     <section className={headed ? "mt-10" : "mt-4"}>
       <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-fog pb-2">
         <h2 className="type-title-lg font-display">{t[title]}</h2>
-        <p className="text-sm text-olive">
+        <p className={`text-sm max-md:grid max-md:w-full max-md:grid-cols-2 max-md:text-center ${goodUp ? "text-olive" : "text-red-800"}`}>
           {stats.map(([k, v], i) => (
-            <span key={k}>
-              {i > 0 && <span className="mx-2 text-umber/60">·</span>}
-              {t[k]}: <b className="tabular-nums">{fmt.money.format(Math.round(v))}</b>
+            <span key={k} className={`max-md:flex max-md:flex-col max-md:gap-0.5 ${i > 0 ? "max-md:border-l max-md:border-fog" : ""}`}>
+              {i > 0 && <span aria-hidden className="mx-2 text-umber/60 max-md:hidden">·</span>}
+              <span className="max-md:text-[11px] max-md:text-umber">{t[k]}<span className="md:hidden"> </span><span className="max-md:hidden">: </span></span>
+              <b className="tabular-nums max-md:text-base">{fmt.money.format(Math.round(v))}</b>
             </span>
           ))}
         </p>
@@ -3366,10 +3367,7 @@ export default function FinancePage() {
       asideLabel={(tipsLang === "id" ? "Saran untukmu" : "For you") + (urgentTips ? (tipsLang === "id" ? ` — ${urgentTips} penting` : ` — ${urgentTips} important`) : "")}
       asideBadge={urgentTips > 0}
       vaultName={vault?.name}
-      syncSlot={vault ? <>
-        <span aria-live="polite" title={status === "ok" ? t["fin.saved"] : status === "stale" ? t["fin.stale"] : t["fin.unsaved"]} className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${status === "ok" ? "text-olive" : status === "loading" ? "text-umber" : "bg-red-800/15 text-red-800"}`}>{status === "ok" ? "✓" : status === "loading" ? "…" : "⚠"}</span>
-        <DeviceSyncBadge variant="icon" path={vault.path} lang={lang} refreshKey={`${status}|${gdriveOpen}`} onOpen={() => setGdriveOpen(true)} />
-      </> : undefined}
+      syncSlot={vault ? <DeviceSyncBadge variant="icon" saveStatus={status} path={vault.path} lang={lang} refreshKey={`${status}|${gdriveOpen}`} onOpen={() => setGdriveOpen(true)} /> : undefined}
       status={
         <>
           <span title={status === "ok" ? t["fin.saved"] : status === "stale" ? t["fin.stale"] : t["fin.unsaved"]} className={savedFlash && status === "ok" ? "font-bold" : ""}>

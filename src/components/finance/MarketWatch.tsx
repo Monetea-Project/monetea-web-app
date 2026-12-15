@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { LANG_HTML } from "@/lib/i18n";
+import { InfoNote } from "./InfoNote";
 import type { MarketWatch as Watch, WatchCat, WatchItem, WatchSpeed } from "../../../server/market-watch";
 import type { HistRange, MarketHistory } from "../../../server/market-history";
 
@@ -52,7 +53,7 @@ const SPEED: Record<WatchSpeed, Txt> = {
 const card = "border border-fog";
 const tone = (n: number | undefined) => (!n ? "text-umber" : n > 0 ? "text-olive" : "text-red-800");
 const H2 = ({ children, first, right }: { children: ReactNode; first?: boolean; right?: ReactNode }) => (
-  <div className={first ? "" : "mt-10"}>
+  <div className={first ? "" : "mt-10 max-md:mt-6"}>
     <div className="mb-3 flex items-end justify-between gap-3 border-b-2 border-fog pb-1">
       <h2 className="type-title-lg font-display">{children}</h2>
       {right}
@@ -108,15 +109,17 @@ export function MarketWatch() {
     return (data?.items ?? []).filter((x) => !k || `${x.name} ${x.sub ?? ""} ${x.id}`.toLowerCase().includes(k));
   }, [data, q]);
   const count = (c: WatchCat) => items.filter((x) => x.cat === c).length;
+  // kategori tanpa data sama sekali (mis. Saham di versi web: Yahoo tak bisa dibaca browser) tidak ditampilkan
+  const has = (c: WatchCat) => !data || data.items.some((x) => x.cat === c);
   const anyStale = items.some((x) => x.stale);
 
-  const tabs: [View, Txt][] = [["all", { en: "All", id: "Semua" }], ...CATS.map((c): [View, Txt] => [c.id, c.label])];
+  const tabs: [View, Txt][] = [["all", { en: "All", id: "Semua" }], ...CATS.filter((c) => has(c.id)).map((c): [View, Txt] => [c.id, c.label])];
 
   return (
     <div>
       {/* kategori · cari · perbarui */}
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-3">
-        <div role="tablist" aria-label={L({ en: "Category", id: "Kategori" })} className="flex flex-wrap gap-1">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 max-md:flex-col max-md:items-stretch">
+        <div role="tablist" aria-label={L({ en: "Category", id: "Kategori" })} className="flex flex-wrap gap-1 max-md:-mx-1 max-md:flex-nowrap max-md:overflow-x-auto max-md:px-1 max-md:pb-1">
           {tabs.map(([id, lab]) => (
             <button
               key={id}
@@ -124,24 +127,24 @@ export function MarketWatch() {
               role="tab"
               aria-selected={view === id}
               onClick={() => setView(id)}
-              className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${view === id ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
+              className={`shrink-0 rounded px-3 py-1 text-[13px] transition-colors duration-150 max-md:py-1.5 ${view === id ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
             >
               {L(lab)}
               {id !== "all" && data && <span className={`ml-1 text-[11px] ${view === id ? "" : "text-umber/70"}`}>{count(id)}</span>}
             </button>
           ))}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 max-md:w-full">
           <input
             type="search"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder={L({ en: "Search instrument…", id: "Cari instrumen…" })}
             aria-label={L({ en: "Search instrument", id: "Cari instrumen" })}
-            className="h-9 w-48 border border-fog bg-paper px-2.5 text-sm"
+            className="h-9 w-48 border border-fog bg-paper px-2.5 text-sm max-md:min-w-0 max-md:flex-1"
           />
-          <button type="button" onClick={() => void load(true)} disabled={busy} className="btn">
-            <span aria-hidden className={busy ? "animate-spin" : ""}>↻</span> {L({ en: "Refresh", id: "Perbarui" })}
+          <button type="button" onClick={() => void load(true)} disabled={busy} className="btn shrink-0" aria-label={L({ en: "Refresh", id: "Perbarui" })}>
+            <span aria-hidden className={busy ? "animate-spin" : ""}>↻</span> <span className="max-md:hidden">{L({ en: "Refresh", id: "Perbarui" })}</span>
           </button>
         </div>
       </div>
@@ -153,13 +156,13 @@ export function MarketWatch() {
       {err && !data ? (
         <p className={`${card} p-6 text-center text-sm text-umber`}>{L({ en: "Prices unavailable — check the internet connection.", id: "Harga tidak tersedia — periksa koneksi internet." })}</p>
       ) : !data ? null : view === "all" ? (
-        CATS.map((c, i) => {
+        CATS.filter((c) => has(c.id)).map((c, i) => {
           const pick = q ? items.filter((x) => x.cat === c.id).slice(0, 4) : HIGHLIGHT[c.id].map((id) => items.find((x) => x.id === id)).filter((x): x is WatchItem => !!x);
           if (!pick.length) return null;
           return (
             <section key={c.id}>
               <H2 first={i === 0} right={<button type="button" onClick={() => setView(c.id)} className="mb-1 text-xs text-link hover:underline">{L({ en: "See all {n}", id: "Lihat semua {n}" }).replace("{n}", String(count(c.id)))} →</button>}>{L(c.label)}</H2>
-              <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid grid-cols-2 gap-2.5 md:gap-3.5 xl:grid-cols-4">
                 {pick.map((x) => <Tile key={x.id} x={x} />)}
               </div>
             </section>
@@ -169,12 +172,15 @@ export function MarketWatch() {
         <CategoryView cat={CATS.find((c) => c.id === view)!} items={items.filter((x) => x.cat === view)} />
       )}
 
-      <p className="mt-8 text-[11px] leading-relaxed text-umber">
-        {L({
+      <InfoNote title={L({ en: "Data sources", id: "Sumber data" })} label={L({ en: "Data sources & disclaimer", id: "Sumber data & catatan" })} className="mt-8 text-[11px] leading-relaxed text-umber">
+        <p>{L({
           en: "Sources: Yahoo Finance* (stocks, indices, oil; delayed ±10–15 min) · CNBC* (bond yields; delayed) · ECB via Frankfurter (exchange rates; daily) · CoinGecko (crypto; real-time) · gold-api (gold & silver; real-time) · Bank Indonesia* (BI-Rate). *Unofficial. Information only, not investment advice.",
           id: "Sumber: Yahoo Finance* (saham, indeks, minyak; tertunda ±10–15 mnt) · CNBC* (yield obligasi; tertunda) · ECB lewat Frankfurter (kurs; harian) · CoinGecko (kripto; real-time) · gold-api (emas & perak; real-time) · Bank Indonesia* (BI-Rate). *Tidak resmi. Hanya informasi, bukan saran investasi.",
-        })}
-      </p>
+        })}</p>
+        {data && !has("stocks") && (
+          <p className="mt-1">{L({ en: "The web version cannot read stock, index, oil and BI-Rate prices (the sources block browsers); use the desktop app for those.", id: "Versi web tidak bisa membaca harga saham, indeks, minyak, dan BI-Rate (sumbernya memblokir browser); gunakan aplikasi desktop untuk itu." })}</p>
+        )}
+      </InfoNote>
     </div>
   );
 }
@@ -184,15 +190,15 @@ function Tile({ x }: { x: WatchItem }) {
   const { price, change } = useFmt();
   const c = change(x);
   return (
-    <div className={`flex flex-col gap-0.5 ${card} p-4`}>
+    <div className={`flex min-w-0 flex-col gap-0.5 ${card} p-4 max-md:p-2.5`}>
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-semibold">{x.name}</p>
           <p className="truncate text-[11px] text-umber" title={x.sub}>{x.sub}</p>
         </div>
-        <Speed x={x} />
+        <span className="max-md:hidden"><Speed x={x} /></span>
       </div>
-      <p className="mt-2 text-2xl font-bold tabular-nums">{price(x)}</p>
+      <p className="mt-2 truncate text-2xl font-bold tabular-nums max-md:mt-1 max-md:text-base">{price(x)}</p>
       <div className="flex items-end justify-between gap-2">
         <p className={`text-xs tabular-nums ${tone(c.v)}`}>{c.text}</p>
         {x.spark && <Spark data={x.spark} up={(c.v ?? 0) >= 0} w={84} h={24} />}
@@ -225,7 +231,7 @@ function CategoryView({ cat, items }: { cat: (typeof CATS)[number]; items: Watch
             </div>
             {/* lebar kolom tetap (colgroup + table-fixed) → semua tabel di halaman ini sejajar; kolom Instrumen mengisi sisa */}
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[36rem] text-sm tabular-nums">
+              <table className="w-full text-sm tabular-nums md:min-w-[36rem]">
                 <thead>
                   <tr className="text-left text-xs">
                     <th scope="col" className={cell}>{L({ en: "Instrument", id: "Instrumen" })}</th>

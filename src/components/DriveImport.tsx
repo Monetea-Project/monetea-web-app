@@ -39,8 +39,8 @@ export function DriveImport({ lang, busy: outer, onDone, onError }: Props) {
   const btn = "rounded px-3 py-1.5 text-[13px]";
   return (
     <div>
-      <button type="button" onClick={toggle} aria-expanded={open} className={`flex w-full items-start gap-3 rounded px-3 py-2 text-left hover:bg-hover ${open ? "bg-hover" : ""}`}>
-        <span aria-hidden className="mt-0.5 w-4 text-center text-brass">☁</span>
+      <button type="button" onClick={toggle} aria-expanded={open} className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-150 hover:bg-hover ${open ? "bg-hover" : ""}`}>
+        <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-fog text-lg text-link">☁</span>
         <span>
           <span className="block text-sm text-link">{id ? "Ambil dari Google Drive" : "Get from Google Drive"}</span>
           <span className="block text-xs text-umber">{id ? "Tarik vault dari PC ke perangkat ini" : "Pull a vault from your PC onto this device"}</span>

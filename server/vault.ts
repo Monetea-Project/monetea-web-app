@@ -34,7 +34,7 @@ export type VaultInfo = { id: string; name: string; path: string };
 type Recent = { path: string; name: string; openedAt: string };
 // renameNoticeSeen: sambutan "Kasbook sekarang bernama Monetea" sudah dilihat (atau tidak perlu: pemasangan baru)
 // gdrive: sambungan Google Drive (server/gdrive.ts); disimpan di konfigurasi APLIKASI, bukan di vault, supaya token tidak ikut ter-zip
-export type GDriveConfig = { clientId: string; clientSecret: string; refreshToken?: string; email?: string; lastBackupAt?: string; sync?: Record<string, SyncLink>; readScope?: boolean; snapshot?: boolean; applied?: Record<string, string[]> };
+export type GDriveConfig = { clientId: string; clientSecret: string; refreshToken?: string; email?: string; name?: string; photo?: string; lastBackupAt?: string; sync?: Record<string, SyncLink>; readScope?: boolean; snapshot?: boolean; applied?: Record<string, string[]> };
 type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean; renameNoticeSeen?: boolean; gdrive?: GDriveConfig };
 
 /** Folder konfigurasi aplikasi. Env baru MONETEA_CONFIG_DIR; nama lama KASBOOK_CONFIG_DIR tetap diterima (KOMPATIBILITAS).

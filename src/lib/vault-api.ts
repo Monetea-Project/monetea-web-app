@@ -55,7 +55,7 @@ export const vaultApi = {
   },
 };
 
-export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; lastBackupAt: string; clientId?: string; builtin?: boolean; canReadChanges?: boolean; snapshot?: boolean };
+export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; name?: string; photo?: string; lastBackupAt: string; clientId?: string; builtin?: boolean; canReadChanges?: boolean; snapshot?: boolean };
 export type RemoteVault = { folderId: string; name: string; modifiedTime: string; device: string };
 export type PullPreview = { exists: boolean; diff?: FinanceDiff; changes: PendingChange[]; canReadChanges: boolean; changesError?: string };
 export type PendingChange = { fileId: string; name: string; id: string; note: string; createdAt: string; error?: string; items: { index: number; text: string; error?: string }[] };

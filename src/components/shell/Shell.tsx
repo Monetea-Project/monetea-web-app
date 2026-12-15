@@ -4,6 +4,7 @@ import { LANG_NAMES, LANG_SHORT, UI_LANGS } from "@/lib/i18n";
 import { BRAND } from "@/lib/brand";
 import { useTheme } from "@/lib/theme";
 import { OPEN_SETTINGS, useNickname } from "@/lib/profile";
+import { gdriveApi, type GDriveStatus } from "@/lib/vault-api";
 import { SettingsDialog, type SectionId } from "./SettingsDialog";
 
 /** Kerangka bergaya VS Code: title bar (menu + kotak pencarian di tengah) · activity bar · sidebar · editor bertab · status bar. */
@@ -117,6 +118,9 @@ export function Shell({
   const [profileOpen, setProfileOpenRaw] = useState(false);
   const [storagePage, setStoragePage] = useState(false); // sub-layar "Penyimpanan" di dalam Profil
   const setProfileOpen = (v: boolean) => { setProfileOpenRaw(v); setStoragePage(false); };
+  // nama lengkap & foto dari akun Google (bila terhubung); dimuat saat layar Profil dibuka
+  const [gAcc, setGAcc] = useState<GDriveStatus | null>(null);
+  useEffect(() => { if (profileOpen) void gdriveApi.status().then(setGAcc).catch(() => {}); }, [profileOpen]);
   const inDocs = docs.some((d) => d.id === active);
   const activeTab = [...tabs, ...tools, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
@@ -144,12 +148,8 @@ export function Shell({
               {asideBadge && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
             </button>
           )}
-          {/* layar sempit: pengaturan, alat, dan dokumentasi pindah ke layar Profil (ikon paling kanan) */}
-          <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} className="app-no-drag relative mr-2 grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink md:hidden">
-            <ProfileIcon />
-            {asideBadge && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
-          </button>
-          <span className="contents md:hidden">{syncSlot}</span>
+          {/* layar sempit: pengaturan, alat, dan dokumentasi pindah ke layar Profil (tombol ke-7 di navigasi bawah) */}
+          <span className="mr-0 flex md:hidden">{syncSlot}</span>
         </div>
       </div>
 
@@ -190,6 +190,9 @@ export function Shell({
                 )}
               </button>
             ))}
+            <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} className="grid h-12 w-12 shrink-0 place-items-center text-umber hover:text-ink md:hidden">
+              <ProfileIcon />
+            </button>
           </div>
           {/* alat (Kamus ejaan): menempel di bawah, bersama Belajar & Pengaturan */}
           <div className="ml-auto hidden flex-row md:ml-0 md:mt-auto md:flex md:flex-col">
@@ -291,9 +294,14 @@ export function Shell({
           )}
           {!storagePage && (<>
           <div className="flex items-center gap-4 px-5 py-5">
-            <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-fog bg-chrome-2 text-xl font-semibold text-brass">{(nick || root).trim().charAt(0).toUpperCase() || "M"}</span>
+            {gAcc?.connected && gAcc.photo ? (
+              <img src={gAcc.photo} alt="" referrerPolicy="no-referrer" className="h-14 w-14 shrink-0 rounded-full border border-fog object-cover" />
+            ) : (
+              <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-fog bg-chrome-2 text-xl font-semibold text-brass">{((gAcc?.connected && gAcc.name) || nick || root).trim().charAt(0).toUpperCase() || "M"}</span>
+            )}
             <div className="min-w-0">
-              <p className="truncate text-lg font-semibold">{nick || root}</p>
+              <p className="truncate text-lg font-semibold">{(gAcc?.connected && gAcc.name) || nick || root}</p>
+              {gAcc?.connected && gAcc.name && nick && <p className="truncate text-sm text-umber">{lang === "id" ? "Dipanggil" : "Nickname"}: {nick}</p>}
               <p className="truncate text-sm text-umber">▣ {vaultName ?? root}</p>
             </div>
           </div>

@@ -123,35 +123,35 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
     remote: id ? `Drive punya versi lebih baru${sync.remote?.device ? ` (dari ${sync.remote.device}` : ""}${sync.remote?.at ? `${sync.remote.device ? ", " : " ("}${fmt(sync.remote.at)}` : ""}${sync.remote?.device || sync.remote?.at ? ")" : ""}.` : "Drive has a newer version.",
     conflict: id ? "Perangkat ini dan Drive sama-sama berubah (atau vault ini baru dan Drive sudah punya datanya)." : "Both this device and Drive changed (or this vault is new and Drive already has its data).",
   }[sync.state];
-  const btn = "border border-fog px-3 py-1 text-sm hover:bg-fog/40 disabled:opacity-50";
+  const btn = "border border-fog px-3 py-1 text-sm max-md:py-2.5 hover:bg-fog/40 disabled:opacity-50";
   const field = "w-full border border-fog bg-paper px-2 py-1 text-sm";
   const last = st?.lastBackupAt ? new Date(st.lastBackupAt).toLocaleString(id ? "id-ID" : "en-US") : "";
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-ink/30" onPointerDown={(e) => { if (box.current && !box.current.contains(e.target as Node)) onClose(); }}>
-      <div ref={box} role="dialog" aria-modal="true" className="w-[26rem] max-w-[92vw] border border-fog bg-paper p-4 text-left shadow-lg">
-        <div className="mb-3 flex items-baseline justify-between border-b border-fog pb-2">
-          <h2 className="type-title-md font-display">{id ? "Backup ke Google Drive" : "Back up to Google Drive"}</h2>
-          <button type="button" aria-label="Close" className="text-umber hover:text-ink" onClick={onClose}>×</button>
+      <div ref={box} role="dialog" aria-modal="true" className="w-[26rem] max-w-[92vw] border border-fog bg-paper p-4 text-left shadow-lg max-md:fixed max-md:inset-0 max-md:w-full max-md:max-w-none max-md:overflow-y-auto max-md:border-0 max-md:px-5 max-md:pb-8 max-md:shadow-none">
+        <div className="mb-3 flex items-center justify-between border-b border-fog pb-2 max-md:sticky max-md:top-0 max-md:z-10 max-md:-mx-5 max-md:-mt-4 max-md:mb-6 max-md:bg-paper max-md:px-5 max-md:pb-4 max-md:pt-8">
+          <h2 className="type-title-md font-display max-md:text-xl">{id ? "Backup ke Google Drive" : "Back up to Google Drive"}</h2>
+          <button type="button" aria-label="Close" className="text-umber hover:text-ink max-md:grid max-md:h-10 max-md:w-10 max-md:place-items-center max-md:rounded-full max-md:text-2xl max-md:hover:bg-hover" onClick={onClose}>×</button>
         </div>
         {!st ? <p className="text-sm text-umber">…</p> : st.connected ? (
           <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-2"><span aria-hidden className="inline-block h-2 w-2 rounded-full bg-emerald-500" />{id ? "Terhubung sebagai" : "Connected as"} <b>{st.email || "Google"}</b></p>
+            <div className="flex items-center justify-between gap-2 max-md:flex-col max-md:items-stretch max-md:gap-3">
+              <p className="flex min-w-0 flex-wrap items-center gap-x-2 break-all"><span aria-hidden className="inline-block h-2 w-2 rounded-full bg-emerald-500" />{id ? "Terhubung sebagai" : "Connected as"} <b>{st.email || "Google"}</b></p>
               <button type="button" className={btn} disabled={busy} onClick={() => run(async () => { await gdriveApi.disconnect(); })}>{id ? "Putuskan" : "Disconnect"}</button>
             </div>
             <div className="space-y-2 border-t border-fog pt-3">
               <p className="font-display">Backup (.zip)</p>
               <p className="text-umber">{id ? "Menyalin seluruh data vault ke satu berkas .zip di folder “Monetea/Backup” (14 terakhir disimpan). Hanya untuk cadangan; tidak mengubah data." : "Copies the whole vault into one .zip in the “Monetea/Backup” folder (last 14 kept). Backup only; it never changes your data."}{isWeb ? (id ? " Otomatis sekali sehari saat data disimpan, selama app terbuka. Login Google berlaku sekitar 1 jam." : " Runs automatically once a day while the app is open. Your Google sign-in lasts about 1 hour.") : (id ? " Otomatis sekali sehari saat data diubah." : " Runs automatically once a day when data changes.")}</p>
               <p>{last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</p>
-              <button type="button" className={btn} disabled={busy} onClick={() => run(async () => `${id ? "Terunggah" : "Uploaded"}: ${await gdriveApi.backupNow()}`)}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
+              <button type="button" className={`${btn} max-md:w-full`} disabled={busy} onClick={() => run(async () => `${id ? "Terunggah" : "Uploaded"}: ${await gdriveApi.backupNow()}`)}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
             </div>
             <div className="space-y-2 border-t border-fog pt-3">
               <p className="font-display">{id ? "Sinkronisasi" : "Sync"}</p>
               <p className="text-umber">{id ? "Menyamakan data vault dengan Drive. Di perangkat lain: buat vault baru dengan nama yang sama, hubungkan akun ini, lalu Pull." : "Keeps the vault in step with Drive. On another device: create a vault with the same name, connect this account, then Pull."}</p>
               {syncText && <p>{syncText}{sync?.lastSyncAt ? ` ${id ? "Sinkron terakhir" : "Last sync"}: ${fmt(sync.lastSyncAt)}.` : ""}</p>}
               {(conflict || sync?.state === "conflict") && <p className="text-umber">{id ? "Perangkat dan Drive sama-sama berubah. Pilih Push (pakai versi perangkat ini) atau Pull (pakai versi Drive); versi yang tidak dipilih tertimpa." : "Both changed. Choose Push (keep this device) or Pull (use Drive); the version you don't pick is overwritten."}</p>}
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2 max-md:grid max-md:grid-cols-3 max-md:[&>button]:w-full">
                 <button type="button" className={btn} disabled={busy || conflict || sync?.state === "conflict"} onClick={() => doSync()}>{busy ? "…" : id ? "Sinkronisasi" : "Sync"}</button>
                 <button type="button" className={btn} disabled={busy} onClick={() => doSync("pull")}>Pull</button>
                 <button type="button" className={btn} disabled={busy} onClick={() => doSync("push")}>Push</button>

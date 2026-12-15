@@ -7,7 +7,8 @@ const orig = window.fetch.bind(window);
 window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   const href = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
   const u = new URL(href, location.href);
-  if (!u.pathname.startsWith("/api/")) return orig(input, init);
+  // hanya "server" milik aplikasi sendiri; alamat luar yang kebetulan berjalur /api/… (mis. CoinGecko) tetap lewat jaringan
+  if (u.origin !== location.origin || !u.pathname.startsWith("/api/")) return orig(input, init);
   let body: unknown = null;
   if (typeof init?.body === "string") { try { body = JSON.parse(init.body); } catch { body = null; } }
   if (u.pathname.startsWith("/api/gdrive/")) {

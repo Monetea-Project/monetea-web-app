@@ -9,7 +9,7 @@ export function InfoNote({ title, label, className = "", children }: { title: st
   return (
     <>
       <div className={`${className} max-md:hidden`}>{children}</div>
-      <button type="button" className="mt-2 text-xs text-link md:hidden" onClick={() => setOpen(true)}>ⓘ {text}</button>
+      <button type="button" className="mr-5 mt-2 inline-block text-xs text-link last:mr-0 md:hidden" onClick={() => setOpen(true)}>ⓘ {text}</button>
       {open && (
         <div className="fixed inset-0 z-[90] flex items-end bg-black/50 md:hidden" role="dialog" aria-modal="true" aria-label={title} onClick={() => setOpen(false)}>
           <div className="max-h-[75dvh] w-full overflow-y-auto rounded-t-2xl border-t border-fog bg-paper p-4 pb-6" onClick={(e) => e.stopPropagation()}>

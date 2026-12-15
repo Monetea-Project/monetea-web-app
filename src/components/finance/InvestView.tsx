@@ -70,7 +70,7 @@ export function InvestView(p: Props) {
 
   return (
     <section>
-      <div role="tablist" aria-label={L({ en: "Investments", id: "Investasi" })} className="mb-6 flex gap-6 border-b border-fog">
+      <div role="tablist" aria-label={L({ en: "Investments", id: "Investasi" })} className="mb-6 flex gap-6 border-b border-fog max-md:gap-0">
         {tabs.map(([id, label]) => (
           <button
             key={id}
@@ -78,7 +78,7 @@ export function InvestView(p: Props) {
             role="tab"
             aria-selected={sub === id}
             onClick={() => setSub(id)}
-            className={`-mb-px border-b-2 pb-3 pt-2 text-sm ${sub === id ? "border-brass font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}
+            className={`-mb-px border-b-2 pb-3 pt-2 text-sm max-md:flex-1 max-md:px-1 ${sub === id ? "border-brass font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}
           >
             {L(label)}
           </button>
