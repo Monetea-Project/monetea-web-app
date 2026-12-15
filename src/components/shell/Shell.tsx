@@ -142,10 +142,10 @@ export function Shell({
     <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
       {/* title bar */}
       {/* app-drag: baris ini menyeret jendela (desktop) · app-titlebar: ruang kanan untuk tombol _ □ X */}
-      <div className="app-drag app-titlebar flex h-9 shrink-0 items-center justify-between border-b border-fog bg-chrome pl-2 md:grid md:grid-cols-[1fr_minmax(0,36rem)_1fr]">
+      <div className="app-drag app-titlebar flex h-14 shrink-0 items-center justify-between border-b border-fog bg-chrome pl-3 md:h-9 md:pl-2 md:grid md:grid-cols-[1fr_minmax(0,36rem)_1fr]">
         <div className="flex min-w-0 items-center gap-2">
-          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-5 w-5 shrink-0" />
-          <span className="truncate text-[15px] font-semibold md:hidden">{BRAND}</span>
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-8 w-8 shrink-0 md:h-5 md:w-5" />
+          <span className="truncate text-xl font-bold md:hidden">{BRAND}</span>
           <div className="hidden md:block"><Menus menus={menus} /></div>
         </div>
         <div className="hidden h-6 items-center justify-center truncate rounded-md border border-fog bg-chrome-2 px-3 text-xs text-umber md:flex">
@@ -164,7 +164,7 @@ export function Shell({
             </button>
           )}
           {/* layar sempit: pengaturan, alat, dan dokumentasi pindah ke layar Profil (ikon paling kanan) */}
-          <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} className="app-no-drag relative mr-1 grid h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink md:hidden">
+          <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} className="app-no-drag relative mr-2 grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink md:hidden">
             <ProfileIcon />
             {asideBadge && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
           </button>
@@ -256,11 +256,11 @@ export function Shell({
 
         {/* sidebar */}
         {/* flex kolom: bagian ber-`mt-auto` (mis. widget Pasar) menempel di bawah sidebar */}
-        {sideOpen && <aside className="fixed bottom-6 left-0 top-9 z-40 flex w-[85vw] max-w-80 flex-col overflow-y-auto border-r border-fog bg-chrome shadow-2xl md:relative md:bottom-auto md:left-auto md:top-auto md:z-auto md:w-64 md:max-w-none md:shrink-0 md:shadow-none">{sidebar}</aside>}
+        {sideOpen && <aside className="fixed bottom-6 left-0 top-14 z-40 flex w-[85vw] max-w-80 flex-col overflow-y-auto border-r border-fog bg-chrome shadow-2xl md:relative md:bottom-auto md:left-auto md:top-auto md:z-auto md:w-64 md:max-w-none md:shrink-0 md:shadow-none">{sidebar}</aside>}
 
         {/* editor */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex h-6 shrink-0 items-center gap-1.5 px-3 text-xs text-umber md:px-4">
+          <div className="hidden h-6 shrink-0 items-center gap-1.5 px-3 text-xs text-umber md:flex md:px-4">
             <span>{root}</span><span aria-hidden>›</span><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
             {crumb && <><span aria-hidden>›</span><span className="text-ink">{crumb}</span></>}
           </div>
@@ -270,16 +270,17 @@ export function Shell({
         </div>
 
         {/* sidebar kanan */}
-        {asideOpen && aside && <aside className="fixed bottom-6 right-0 top-9 z-40 flex w-[90vw] max-w-96 flex-col overflow-y-auto border-l border-fog bg-chrome shadow-2xl md:static md:z-auto md:w-80 md:max-w-none md:shrink-0 md:overflow-visible md:shadow-none">{aside}</aside>}
+        {asideOpen && aside && <aside className="fixed bottom-6 right-0 top-14 z-40 flex w-[90vw] max-w-96 flex-col overflow-y-auto border-l border-fog bg-chrome shadow-2xl md:static md:z-auto md:w-80 md:max-w-none md:shrink-0 md:overflow-visible md:shadow-none">{aside}</aside>}
       </div>
 
 
       {profileOpen && (
         <div role="dialog" aria-modal="true" aria-label={PROFILE_TITLE[lang]} className="app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper md:hidden">
-          <header className="relative flex h-12 shrink-0 items-center justify-center border-b border-fog">
-            {storagePage && <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={() => setStoragePage(false)} className="absolute left-2 grid h-9 w-9 place-items-center rounded text-2xl leading-none text-umber hover:bg-hover hover:text-ink">‹</button>}
-            <h2 className="text-[15px] font-semibold">{storagePage ? STORAGE_TITLE[lang] : PROFILE_TITLE[lang]}</h2>
-            <button type="button" aria-label={lang === "id" ? "Tutup" : "Close"} onClick={() => setProfileOpen(false)} className="absolute right-2 grid h-9 w-9 place-items-center rounded text-2xl leading-none text-umber hover:bg-hover hover:text-ink">×</button>
+          <header className="flex h-14 shrink-0 items-center gap-3 px-3">
+            <button type="button" aria-label={storagePage ? (lang === "id" ? "Kembali" : "Back") : (lang === "id" ? "Tutup" : "Close")} onClick={() => (storagePage ? setStoragePage(false) : setProfileOpen(false))} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
+              <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+            </button>
+            <h2 className="truncate text-2xl font-bold">{storagePage ? STORAGE_TITLE[lang] : PROFILE_TITLE[lang]}</h2>
           </header>
           {storagePage && menus[0] && (
             <>
@@ -303,19 +304,19 @@ export function Shell({
             </>
           )}
           <div className="h-2 bg-chrome" />
-          <ProfileRow icon="⚙" label={SETTINGS_TITLE[lang]} onClick={() => { setProfileOpen(false); setSettingsSection(undefined); setSettingsOpen(true); }} />
+          <ProfileRow icon="⚙" label={SETTINGS_TITLE[lang]} onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }} />
           {[...tools, ...docs].map((tb) => (
             <ProfileRow key={tb.id} icon={tb.icon} label={tb.label} current={active === tb.id} onClick={() => { setProfileOpen(false); onTab(tb.id); }} />
           ))}
           <div className="h-2 bg-chrome" />
-          <div className="flex items-center justify-between gap-3 border-b border-fog px-5 py-3.5">
-            <span className="flex items-center gap-4"><span aria-hidden className="w-6 text-center text-umber">{theme === "dark" ? "☾" : "☀"}</span>{lang === "id" ? "Mode gelap" : "Dark mode"}</span>
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl">{theme === "dark" ? "☾" : "☀"}</span>{lang === "id" ? "Mode gelap" : "Dark mode"}</span>
             <button type="button" role="switch" aria-checked={theme === "dark"} aria-label={lang === "id" ? "Mode gelap" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={`relative h-6 w-11 rounded-full transition-colors ${theme === "dark" ? "bg-brass" : "bg-fog"}`}>
               <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${theme === "dark" ? "translate-x-5" : ""}`} />
             </button>
           </div>
-          <div className="flex items-center justify-between gap-3 px-5 py-3.5">
-            <span className="flex items-center gap-4"><span aria-hidden className="w-6 text-center text-umber">🌐</span>{lang === "id" ? "Bahasa" : "Language"}</span>
+          <div className="flex items-center justify-between gap-3 px-4 py-2.5">
+            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl">🌐</span>{lang === "id" ? "Bahasa" : "Language"}</span>
             <div className="flex gap-1">
               {UI_LANGS.map((l) => (
                 <button key={l} type="button" title={LANG_NAMES[l]} onClick={() => setLang(l)} className={`rounded px-3 py-1 text-sm ${lang === l ? "bg-brass font-semibold text-on-brass" : "border border-fog text-umber"}`}>{LANG_SHORT[l]}</button>
@@ -344,7 +345,7 @@ const PROFILE_TITLE = { en: "Profile", id: "Profil" } as const;
 /** Ikon profil (kepala + bahu) untuk title bar layar sempit. */
 function ProfileIcon() {
   return (
-    <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+    <svg aria-hidden viewBox="0 0 24 24" className="h-[22px] w-[22px] md:h-[18px] md:w-[18px]" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
       <circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6" />
     </svg>
   );
@@ -353,9 +354,9 @@ function ProfileIcon() {
 /** Satu baris menu di layar Profil: ikon · judul · panah. */
 function ProfileRow({ icon, label, onClick, current = false, hint, disabled = false }: { icon?: ReactNode; label: string; onClick: () => void; current?: boolean; hint?: string; disabled?: boolean }) {
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-current={current ? "page" : undefined} className="flex w-full items-center gap-4 border-b border-fog px-5 py-3.5 text-left hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent">
-      <span aria-hidden className="grid w-6 place-items-center text-xl text-umber">{icon ?? ""}</span>
-      <span className={`flex-1 ${current ? "font-semibold" : ""}`}>{label}</span>
+    <button type="button" onClick={onClick} disabled={disabled} aria-current={current ? "page" : undefined} className="flex w-full items-center gap-4 px-4 py-2.5 text-left hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent">
+      {icon != null && <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chrome-2 text-xl text-ink">{icon}</span>}
+      <span className={`flex-1 text-[15px] ${current ? "font-bold" : "font-medium"} ${icon == null ? "py-1.5" : ""}`}>{label}</span>
       {hint && <span className="rounded-full bg-brass px-2 py-0.5 text-xs font-semibold text-on-brass">{hint}</span>}
       <span aria-hidden className="text-umber">›</span>
     </button>

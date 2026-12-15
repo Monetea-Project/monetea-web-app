@@ -409,3 +409,22 @@ main .border:has(> table) { border: 0; align-self: start; }
   .tx-full .q-date { grid-column: 1 / -1; }
   .tx-full .q-date + .sm\:col-span-2, .tx-full .q-date + .sm\:col-span-2 + .sm\:col-span-2 { grid-column: span 3 / span 3; }
 }
+
+/* Tabel anggaran (Ringkasan Arus Kas) di HP: lebih rapat supaya Anggaran · Aktual · Selisih muat tanpa geser */
+@media (max-width: 767px) {
+  .budget-tbl { font-size: 12px; }
+  .budget-tbl th, .budget-tbl td { padding-inline: 0.25rem; white-space: nowrap; }
+  .budget-tbl th:first-child, .budget-tbl td:first-child { white-space: normal; padding-left: 0.5rem; }
+  .budget-tbl td:first-child.pl-6 { padding-left: 1rem; }
+  .budget-tbl td:first-child.pl-10 { padding-left: 1.25rem; }
+  .budget-tbl tr > td { padding-block: 0.2rem; }
+  .budget-tbl tbody tr:last-child > td:last-child, .budget-tbl th:last-child, .budget-tbl td:last-child { padding-right: 0.5rem; }
+}
+
+/* Form catat transaksi di HP / layar sempit (<768px, tampil sebagai pop-up): semua kolom SATU baris penuh, rapi dan mudah diketuk
+   (kelas sm:col-span-* & aturan @container di atas hanya untuk layar lebar). */
+@media (max-width: 767px) {
+  .tx-full .grid:not(.grid-cols-2):not(.q-four) { grid-template-columns: minmax(0, 1fr) !important; }
+  .tx-full .grid:not(.grid-cols-2):not(.q-four) > * { grid-column: 1 / -1 !important; }
+  .tx-full .q-four { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+}

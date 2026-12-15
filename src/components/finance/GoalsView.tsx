@@ -239,8 +239,8 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
       {/* tabel */}
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[70rem] text-[13px] tabular-nums">
-          <thead>
+        <table className="w-full text-[13px] tabular-nums max-md:block max-md:border-0 md:min-w-[70rem]">
+          <thead className="max-md:hidden">
             <tr className="bg-chrome text-left text-xs text-umber">
               <th scope="col" className="w-24 px-3 py-2.5 font-semibold">{t["fin.g.col.priority"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.goal"]}</th>
@@ -253,7 +253,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
               <th scope="col" className="w-12"><span className="sr-only">{t["fin.g.col.actions"]}</span></th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="max-md:block">
             {shown.map((r) => (
               <Row
                 key={r.goal.id}
@@ -357,8 +357,8 @@ function Row(p: {
     return () => { window.removeEventListener("scroll", place, true); window.removeEventListener("resize", place); };
   }, [p.menuOpen]);
   return (
-    <tr className="border-t border-fog hover:bg-hover/40">
-      <td className="px-3 py-3.5">
+    <tr className="border-t border-fog hover:bg-hover/40 max-md:relative max-md:mb-3 max-md:block max-md:border max-md:p-3">
+      <td className="px-3 py-3.5 max-md:block max-md:border-0 max-md:p-0">
         <div className="flex items-center gap-1.5">
           {isDone ? (
             <span className="w-6 text-sm font-bold" aria-label={t["fin.g.s.done"]}>✓</span>
@@ -375,11 +375,11 @@ function Row(p: {
           )}
         </div>
       </td>
-      <td className="px-3">
+      <td className="px-3 max-md:block max-md:border-0 max-md:px-0 max-md:pr-10 max-md:pt-1">
         <p className="text-sm font-semibold text-ink">{g.name}</p>
         {g.note && <p className="text-xs text-umber">{g.note}</p>}
       </td>
-      <td className="px-3">
+      <td className="px-3 max-md:block max-md:border-0 max-md:px-0 max-md:py-2">
         <div className="flex items-center gap-3">
           <Steps pct={r.pct} status={r.status} startLabel={t["fin.g.start"]} />
           <div className="whitespace-nowrap">
@@ -388,15 +388,16 @@ function Row(p: {
           </div>
         </div>
       </td>
-      <td className="px-3">
+      <td data-label={t["fin.g.col.status"]} className="px-3 max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">
         <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${S_PILL[r.status]}`}>
           <span aria-hidden className={`size-[7px] rounded-full ${S_DOT[r.status]}`} />
           {t[S_LABEL[r.status]]}
         </span>
       </td>
-      <td className="whitespace-nowrap px-3 text-right font-semibold">{money(g.amount)}</td>
-      <td className="whitespace-nowrap px-3">{g.target ? monthLabel(g.target) : "—"}</td>
-      <td className="whitespace-nowrap px-3">
+      <td data-label={t["fin.g.col.target"]} className="whitespace-nowrap px-3 text-right font-semibold max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">{money(g.amount)}</td>
+      <td data-label={t["fin.g.col.deadline"]} className="whitespace-nowrap px-3 max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">{g.target ? monthLabel(g.target) : "—"}</td>
+      <td data-label={t["fin.g.col.eta"]} className="whitespace-nowrap px-3 max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">
+        <div>
         <span>{eta}</span>
         {r.late > 0 && (
           <span className="ml-2 inline-flex items-center gap-1 rounded-md bg-red-800/10 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">
@@ -404,12 +405,15 @@ function Row(p: {
             {t["fin.g.late"].replace("{n}", String(r.late))}
           </span>
         )}
+        </div>
       </td>
-      <td className="whitespace-nowrap px-3 text-right">
+      <td data-label={t["fin.g.col.need"]} className="whitespace-nowrap px-3 text-right max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">
+        <div>
         <p className={`font-semibold ${r.need != null && r.need > p.surplus ? "text-red-800" : ""}`}>{r.need != null ? money(Math.ceil(r.need)) : "—"}</p>
         {needSub && <p className="text-[11px] text-umber">{needSub}</p>}
+        </div>
       </td>
-      <td className="px-2">
+      <td className="px-2 max-md:absolute max-md:right-1 max-md:top-1 max-md:block max-md:border-0 max-md:p-0">
         <div className="relative" data-row-menu>
           <button ref={btnRef} type="button" className={p.iconBtn + " border-transparent"} aria-label={t["fin.g.menu"].replace("{x}", g.name)} aria-expanded={p.menuOpen} aria-haspopup="menu" onClick={p.onMenu}>
             <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>

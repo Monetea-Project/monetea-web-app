@@ -184,6 +184,15 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
   const [section, setSectionState] = useState<SectionId>(() => (initial && SECTIONS.includes(initial) ? (lastSection = initial) : lastSection));
   const setSection = (s: SectionId) => { lastSection = s; setSectionState(s); };
   const [q, setQ] = useState("");
+  // HP: halaman penuh bertingkat ala Facebook (daftar bagian → isi bagian), bukan pop-up
+  const [mobile, setMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(max-width: 767px)");
+    const on = () => setMobile(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
+  const [mSection, setMSection] = useState<SectionId | null>(initial && SECTIONS.includes(initial) ? initial : null);
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -412,6 +421,52 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
   const needle = q.trim().toLowerCase();
   const matches = needle ? rows.filter((r) => `${UI[r.section][lang]} ${r.find}`.toLowerCase().includes(needle)) : [];
   const hitSections = new Set(matches.map((r) => r.section));
+
+  if (mobile) {
+    const searching = !!needle;
+    const back = () => { if (searching) setQ(""); else if (mSection) setMSection(null); else onClose(); };
+    const title = searching ? t("search") : mSection ? UI[mSection][lang] : t("title");
+    return (
+      <div ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("title")} data-shot="settings" className="app-no-drag fixed inset-0 z-[60] flex flex-col bg-paper text-ink outline-none">
+        <header className="flex h-14 shrink-0 items-center gap-3 px-3">
+          <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={back} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
+            <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
+          </button>
+          <h2 id="settings-title" className="truncate text-2xl font-bold">{title}</h2>
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto pb-6">
+          {!mSection && (
+            <label className="mx-4 mb-2 flex items-center gap-2 rounded-full bg-chrome px-4 py-2.5 text-umber focus-within:ring-1 focus-within:ring-brass">
+              <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} aria-label={t("search")} className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-umber" />
+            </label>
+          )}
+          {searching ? (
+            matches.length ? (
+              SECTIONS.filter((s) => hitSections.has(s)).map((s) => (
+                <section key={s} className="mb-4 px-4">
+                  <h3 className="text-[15px] font-semibold">{UI[s][lang]}</h3>
+                  {matches.filter((r) => r.section === s).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
+                </section>
+              ))
+            ) : (
+              <p className="py-10 text-center text-sm text-umber">{t("noMatch").replace("{q}", q.trim())}</p>
+            )
+          ) : mSection ? (
+            <section className="px-4">{rows.filter((r) => r.section === mSection).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}</section>
+          ) : (
+            SECTIONS.map((s) => (
+              <button key={s} type="button" data-section={s} onClick={() => setMSection(s)} className="flex w-full items-center gap-4 px-4 py-2.5 text-left hover:bg-hover">
+                <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chrome-2 text-ink"><Icon id={s} /></span>
+                <span className="flex-1 text-[15px] font-medium">{UI[s][lang]}</span>
+                <span aria-hidden className="text-xl text-umber">›</span>
+              </button>
+            ))
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
