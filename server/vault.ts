@@ -31,7 +31,9 @@ const VERSION = 1;
 export type VaultInfo = { id: string; name: string; path: string };
 type Recent = { path: string; name: string; openedAt: string };
 // renameNoticeSeen: sambutan "Kasbook sekarang bernama Monetea" sudah dilihat (atau tidak perlu: pemasangan baru)
-type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean; renameNoticeSeen?: boolean };
+// gdrive: sambungan Google Drive (server/gdrive.ts); disimpan di konfigurasi APLIKASI, bukan di vault, supaya token tidak ikut ter-zip
+export type GDriveConfig = { clientId: string; clientSecret: string; refreshToken?: string; email?: string; lastBackupAt?: string };
+type Config = { recent: Recent[]; autoOpenLast: boolean; migrated?: boolean; renameNoticeSeen?: boolean; gdrive?: GDriveConfig };
 
 /** Folder konfigurasi aplikasi. Env baru MONETEA_CONFIG_DIR; nama lama KASBOOK_CONFIG_DIR tetap diterima (KOMPATIBILITAS).
  *  Mode dev tanpa env: <proyek>/.monetea, kecuali folder lama <proyek>/.kasbook sudah ada dan .monetea belum. */
@@ -53,6 +55,7 @@ function readConfig(): Config {
       autoOpenLast: c.autoOpenLast !== false,
       migrated: !!c.migrated,
       ...(typeof c.renameNoticeSeen === "boolean" ? { renameNoticeSeen: c.renameNoticeSeen } : {}),
+      ...(c.gdrive && typeof c.gdrive.clientId === "string" ? { gdrive: c.gdrive as GDriveConfig } : {}),
     };
   } catch {
     return { recent: [], autoOpenLast: true };
@@ -61,6 +64,13 @@ function readConfig(): Config {
 function writeConfig(c: Config) {
   mkdirSync(configDir(), { recursive: true });
   writeFileSync(configFile(), JSON.stringify(c, null, 2) + "\n");
+}
+
+export const readGDrive = (): GDriveConfig | null => readConfig().gdrive ?? null;
+export function writeGDrive(g: GDriveConfig | null) {
+  const c = readConfig();
+  if (g) c.gdrive = g; else delete c.gdrive;
+  writeConfig(c);
 }
 
 const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36);

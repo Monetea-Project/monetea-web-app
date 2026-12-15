@@ -54,6 +54,23 @@ export const vaultApi = {
   },
 };
 
+export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; lastBackupAt: string };
+/** Backup ke Google Drive (server/gdrive.ts). */
+export const gdriveApi = {
+  status: async (): Promise<GDriveStatus> => {
+    const j = (await (await fetch("/api/gdrive/status")).json()) as Res<GDriveStatus>;
+    if (!j.ok) throw new Error(j.message);
+    return j;
+  },
+  saveClient: (clientId: string, clientSecret: string) => post<object>("/gdrive/config", { clientId, clientSecret }),
+  connect: async () => (await post<{ url: string }>("/gdrive/connect")).url,
+  backupNow: async () => (await post<{ name: string }>("/gdrive/backup")).name,
+  disconnect: () => post<object>("/gdrive/disconnect"),
+};
+
+/** Versi web (`vite --mode web`): server lokal diganti src/web/api.ts, vault dibaca lewat File System Access API. */
+export const isWeb = import.meta.env.MODE === "web";
+
 // ── jembatan desktop: hanya ada di aplikasi Electron ──
 type Bridge = { pickFolder: (title?: string) => Promise<string | null>; revealFolder: (dir: string) => Promise<void>; setTitleBar?: (theme: "light" | "dark") => Promise<void> };
 export const desktop: Bridge | null = (globalThis as { monetea?: Bridge }).monetea ?? null;

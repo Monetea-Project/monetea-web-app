@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { BRAND } from "@/lib/brand";
+import { GDriveDialog } from "@/components/finance/GDriveDialog";
 import { ExportDialog, type ExportChoice } from "@/components/finance/ExportDialog";
 import { FinanceChart } from "@/components/finance/FinanceChart";
 import { GlossaryView, GuideView } from "@/components/finance/GuideViews";
@@ -14,7 +15,7 @@ import { DEFAULT_CATS, DEFAULT_IN_CATS, DEFAULT_OUT_CATS, wordGroups } from "@/l
 import { loadDebtMode, useDebtMode } from "@/lib/debt-mode";
 import { loadNickname } from "@/lib/profile";
 import { DashGreeting } from "@/components/finance/DashGreeting";
-import { desktop, vaultApi, type Vault } from "@/lib/vault-api";
+import { desktop, isWeb, vaultApi, type Vault } from "@/lib/vault-api";
 import { GroupAllButtons, GroupArrow, GroupToggle } from "@/components/finance/RowGroups";
 import { groupRows, useOpenGroups } from "@/lib/finance-groups";
 import { addPurchase, deleteTx as deleteFrom, editDropsAsset, editPurchase, failed, makePayment, noSchedule, purchaseLocked, type CreditError, type Result as BooksResult } from "@/lib/finance-credit";
@@ -494,6 +495,7 @@ export default function FinancePage() {
   const [tipsOpen, setTipsOpen] = useState(() => { try { return localStorage.getItem("finance-tips-open") === "1"; } catch { return false; } });
   const [hiddenTips, setHiddenTips] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("finance-tips-hidden") ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } });
   const [exportOpen, setExportOpen] = useState(false);
+  const [gdriveOpen, setGdriveOpen] = useState(false);
   const [form, setForm] = useState({
     date: "", kind: "out" as TxKind, from: "", to: "", category: "", amount: "", note: "", qty: "1", invoice: "", platform: "",
     // belanja dengan utang (Pengeluaran → Utang): liab = pid pos utang yang ada, atau "new" (+ nama `source` & golongan `liabGroup`)
@@ -3204,7 +3206,8 @@ export default function FinancePage() {
       { label: t["fin.cf.confirmAll"], hint: pendingKeys.length ? String(pendingKeys.length) : undefined, disabled: pendingKeys.length === 0, onClick: () => confirmKeys(pendingKeys) },
       "sep",
       { label: lang === "id" ? "Backup vault (.zip)" : "Back up vault (.zip)", onClick: () => { vaultApi.backup().catch((e: Error) => setNotice(e.message)); } },
-      ...(desktop && vault ? [{ label: lang === "id" ? "Buka folder vault" : "Open vault folder", onClick: () => void desktop!.revealFolder(vault.path) }] : []),
+      ...(isWeb ? [] : [{ label: lang === "id" ? "Backup ke Google Drive…" : "Back up to Google Drive…", onClick: () => setGdriveOpen(true) }]),
+      ...(desktop && !isWeb && vault ? [{ label: lang === "id" ? "Buka folder vault" : "Open vault folder", onClick: () => void desktop!.revealFolder(vault.path) }] : []),
       { label: lang === "id" ? "Ganti vault…" : "Switch vault…", onClick: () => { vaultApi.close().finally(() => navigate("/")); } },
     ] },
     { label: "View", items: TABS.map((id) => ({ label: t[TAB_LABEL[id]], onClick: () => setTab(id) })) },
@@ -3317,6 +3320,7 @@ export default function FinancePage() {
           })()}
           {/* kurs Rupiah + harga emas & perak dunia (server/market.ts) */}
           <MarketWidget lang={lang} />
+          {gdriveOpen && <GDriveDialog lang={lang} onClose={() => setGdriveOpen(false)} />}
           {exportOpen && (
             <ExportDialog t={t} lang={lang} currentTab={(EXPORT_TABS as readonly string[]).includes(tab) ? (tab as ExportTab) : "dashboard"} month={month} monthLabel={fmt.monthYear.format(ymDate(month))} onExport={runExport} onClose={() => setExportOpen(false)} />
           )}

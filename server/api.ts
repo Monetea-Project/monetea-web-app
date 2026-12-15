@@ -9,6 +9,7 @@ import { getMarket } from "./market.ts";
 import { getMarketWatch } from "./market-watch.ts";
 import { getMarketHistory } from "./market-history.ts";
 
+import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus } from "./gdrive.ts";
 import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
@@ -21,6 +22,7 @@ function write(data: unknown) {
   const dir = vaultDir();
   mkdirSync(dir, { recursive: true });
   dailyBackup(dir); // salinan harian sebelum penulisan pertama hari ini
+  gdriveAutoDaily(); // bila terhubung ke Google Drive: unggah backup harian di latar
   writeFileSync(path.join(dir, DATA), JSON.stringify(data, null, 2) + "\n");
 }
 
@@ -105,6 +107,30 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
       res.end(buf);
       return;
     }
+    // ── Google Drive (server/gdrive.ts) ──
+    if (p === "/gdrive/status" && req.method === "GET") return send(res, 200, { ok: true, ...gdriveStatus() });
+    if (p === "/gdrive/config" && req.method === "POST") {
+      const b = (await readJson(req)) as { clientId?: unknown; clientSecret?: unknown };
+      gdriveSaveClient(b?.clientId, b?.clientSecret);
+      return send(res, 200, { ok: true });
+    }
+    if (p === "/gdrive/connect" && req.method === "POST") return send(res, 200, { ok: true, url: gdriveAuthUrl(`http://${req.headers.host}`) });
+    if (p === "/gdrive/callback" && req.method === "GET") {
+      const q = new URL(req.url, "http://localhost").searchParams;
+      let msg = "Berhasil terhubung ke Google Drive. Silakan kembali ke aplikasi.";
+      try {
+        if (q.get("error")) throw new Error("Izin ditolak.");
+        await gdriveCallback(q.get("code") ?? "", q.get("state") ?? "");
+      } catch (e) { msg = e instanceof Error ? e.message : String(e); }
+      const esc = msg.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("Cache-Control", "no-store");
+      res.end(`<!doctype html><meta charset="utf-8"><title>Google Drive</title><body style="font-family:sans-serif;padding:3rem"><h2>${esc}</h2>`);
+      return;
+    }
+    if (p === "/gdrive/backup" && req.method === "POST") return send(res, 200, { ok: true, name: await gdriveBackupNow() });
+    if (p === "/gdrive/disconnect" && req.method === "POST") { await gdriveDisconnect(); return send(res, 200, { ok: true }); }
     // ── berkas invoice (form transaksi): unggah base64 → nama berkas · buka ?f=<nama> ──
     if (p === "/invoice" && req.method === "POST") {
       const b = (await readJson(req, 14_000_000)) as { data?: unknown; name?: unknown };

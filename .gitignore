@@ -15,3 +15,4 @@ electron/dist/
 .monetea/
 # nama lama folder dev (masih dibaca bila .monetea belum ada)
 .kasbook/
+dist-web
