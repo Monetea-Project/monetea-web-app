@@ -54,7 +54,7 @@ export const vaultApi = {
   },
 };
 
-export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; lastBackupAt: string; clientId?: string };
+export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; lastBackupAt: string; clientId?: string; builtin?: boolean };
 /** Backup ke Google Drive (server/gdrive.ts). */
 export const gdriveApi = {
   status: async (): Promise<GDriveStatus> => {

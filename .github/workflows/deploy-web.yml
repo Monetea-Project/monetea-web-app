@@ -30,6 +30,8 @@ jobs:
       - run: npm run build:web
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          # Client ID Google (tipe Web application): Settings → Secrets and variables → Actions → tab Variables → GOOGLE_CLIENT_ID
+          VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       # GitHub Pages tidak punya fallback SPA: 404.html = index.html supaya alamat langsung (mis. /finance) tetap terbuka
       - run: cp dist-web/index.html dist-web/404.html
       - uses: actions/upload-pages-artifact@v3

@@ -10,6 +10,8 @@ const SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis
 const FOLDER = `${BRAND} Backup`;
 const KEEP = 14;
 
+// Client ID web bawaan (bukan rahasia): diisi saat build lewat VITE_GOOGLE_CLIENT_ID. Bila ada, pengguna tidak perlu mengisi apa pun.
+const BUILTIN = ((import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) ?? "").trim();
 type Saved = { clientId: string; email?: string; lastBackupAt?: string };
 let token: { value: string; exp: number } | null = null;
 let running = false;
@@ -31,7 +33,7 @@ const loadGsi = () => (gsi ??= new Promise<void>((resolve, reject) => {
 
 export async function status() {
   const s = await load();
-  return { hasClient: !!s?.clientId, connected: valid(), email: s?.email ?? "", lastBackupAt: s?.lastBackupAt ?? "", clientId: s?.clientId ?? "" };
+  return { hasClient: !!(BUILTIN || s?.clientId), builtin: !!BUILTIN, connected: valid(), email: s?.email ?? "", lastBackupAt: s?.lastBackupAt ?? "", clientId: s?.clientId ?? "" };
 }
 
 export async function saveClient(clientId: unknown) {
@@ -44,7 +46,8 @@ export async function saveClient(clientId: unknown) {
 
 /** Jendela login Google (harus dipanggil dari klik pengguna). Selesai setelah token diterima. */
 export async function connect() {
-  const s = await load();
+  const s: Saved | null = (await load()) ?? (BUILTIN ? { clientId: BUILTIN } : null);
+  if (BUILTIN && s) s.clientId = BUILTIN;
   if (!s?.clientId) throw new Error("Isi Client ID dulu.");
   await loadGsi();
   const tok = await new Promise<{ access_token: string; expires_in: number }>((resolve, reject) => {
@@ -127,7 +130,7 @@ export async function autoDaily() {
 /** Router /api/gdrive/* untuk versi web (dipanggil dari boot.ts). */
 export async function gdriveRoute(p: string, method: string, body: any): Promise<unknown> {
   if (p === "/gdrive/status" && method === "GET") return { ok: true, ...(await status()) };
-  if (p === "/gdrive/config" && method === "POST") { await saveClient(body?.clientId); return { ok: true }; }
+  if (p === "/gdrive/config" && method === "POST") { if (!BUILTIN) await saveClient(body?.clientId); return { ok: true }; }
   if (p === "/gdrive/connect" && method === "POST") { await connect(); return { ok: true, url: "" }; }
   if (p === "/gdrive/backup" && method === "POST") return { ok: true, name: await backupNow() };
   if (p === "/gdrive/disconnect" && method === "POST") { await disconnect(); return { ok: true }; }

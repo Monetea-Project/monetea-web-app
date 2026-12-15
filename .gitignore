@@ -16,3 +16,7 @@ electron/dist/
 # nama lama folder dev (masih dibaca bila .monetea belum ada)
 .kasbook/
 dist-web
+
+# variabel lokal (mis. VITE_GOOGLE_CLIENT_ID untuk dev:web)
+.env.local
+.env.*.local
