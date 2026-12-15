@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
-import { gdriveApi, type GDriveStatus } from "@/lib/vault-api";
+import { gdriveApi, isWeb, type GDriveStatus } from "@/lib/vault-api";
 
 // Dialog "Backup ke Google Drive": isi Client ID/secret (sekali), Hubungkan (login Google di browser), Backup sekarang, Putuskan.
 // Logika OAuth + unggah ada di server/gdrive.ts; backup otomatis harian berjalan di server bila sudah terhubung.
@@ -35,7 +35,9 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
   };
   const connect = () => run(async () => {
     if (clientId.trim() || secret.trim()) await gdriveApi.saveClient(clientId, secret);
-    window.open(await gdriveApi.connect(), "_blank"); // Electron: dibuka di browser bawaan (setWindowOpenHandler)
+    const url = await gdriveApi.connect();
+    if (isWeb) return id ? "Berhasil masuk ke Google." : "Signed in to Google.";
+    window.open(url, "_blank"); // Electron: dibuka di browser bawaan (setWindowOpenHandler)
     return id ? "Selesaikan login di browser, lalu kembali ke sini." : "Finish signing in in your browser, then come back here.";
   });
   const btn = "border border-fog px-3 py-1 text-sm hover:bg-fog/40 disabled:opacity-50";
@@ -53,7 +55,9 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
           <div className="space-y-3 text-sm">
             <p>{id ? "Terhubung sebagai" : "Connected as"} <b>{st.email || "Google"}</b>.<br />
               {last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</p>
-            <p className="text-umber">{id ? "Berkas .zip masuk ke folder “Monetea Backup” di Drive Anda (14 terakhir disimpan). Otomatis sekali sehari saat data diubah." : "The .zip goes into a “Monetea Backup” folder in your Drive (last 14 kept). Runs automatically once a day when data changes."}</p>
+            <p className="text-umber">{isWeb
+              ? (id ? "Berkas .zip masuk ke folder “Monetea Backup” di Drive Anda (14 terakhir disimpan). Otomatis sekali sehari saat data disimpan, selama app terbuka. Login Google berlaku sekitar 1 jam, sesudahnya masuk lagi." : "The .zip goes into a “Monetea Backup” folder in your Drive (last 14 kept). Runs automatically once a day when data is saved, while the app is open. Your Google sign-in lasts about 1 hour; sign in again afterwards.")
+              : (id ? "Berkas .zip masuk ke folder “Monetea Backup” di Drive Anda (14 terakhir disimpan). Otomatis sekali sehari saat data diubah." : "The .zip goes into a “Monetea Backup” folder in your Drive (last 14 kept). Runs automatically once a day when data changes.")}</p>
             <div className="flex gap-2">
               <button type="button" className={btn} disabled={busy} onClick={() => run(async () => `${id ? "Terunggah" : "Uploaded"}: ${await gdriveApi.backupNow()}`)}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
               <button type="button" className={btn} disabled={busy} onClick={() => run(async () => { await gdriveApi.disconnect(); })}>{id ? "Putuskan" : "Disconnect"}</button>
@@ -61,11 +65,14 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
           </div>
         ) : (
           <div className="space-y-3 text-sm">
-            <p className="text-umber">{id ? "Tempel OAuth Client ID & secret (tipe Desktop app) dari Google Cloud Console, lalu Hubungkan." : "Paste the OAuth Client ID & secret (Desktop app type) from Google Cloud Console, then Connect."}</p>
+            <p className="text-umber">{isWeb
+              ? (id ? "Tempel OAuth Client ID (tipe Web application) dari Google Cloud Console, lalu masuk dengan Google." : "Paste the OAuth Client ID (Web application type) from Google Cloud Console, then sign in with Google.")
+              : (id ? "Tempel OAuth Client ID & secret (tipe Desktop app) dari Google Cloud Console, lalu Hubungkan." : "Paste the OAuth Client ID & secret (Desktop app type) from Google Cloud Console, then Connect.")}</p>
             {st.hasClient && <p className="text-umber">{id ? "Client tersimpan. Kosongkan kolom untuk memakainya lagi." : "Client saved. Leave the fields empty to reuse it."}</p>}
+            {isWeb && st.hasClient && st.email && <p className="text-umber">{id ? `Sesi Google untuk ${st.email} sudah berakhir.` : `Your Google session for ${st.email} has ended.`}</p>}
             <input className={field} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} />
-            <input className={field} type="password" placeholder="Client secret" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />
-            <button type="button" className={btn} disabled={busy || (!st.hasClient && (!clientId.trim() || !secret.trim()))} onClick={connect}>{id ? "Hubungkan" : "Connect"}</button>
+            {!isWeb && <input className={field} type="password" placeholder="Client secret" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />}
+            <button type="button" className={btn} disabled={busy || (!st.hasClient && (!clientId.trim() || (!isWeb && !secret.trim())))} onClick={connect}>{isWeb ? (id ? "Masuk dengan Google" : "Sign in with Google") : id ? "Hubungkan" : "Connect"}</button>
           </div>
         )}
         {msg && <p className="mt-3 text-sm text-umber" role="status">{msg}</p>}

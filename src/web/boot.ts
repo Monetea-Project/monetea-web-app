@@ -1,4 +1,5 @@
-import { pickFolder, webApi } from "./api";
+import { hooks, pickFolder, webApi } from "./api";
+import { autoDaily, gdriveRoute } from "./gdrive";
 
 // Pasang "server" versi web: panggilan fetch("/api/…") dijawab di browser (src/web/api.ts), dan jembatan
 // window.monetea.pickFolder membuka jendela pilih folder browser. Harus selesai SEBELUM aplikasi dimuat (lihat main.tsx).
@@ -9,9 +10,15 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (!u.pathname.startsWith("/api/")) return orig(input, init);
   let body: unknown = null;
   if (typeof init?.body === "string") { try { body = JSON.parse(init.body); } catch { body = null; } }
+  if (u.pathname.startsWith("/api/gdrive/")) {
+    let r: unknown;
+    try { r = await gdriveRoute(u.pathname.slice(4), (init?.method ?? "GET").toUpperCase(), body); } catch (e) { r = { ok: false, message: e instanceof Error ? e.message : String(e) }; }
+    return new Response(JSON.stringify(r), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
+  }
   return webApi(u.pathname.slice(4), (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), body, u.searchParams);
 };
 
+hooks.saved = () => void autoDaily();
 (globalThis as { monetea?: unknown }).monetea = { pickFolder, revealFolder: async () => {} };
 
 // Tautan invoice (<a href="/api/invoice?f=…">) tidak lewat fetch → buka lewat blob URL

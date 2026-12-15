@@ -3206,7 +3206,7 @@ export default function FinancePage() {
       { label: t["fin.cf.confirmAll"], hint: pendingKeys.length ? String(pendingKeys.length) : undefined, disabled: pendingKeys.length === 0, onClick: () => confirmKeys(pendingKeys) },
       "sep",
       { label: lang === "id" ? "Backup vault (.zip)" : "Back up vault (.zip)", onClick: () => { vaultApi.backup().catch((e: Error) => setNotice(e.message)); } },
-      ...(isWeb ? [] : [{ label: lang === "id" ? "Backup ke Google Drive…" : "Back up to Google Drive…", onClick: () => setGdriveOpen(true) }]),
+      { label: lang === "id" ? "Backup ke Google Drive…" : "Back up to Google Drive…", onClick: () => setGdriveOpen(true) },
       ...(desktop && !isWeb && vault ? [{ label: lang === "id" ? "Buka folder vault" : "Open vault folder", onClick: () => void desktop!.revealFolder(vault.path) }] : []),
       { label: lang === "id" ? "Ganti vault…" : "Switch vault…", onClick: () => { vaultApi.close().finally(() => navigate("/")); } },
     ] },

@@ -19,6 +19,9 @@ const KEEP_BACKUPS = 14;
 const INVOICE_MAX = 10_000_000;
 const INVOICE_MIME: Record<string, string> = { ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 
+/** Pengait: dipanggil setelah data keuangan tersimpan (boot.ts memasang backup otomatis Google Drive). */
+export const hooks = { saved: () => {} };
+
 export const webSupported = typeof window !== "undefined" && "showDirectoryPicker" in window;
 
 type Recent = { path: string; name: string; openedAt: string };
@@ -180,6 +183,7 @@ async function putFinance(raw: unknown) {
   await dailyBackup(dir);
   const out = JSON.stringify(cleanFinance(raw), null, 2) + "\n";
   await writeFile(dir, DATA, out);
+  hooks.saved();
   return { ok: true, message: "Keuangan tersimpan.", rev: await sha1(out) };
 }
 
@@ -225,7 +229,7 @@ async function saveInvoice(base64: unknown, rawName: unknown): Promise<string> {
 }
 
 // ── backup .zip & pulihkan ──
-async function backupZip(): Promise<{ name: string; blob: Blob }> {
+export async function backupZip(): Promise<{ name: string; blob: Blob }> {
   const dir = vault();
   const zip = new JSZip();
   for (const f of [MARKER, DATA, SETTINGS]) { const file = await readFile(dir, f); if (file) zip.file(f, await file.arrayBuffer()); }
@@ -302,7 +306,6 @@ export async function webApi(p: string, method: string, body: any, query: URLSea
     if (p === "/finance" && method === "PUT") return json(await putFinance(body));
     if (p === "/finance/export") return NA("Ekspor XLSX/PDF");
     if (p.startsWith("/market")) return NA("Data pasar");
-    if (p.startsWith("/gdrive")) return NA("Backup Google Drive");
     return new Response(JSON.stringify({ ok: false, message: "Endpoint tidak ditemukan." }), { status: 404, headers: { "Content-Type": "application/json" } });
   } catch (err) {
     return json({ ok: false, noVault: (err as { noVault?: boolean })?.noVault === true, message: err instanceof Error ? err.message : String(err) });
