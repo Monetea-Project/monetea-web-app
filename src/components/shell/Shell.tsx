@@ -116,7 +116,7 @@ export function Shell({
       {/* app-drag: baris ini menyeret jendela (desktop) · app-titlebar: ruang kanan untuk tombol _ □ X */}
       <div className="app-drag app-titlebar grid h-9 shrink-0 grid-cols-[1fr_minmax(0,36rem)_1fr] items-center border-b border-fog bg-chrome pl-2">
         <div className="flex items-center gap-2">
-          <img src="/logo.svg" alt="" aria-hidden className="h-5 w-5 shrink-0" />
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-5 w-5 shrink-0" />
           <Menus menus={menus} />
         </div>
         <div className="flex h-6 items-center justify-center truncate rounded-md border border-fog bg-chrome-2 px-3 text-xs text-umber">

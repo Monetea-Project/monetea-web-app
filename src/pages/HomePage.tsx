@@ -117,7 +117,7 @@ export default function HomePage() {
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-6 pb-12">
         <header className="mb-10 flex items-center gap-4">
-          <img src="/logo.svg" alt="" aria-hidden className="h-16 w-16 shrink-0" />
+          <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-16 w-16 shrink-0" />
           <div>
             <h1 className="text-3xl font-semibold leading-tight">{BRAND}</h1>
             <p className="text-umber">{L(TAGLINE)}</p>
