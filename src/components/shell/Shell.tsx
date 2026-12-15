@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
-import { LANG_SHORT } from "@/lib/i18n";
+import { LANG_NAMES, LANG_SHORT, UI_LANGS } from "@/lib/i18n";
 import { BRAND } from "@/lib/brand";
 import { useTheme } from "@/lib/theme";
-import { OPEN_SETTINGS } from "@/lib/profile";
+import { OPEN_SETTINGS, useNickname } from "@/lib/profile";
 import { SettingsDialog, type SectionId } from "./SettingsDialog";
 
 /** Kerangka bergaya VS Code: title bar (menu + kotak pencarian di tengah) · activity bar · sidebar · editor bertab · status bar. */
@@ -107,18 +107,46 @@ export function Shell({
     window.addEventListener(OPEN_SETTINGS, open);
     return () => window.removeEventListener(OPEN_SETTINGS, open);
   }, []);
-  const { lang } = useLang();
-  const [theme] = useTheme();
+  const { lang, setLang } = useLang();
+  const [theme, setTheme] = useTheme();
+  const [nick] = useNickname();
+  const [profileOpen, setProfileOpenRaw] = useState(false);
+  const [storagePage, setStoragePage] = useState(false); // sub-layar "Penyimpanan" di dalam Profil
+  const setProfileOpen = (v: boolean) => { setProfileOpenRaw(v); setStoragePage(false); };
+  // HP: panel dibuka/ditutup dengan geser dari tepi layar (tombol panel disembunyikan di layar sempit)
+  const swipe = useRef<{ x: number; y: number; edge: "l" | "r" | null } | null>(null);
+  const onTouchStart = (e: React.TouchEvent) => {
+    if (window.matchMedia("(min-width: 768px)").matches || e.touches.length !== 1) { swipe.current = null; return; }
+    const t = e.touches[0];
+    const E = 32;
+    swipe.current = { x: t.clientX, y: t.clientY, edge: t.clientX <= E ? "l" : t.clientX >= window.innerWidth - E ? "r" : null };
+  };
+  const onTouchEnd = (e: React.TouchEvent) => {
+    const s0 = swipe.current;
+    swipe.current = null;
+    if (!s0) return;
+    const t = e.changedTouches[0];
+    const dx = t.clientX - s0.x, dy = t.clientY - s0.y;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return; // harus geser mendatar yang jelas
+    if (dx > 0) { // ke kanan: buka panel kiri dari tepi kiri, atau tutup panel kanan
+      if (asideOpen && aside) onAsideToggle?.();
+      else if (!sideOpen && s0.edge === "l") setSideOpen(true);
+    } else { // ke kiri: tutup panel kiri, atau buka panel kanan dari tepi kanan
+      if (sideOpen) setSideOpen(false);
+      else if (!asideOpen && aside && onAsideToggle && s0.edge === "r") onAsideToggle();
+    }
+  };
   const inDocs = docs.some((d) => d.id === active);
   const activeTab = [...tabs, ...tools, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
+    <div onTouchStart={onTouchStart} onTouchEnd={onTouchEnd} className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
       {/* title bar */}
       {/* app-drag: baris ini menyeret jendela (desktop) · app-titlebar: ruang kanan untuk tombol _ □ X */}
       <div className="app-drag app-titlebar flex h-9 shrink-0 items-center justify-between border-b border-fog bg-chrome pl-2 md:grid md:grid-cols-[1fr_minmax(0,36rem)_1fr]">
         <div className="flex min-w-0 items-center gap-2">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-5 w-5 shrink-0" />
-          <Menus menus={menus} />
+          <span className="truncate text-[15px] font-semibold md:hidden">{BRAND}</span>
+          <div className="hidden md:block"><Menus menus={menus} /></div>
         </div>
         <div className="hidden h-6 items-center justify-center truncate rounded-md border border-fog bg-chrome-2 px-3 text-xs text-umber md:flex">
           <span className="truncate">{title}</span>
@@ -126,15 +154,20 @@ export function Shell({
         <div className="flex justify-end gap-1">
           {actions}
           {/* toggle sidebar kiri & kanan (ikon panel; bagian yang terbuka diisi) */}
-          <button type="button" onClick={() => setSideOpen((o) => !o)} aria-pressed={sideOpen} aria-label={SIDE_LABEL.left[lang]} title={SIDE_LABEL.left[lang]} className="app-no-drag grid h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink">
+          <button type="button" onClick={() => setSideOpen((o) => !o)} aria-pressed={sideOpen} aria-label={SIDE_LABEL.left[lang]} title={SIDE_LABEL.left[lang]} className="app-no-drag hidden h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink md:grid">
             <PanelIcon side="left" on={sideOpen} />
           </button>
           {onAsideToggle && (
-            <button type="button" onClick={onAsideToggle} aria-pressed={asideOpen} aria-label={asideLabel ?? SIDE_LABEL.right[lang]} title={asideLabel ?? SIDE_LABEL.right[lang]} className="app-no-drag relative grid h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink">
+            <button type="button" onClick={onAsideToggle} aria-pressed={asideOpen} aria-label={asideLabel ?? SIDE_LABEL.right[lang]} title={asideLabel ?? SIDE_LABEL.right[lang]} className="app-no-drag relative hidden h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink md:grid">
               <PanelIcon side="right" on={asideOpen} />
               {asideBadge && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
             </button>
           )}
+          {/* layar sempit: pengaturan, alat, dan dokumentasi pindah ke layar Profil (ikon paling kanan) */}
+          <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} className="app-no-drag relative mr-1 grid h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink md:hidden">
+            <ProfileIcon />
+            {asideBadge && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
+          </button>
         </div>
       </div>
 
@@ -143,9 +176,16 @@ export function Shell({
         {(sideOpen || (asideOpen && aside)) && (
           <button type="button" aria-hidden tabIndex={-1} onClick={() => { setSideOpen(false); if (asideOpen) onAsideToggle?.(); }} className="fixed inset-0 z-30 bg-black/50 md:hidden" />
         )}
+        {/* HP: tab kecil di tepi layar untuk membuka panel (selain geser) */}
+        {!sideOpen && !asideOpen && (
+          <button type="button" onClick={() => setSideOpen(true)} aria-label={SIDE_LABEL.left[lang]} title={SIDE_LABEL.left[lang]} className="fixed left-0 top-1/2 z-20 grid h-12 w-4 -translate-y-1/2 place-items-center rounded-r-md border border-l-0 border-fog bg-chrome/90 text-xs text-umber shadow-sm md:hidden">›</button>
+        )}
+        {!sideOpen && !asideOpen && aside && onAsideToggle && (
+          <button type="button" onClick={onAsideToggle} aria-label={asideLabel ?? SIDE_LABEL.right[lang]} title={asideLabel ?? SIDE_LABEL.right[lang]} className="fixed right-0 top-1/2 z-20 grid h-12 w-4 -translate-y-1/2 place-items-center rounded-l-md border border-r-0 border-fog bg-chrome/90 text-xs text-umber shadow-sm md:hidden">‹</button>
+        )}
         {/* activity bar: tab di atas, Settings ⚙ di paling bawah */}
         <nav className="order-last flex h-12 shrink-0 flex-row items-center overflow-x-auto border-t border-fog bg-chrome px-1 md:order-none md:h-auto md:w-12 md:flex-col md:overflow-visible md:border-r md:border-t-0 md:px-0 md:py-1">
-          <div role="tablist" aria-orientation="vertical" className="flex flex-row md:flex-col">
+          <div role="tablist" aria-orientation="vertical" className="flex flex-1 flex-row justify-around md:flex-none md:flex-col md:justify-start">
             {tabs.map((tb) => (
               <button
                 key={tb.id}
@@ -168,7 +208,7 @@ export function Shell({
             ))}
           </div>
           {/* alat (Kamus ejaan): menempel di bawah, bersama Belajar & Pengaturan */}
-          <div className="ml-auto flex flex-row md:ml-0 md:mt-auto md:flex-col">
+          <div className="ml-auto hidden flex-row md:ml-0 md:mt-auto md:flex md:flex-col">
             {tools.map((tb) => (
               <button
                 key={tb.id}
@@ -191,7 +231,7 @@ export function Shell({
             aria-label={docsLabel}
             aria-current={inDocs ? "page" : undefined}
             onClick={() => docs[0] && onTab(docs[0].id)}
-            className={`relative grid h-12 w-12 shrink-0 place-items-center ${inDocs ? "text-ink" : "text-umber hover:text-ink"}`}
+            className={`relative hidden h-12 w-12 shrink-0 place-items-center md:grid ${inDocs ? "text-ink" : "text-umber hover:text-ink"}`}
           >
             {inDocs && <span aria-hidden className="absolute left-2 right-2 top-0 h-0.5 bg-brass md:bottom-2 md:left-0 md:right-auto md:top-2 md:h-auto md:w-0.5" />}
             <svg aria-hidden viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
@@ -207,7 +247,7 @@ export function Shell({
             title={SETTINGS_TITLE[lang]}
             aria-label={SETTINGS_TITLE[lang]}
             onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }}
-            className={`grid h-12 w-12 shrink-0 place-items-center text-xl ${settingsOpen ? "text-ink" : "text-umber hover:text-ink"}`}
+            className={`hidden h-12 w-12 shrink-0 place-items-center text-xl md:grid ${settingsOpen ? "text-ink" : "text-umber hover:text-ink"}`}
           >
             ⚙
           </button>
@@ -233,6 +273,59 @@ export function Shell({
         {asideOpen && aside && <aside className="fixed bottom-6 right-0 top-9 z-40 flex w-[90vw] max-w-96 flex-col overflow-y-auto border-l border-fog bg-chrome shadow-2xl md:static md:z-auto md:w-80 md:max-w-none md:shrink-0 md:overflow-visible md:shadow-none">{aside}</aside>}
       </div>
 
+
+      {profileOpen && (
+        <div role="dialog" aria-modal="true" aria-label={PROFILE_TITLE[lang]} className="app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper md:hidden">
+          <header className="relative flex h-12 shrink-0 items-center justify-center border-b border-fog">
+            {storagePage && <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={() => setStoragePage(false)} className="absolute left-2 grid h-9 w-9 place-items-center rounded text-2xl leading-none text-umber hover:bg-hover hover:text-ink">‹</button>}
+            <h2 className="text-[15px] font-semibold">{storagePage ? STORAGE_TITLE[lang] : PROFILE_TITLE[lang]}</h2>
+            <button type="button" aria-label={lang === "id" ? "Tutup" : "Close"} onClick={() => setProfileOpen(false)} className="absolute right-2 grid h-9 w-9 place-items-center rounded text-2xl leading-none text-umber hover:bg-hover hover:text-ink">×</button>
+          </header>
+          {storagePage && menus[0] && (
+            <>
+              {menus[0].items.filter((it): it is Exclude<MenuItem, "sep"> => it !== "sep").map((it, k) => (
+                <ProfileRow key={k} label={it.label} hint={it.hint && !/^Ctrl/i.test(it.hint) ? it.hint : undefined} disabled={it.disabled} onClick={() => { setProfileOpen(false); it.onClick(); }} />
+              ))}
+            </>
+          )}
+          {!storagePage && (<>
+          <div className="flex items-center gap-4 px-5 py-5">
+            <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-fog bg-chrome-2 text-xl font-semibold text-brass">{(nick || root).trim().charAt(0).toUpperCase() || "M"}</span>
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold">{nick || root}</p>
+              <p className="truncate text-sm text-umber">▣ {root}</p>
+            </div>
+          </div>
+          {menus[0] && (
+            <>
+              <div className="h-2 bg-chrome" />
+              <ProfileRow icon="🗄" label={STORAGE_TITLE[lang]} onClick={() => setStoragePage(true)} />
+            </>
+          )}
+          <div className="h-2 bg-chrome" />
+          <ProfileRow icon="⚙" label={SETTINGS_TITLE[lang]} onClick={() => { setProfileOpen(false); setSettingsSection(undefined); setSettingsOpen(true); }} />
+          {[...tools, ...docs].map((tb) => (
+            <ProfileRow key={tb.id} icon={tb.icon} label={tb.label} current={active === tb.id} onClick={() => { setProfileOpen(false); onTab(tb.id); }} />
+          ))}
+          <div className="h-2 bg-chrome" />
+          <div className="flex items-center justify-between gap-3 border-b border-fog px-5 py-3.5">
+            <span className="flex items-center gap-4"><span aria-hidden className="w-6 text-center text-umber">{theme === "dark" ? "☾" : "☀"}</span>{lang === "id" ? "Mode gelap" : "Dark mode"}</span>
+            <button type="button" role="switch" aria-checked={theme === "dark"} aria-label={lang === "id" ? "Mode gelap" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={`relative h-6 w-11 rounded-full transition-colors ${theme === "dark" ? "bg-brass" : "bg-fog"}`}>
+              <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${theme === "dark" ? "translate-x-5" : ""}`} />
+            </button>
+          </div>
+          <div className="flex items-center justify-between gap-3 px-5 py-3.5">
+            <span className="flex items-center gap-4"><span aria-hidden className="w-6 text-center text-umber">🌐</span>{lang === "id" ? "Bahasa" : "Language"}</span>
+            <div className="flex gap-1">
+              {UI_LANGS.map((l) => (
+                <button key={l} type="button" title={LANG_NAMES[l]} onClick={() => setLang(l)} className={`rounded px-3 py-1 text-sm ${lang === l ? "bg-brass font-semibold text-on-brass" : "border border-fog text-umber"}`}>{LANG_SHORT[l]}</button>
+              ))}
+            </div>
+          </div>
+          </>)}
+        </div>
+      )}
+
       {/* status bar */}
       <footer className="flex h-6 shrink-0 items-center justify-between gap-4 bg-brass px-3 text-xs text-on-brass">
         <div className="flex min-w-0 items-center gap-4 truncate">{status}</div>
@@ -245,6 +338,29 @@ export function Shell({
 }
 
 const SETTINGS_TITLE = { en: "Settings", id: "Pengaturan" } as const;
+const STORAGE_TITLE = { en: "Storage", id: "Penyimpanan" } as const;
+const PROFILE_TITLE = { en: "Profile", id: "Profil" } as const;
+
+/** Ikon profil (kepala + bahu) untuk title bar layar sempit. */
+function ProfileIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="8.5" r="3.8" /><path d="M4.5 20c.9-3.6 3.9-5.6 7.5-5.6s6.6 2 7.5 5.6" />
+    </svg>
+  );
+}
+
+/** Satu baris menu di layar Profil: ikon · judul · panah. */
+function ProfileRow({ icon, label, onClick, current = false, hint, disabled = false }: { icon?: ReactNode; label: string; onClick: () => void; current?: boolean; hint?: string; disabled?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-current={current ? "page" : undefined} className="flex w-full items-center gap-4 border-b border-fog px-5 py-3.5 text-left hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent">
+      <span aria-hidden className="grid w-6 place-items-center text-xl text-umber">{icon ?? ""}</span>
+      <span className={`flex-1 ${current ? "font-semibold" : ""}`}>{label}</span>
+      {hint && <span className="rounded-full bg-brass px-2 py-0.5 text-xs font-semibold text-on-brass">{hint}</span>}
+      <span aria-hidden className="text-umber">›</span>
+    </button>
+  );
+}
 
 const SIDE_LABEL = {
   left: { en: "Toggle left sidebar", id: "Tampilkan/sembunyikan sidebar kiri" },
