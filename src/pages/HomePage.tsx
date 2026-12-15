@@ -6,7 +6,8 @@ import { CHANGELOG, type ChangeItem } from "@/lib/changelog";
 import { LANG_NAMES, UI_LANGS } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/meta";
 import { useTheme } from "@/lib/theme";
-import { desktop, vaultApi, type VaultState } from "@/lib/vault-api";
+import { DriveImport } from "@/components/DriveImport";
+import { desktop, isWeb, vaultApi, type VaultState } from "@/lib/vault-api";
 
 // Halaman UTAMA (sebelum Dasbor): pilih / buat / pulihkan VAULT. Satu vault = satu folder berisi semua data satu buku
 // keuangan (lihat server/vault.ts) → backup cukup menyalin folder itu. Vault terakhir bisa dibuka otomatis.
@@ -134,6 +135,7 @@ export default function HomePage() {
               <Action icon="+" title={L(UI.create)} hint={L(UI.createHint)} active={panel === "create"} onClick={() => show(panel === "create" ? null : "create")} />
               <Action icon="▸" title={L(UI.open)} hint={L(UI.openHint)} active={panel === "open"} onClick={() => { setErr(""); void openVault(); }} />
               <Action icon="↺" title={L(UI.restore)} hint={L(UI.restoreHint)} active={panel === "restore"} onClick={() => show(panel === "restore" ? null : "restore")} />
+              {isWeb && <DriveImport lang={lang} busy={busy} onError={setErr} onDone={() => navigate("/finance")} />}
             </div>
 
             {/* formulir (muncul halus di bawah tombol) */}

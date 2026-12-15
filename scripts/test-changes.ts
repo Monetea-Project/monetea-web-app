@@ -1,6 +1,6 @@
 // Uji murni usulan perubahan dari Claude (src/lib/changes.ts). Jalankan: npm run test:changes
 import { cleanFinance } from "../server/finance-clean.ts";
-import { applyOps, checkOps, describeOp, parseChangeFile, type ChangeOp } from "../src/lib/changes.ts";
+import { applyOps, checkOps, describeOp, parseChangeFile, posNames, type ChangeOp } from "../src/lib/changes.ts";
 import type { FinanceTx } from "../src/lib/finance.ts";
 
 let pass = 0, fail = 0;
@@ -63,6 +63,12 @@ check("transaksi utang tetap utuh", !!next.find((t) => t.id === "d1")?.credit);
 const cleaned = cleanFinance({ transactions: next }).transactions;
 check("hasil lolos cleanFinance tanpa ada yang terbuang", cleaned.length === next.length, `${cleaned.length} vs ${next.length}`);
 check("pratinjau terbaca", describeOp(good[0], txs, "id").includes("Tambah pengeluaran") && describeOp(good[2], txs, "id").startsWith("Hapus pemasukan"));
+const names = posNames([{ pid: "P1", name: "BCA" }, { id: "P2", name: "Jago" }, { pid: "X" }]);
+check("posNames: pid/id → nama, tanpa nama dilewati", names.get("P1") === "BCA" && names.get("P2") === "Jago" && !names.has("X"));
+check("pratinjau memuat nama pos (pemasukan → ke BCA)", describeOp({ op: "addTx", tx: { date: "2026-12-15", type: "in", amount: 1000000, category: "Gaji", note: "", to: "P1" } }, txs, "id", names).includes("ke BCA"));
+check("pratinjau memuat nama pos (pengeluaran ← dari Jago)", describeOp({ op: "addTx", tx: { date: "2026-12-15", type: "out", amount: 500000, category: "Jajan", note: "", from: "P2" } }, txs, "id", names).includes("dari Jago"));
+check("pratinjau menandai pemasukan/pengeluaran tanpa pos", describeOp({ op: "addTx", tx: { date: "2026-12-15", type: "in", amount: 1, category: "Gaji", note: "" } }, txs, "id", names).includes("tanpa pos"));
+check("pratinjau tanpa peta pos memakai pid apa adanya", describeOp({ op: "addTx", tx: { date: "2026-12-15", type: "out", amount: 1, category: "X", note: "", from: "P2" } }, txs, "id").includes("dari P2"));
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 if (fail) process.exit(1);

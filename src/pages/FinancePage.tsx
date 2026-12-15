@@ -1,6 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { BRAND } from "@/lib/brand";
+import { DeviceSyncBadge } from "@/components/finance/DeviceSyncBadge";
 import { GDriveDialog } from "@/components/finance/GDriveDialog";
 import { ExportDialog, type ExportChoice } from "@/components/finance/ExportDialog";
 import { FinanceChart } from "@/components/finance/FinanceChart";
@@ -3262,6 +3263,7 @@ export default function FinancePage() {
           </span>
           <span>{fmt.monthYear.format(ymDate(month))}</span>
           {vault && <span title={vault.path}>▣ {vault.name}</span>}
+          {vault && <DeviceSyncBadge path={vault.path} lang={lang} refreshKey={`${status}|${gdriveOpen}`} onOpen={() => setGdriveOpen(true)} />}
         </>
       }
       sidebar={

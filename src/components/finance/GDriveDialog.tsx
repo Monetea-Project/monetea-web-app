@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import type { SyncStatus } from "@/lib/sync";
-import { gdriveApi, isWeb, type GDriveStatus, type PendingChange } from "@/lib/vault-api";
+import { gdriveApi, isWeb, type GDriveStatus } from "@/lib/vault-api";
 
 // Dialog "Backup ke Google Drive": isi Client ID/secret (sekali), Hubungkan (login Google di browser), Backup sekarang, Putuskan.
 // Logika OAuth + unggah ada di server/gdrive.ts; backup otomatis harian berjalan di server bila sudah terhubung.
@@ -15,19 +15,12 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
   const [msg, setMsg] = useState("");
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [conflict, setConflict] = useState(false);
-  const [changes, setChanges] = useState<PendingChange[] | null>(null);
-  const [picked, setPicked] = useState<Record<string, number[]>>({});
   const box = useRef<HTMLDivElement>(null);
 
   const refresh = useCallback(() => gdriveApi.status().then(setSt).catch((e: Error) => setMsg(e.message)), []);
   useEffect(() => { void refresh(); }, [refresh]);
   const checkSync = useCallback(() => gdriveApi.syncStatus().then(setSync).catch(() => setSync(null)), []);
   useEffect(() => { if (st?.connected) void checkSync(); }, [st?.connected, checkSync]);
-  const loadChanges = useCallback(() => gdriveApi.changes(lang).then((c) => {
-    setChanges(c);
-    setPicked(Object.fromEntries(c.map((f) => [f.fileId, f.items.filter((i) => !i.error).map((i) => i.index)]))); // bawaan: semua yang sah tercentang
-  }).catch((e: Error) => setMsg(e.message)), [lang]);
-  useEffect(() => { if (st?.connected && st.canReadChanges) void loadChanges(); }, [st?.connected, st?.canReadChanges, loadChanges]);
   // setelah login Google di browser, status berubah → cek ulang saat jendela app kembali difokuskan
   useEffect(() => {
     window.addEventListener("focus", refresh);
@@ -53,24 +46,76 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
     return id ? "Selesaikan login di browser, lalu kembali ke sini." : "Finish signing in in your browser, then come back here.";
   });
   const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString(id ? "id-ID" : "en-US") : "");
-  const doSync = (choice?: "local" | "remote") => run(async () => {
-    const r = await gdriveApi.sync(choice);
+  const part = (label: string, a: string[]) => (a.length ? `\n${label} (${a.length}):\n${a.slice(0, 5).map((x) => `  • ${x}`).join("\n")}${a.length > 5 ? `\n  … ${id ? "dan" : "+"} ${a.length - 5} ${id ? "lainnya" : "more"}` : ""}\n` : "");
+  // Pull (atau Sinkronisasi saat Drive lebih baru): periksa dulu apa yang berubah di Drive (data + usulan dari Claude), tampilkan di satu popup,
+  // baru terapkan setelah disetujui. Urutan terapan: data Drive → usulan Claude (backup lokal dibuat dulu di tiap langkah) → sinkron balik ke Drive.
+  const pullFlow = async (): Promise<string | void> => {
+    const pv = await gdriveApi.pullPreview(lang);
+    const d = pv.diff;
+    const dataChanged = !!d && (d.added.length > 0 || d.removed.length > 0 || d.modified.length > 0 || d.sections.length > 0);
+    const good = pv.changes.map((c) => ({ fileId: c.fileId, indexes: c.items.filter((i) => !i.error).map((i) => i.index) })).filter((x) => x.indexes.length > 0);
+    const bad = pv.changes.filter((c) => !c.items.some((i) => !i.error)); // berkas usulan tanpa satu pun usulan sah
+    const reasons = (list: typeof bad) => list.map((c) => `  • ${c.name}: ${c.error ?? c.items.filter((i) => i.error).map((i) => i.error).join("; ")}`).join("\n");
+    const dismiss = async () => { if (bad.length) await gdriveApi.applyChanges([], bad.map((b) => b.fileId)); };
+    if (!pv.exists && !good.length) {
+      if (bad.length) { window.alert(`${id ? "Usulan dari Claude tidak bisa diterapkan:" : "Suggestions from Claude can't be applied:"}\n${reasons(bad)}`); await dismiss(); return; }
+      return id ? "Belum ada data vault ini di Drive. Gunakan Push untuk mengunggah." : "This vault isn't on Drive yet. Use Push to upload it.";
+    }
+    const note = pv.changesError ? `\n${id ? "Usulan Claude tidak diperiksa" : "Claude suggestions not checked"}: ${pv.changesError}\n` : !pv.canReadChanges ? `\n${id ? "(Izin baca Drive belum diberikan, jadi usulan dari Claude tidak diperiksa. Putuskan lalu Hubungkan lagi.)" : "(Drive read permission not granted, so Claude suggestions were not checked. Disconnect and connect again.)"}\n` : "";
+    if (!dataChanged && !good.length) {
+      window.alert(`${id ? "Tidak ada perubahan data di Drive. Data di perangkat ini sudah sama." : "No data changes in Drive. This device is already up to date."}${bad.length ? `\n\n${id ? "Usulan Claude yang ditolak (diabaikan):" : "Rejected Claude suggestions (dismissed):"}\n${reasons(bad)}` : ""}${note}`);
+      await dismiss();
+      return;
+    }
+    const sec = d?.sections.length ? `\n${id ? "Bagian lain yang berbeda" : "Other sections that differ"}: ${d.sections.join(", ")}\n` : "";
+    const claude = pv.changes.flatMap((c) => c.items.filter((i) => !i.error).map((i) => i.text));
+    const rejected = pv.changes.flatMap((c) => (c.error ? [`${c.name}: ${c.error}`] : c.items.filter((i) => i.error).map((i) => `${i.text} — ${i.error}`)));
+    const text = `${dataChanged ? (id ? "Terdapat perubahan data di Drive:" : "There are data changes in Drive:") : (id ? "Terdapat usulan perubahan dari Claude:" : "There are suggested changes from Claude:")}\n`
+      + (dataChanged ? `${part(id ? "Transaksi baru" : "New transactions", d?.added ?? [])}${part(id ? "Transaksi berubah" : "Changed transactions", d?.modified ?? [])}${part(id ? "Transaksi tidak ada di Drive (akan hilang dari perangkat ini)" : "Transactions not in Drive (will be removed here)", d?.removed ?? [])}${sec}` : "")
+      + part(id ? "Usulan dari Claude" : "Suggestions from Claude", claude)
+      + (rejected.length ? part(id ? "Usulan Claude ditolak (tidak sah, tidak diterapkan)" : "Claude suggestions rejected (invalid, not applied)", rejected) : "")
+      + note
+      + `\n${id ? "Data di perangkat ini akan diubah (backup dibuat dulu). Yakin diterapkan?" : "This device's data will change (a backup is made first). Apply?"}`;
+    if (!window.confirm(text)) return;
+    let out = "";
+    let problem = false;
+    if (dataChanged) {
+      const r = await gdriveApi.sync(undefined, "pull");
+      out = r.action === "downloaded" ? (id ? "Data dari Drive sudah diambil." : "Data pulled from Drive.") : "";
+    }
+    if (good.length) {
+      const r = await gdriveApi.applyChanges(good, bad.map((b) => b.fileId));
+      problem = !!r.syncError || r.sync?.action === "conflict";
+      out += `${out ? " " : ""}${id ? `${r.applied} usulan Claude diterapkan` : `${r.applied} Claude suggestions applied`}${r.syncError ? ` (${id ? "sinkron ke Drive gagal" : "sync to Drive failed"}: ${r.syncError})` : r.sync?.action === "conflict" ? (id ? " (Drive juga berubah, lakukan Pull/Push lagi)" : " (Drive also changed, Pull/Push again)") : id ? " dan dikirim ke Drive" : " and sent to Drive"}.`;
+    } else await dismiss();
+    void checkSync();
+    setTimeout(() => window.location.reload(), problem ? 15000 : 1500);
+    return `${out} ${id ? "Memuat ulang…" : "Reloading…"}`;
+  };
+  const doSync = (mode?: "push" | "pull") => run(async () => {
+    if (mode === "push" && !window.confirm(id ? "Push: isi Drive untuk vault ini akan ditimpa dengan data di perangkat ini. Lanjut?" : "Push: this vault's data in Drive will be overwritten with this device's data. Continue?")) return;
+    if (mode === "pull" || (!mode && sync?.state === "remote")) return pullFlow();
+    // Push (atau Sinkronisasi yang berujung unggah): ambil dulu apa yang berbeda dengan Drive, supaya setelah terkirim bisa ditampilkan daftarnya
+    const willPush = mode === "push" || (!mode && (sync?.state === "local" || sync?.state === "unlinked"));
+    const pre = willPush ? await gdriveApi.pullPreview(lang, "push").catch(() => null) : null;
+    const r = await gdriveApi.sync(undefined, mode);
     setConflict(r.action === "conflict");
     if (r.action === "conflict") return id ? "Data di perangkat ini dan di Drive sama-sama berubah. Pilih salah satu." : "Both this device and Drive changed. Pick one.";
     void checkSync();
     if (r.action === "downloaded") { setTimeout(() => window.location.reload(), 1200); return id ? "Data dari Drive sudah diambil. Memuat ulang…" : "Data pulled from Drive. Reloading…"; }
-    return r.action === "uploaded" ? (id ? "Data terkirim ke Drive." : "Data sent to Drive.") : (id ? "Sudah sinkron." : "Already in sync.");
+    if (r.action === "uploaded") {
+      const d = pre?.diff;
+      const any = !!d && (d.added.length > 0 || d.modified.length > 0 || d.removed.length > 0 || d.sections.length > 0);
+      window.alert(
+        `${id ? "Push selesai. Data sudah dikirim ke Drive." : "Push complete. Your data was sent to Drive."}\n`
+        + (pre && !pre.exists ? `\n${id ? "Vault ini baru pertama kali diunggah ke Drive." : "This vault was uploaded to Drive for the first time."}\n`
+          : any ? `${part(id ? "Transaksi baru dikirim" : "New transactions sent", d!.added)}${part(id ? "Transaksi diubah" : "Changed transactions", d!.modified)}${part(id ? "Transaksi dihapus dari Drive" : "Transactions removed from Drive", d!.removed)}${d!.sections.length ? `\n${id ? "Bagian lain yang diperbarui" : "Other sections updated"}: ${d!.sections.join(", ")}\n` : ""}`
+          : `\n${id ? "Tidak ada perbedaan data transaksi dengan Drive sebelumnya." : "No transaction differences from what Drive already had."}\n`),
+      );
+      return id ? "Data terkirim ke Drive." : "Data sent to Drive.";
+    }
+    return id ? "Sudah sinkron." : "Already in sync.";
   });
-  const toggle = (fileId: string, index: number) => setPicked((p) => ({ ...p, [fileId]: p[fileId]?.includes(index) ? p[fileId].filter((n) => n !== index) : [...(p[fileId] ?? []), index] }));
-  const applyPicked = () => run(async () => {
-    const items = (changes ?? []).map((c) => ({ fileId: c.fileId, indexes: picked[c.fileId] ?? [] })).filter((i) => i.indexes.length);
-    if (!items.length) return id ? "Belum ada usulan yang dicentang." : "No suggestion selected.";
-    const r = await gdriveApi.applyChanges(items, []);
-    await loadChanges();
-    if (r.applied > 0) { setTimeout(() => window.location.reload(), 1500); return id ? `${r.applied} perubahan diterapkan${r.syncError ? ` (sinkron ke Drive gagal: ${r.syncError})` : r.sync?.action === "conflict" ? " (Drive juga berubah, selesaikan di bagian Sinkronisasi)" : " dan dikirim ke Drive"}. Memuat ulang…` : `${r.applied} changes applied${r.syncError ? ` (sync to Drive failed: ${r.syncError})` : ""}. Reloading…`; }
-    return id ? "Tidak ada yang diterapkan." : "Nothing applied.";
-  });
-  const dismissFile = (fileId: string) => run(async () => { await gdriveApi.applyChanges([], [fileId]); await loadChanges(); });
   const syncText = !sync ? "" : {
     unlinked: id ? "Belum ada data vault ini di Drive. Sinkronkan untuk mengunggah." : "This vault isn't on Drive yet. Sync to upload it.",
     synced: id ? "Sudah sinkron dengan Drive." : "In sync with Drive.",
@@ -91,70 +136,33 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
         </div>
         {!st ? <p className="text-sm text-umber">…</p> : st.connected ? (
           <div className="space-y-3 text-sm">
-            <p>{id ? "Terhubung sebagai" : "Connected as"} <b>{st.email || "Google"}</b>.<br />
-              {last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</p>
-            <p className="text-umber">{isWeb
-              ? (id ? "Berkas .zip masuk ke folder “Monetea Backup” di Drive Anda (14 terakhir disimpan). Otomatis sekali sehari saat data disimpan, selama app terbuka. Login Google berlaku sekitar 1 jam, sesudahnya masuk lagi." : "The .zip goes into a “Monetea Backup” folder in your Drive (last 14 kept). Runs automatically once a day when data is saved, while the app is open. Your Google sign-in lasts about 1 hour; sign in again afterwards.")
-              : (id ? "Berkas .zip masuk ke folder “Monetea Backup” di Drive Anda (14 terakhir disimpan). Otomatis sekali sehari saat data diubah." : "The .zip goes into a “Monetea Backup” folder in your Drive (last 14 kept). Runs automatically once a day when data changes.")}</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-2"><span aria-hidden className="inline-block h-2 w-2 rounded-full bg-emerald-500" />{id ? "Terhubung sebagai" : "Connected as"} <b>{st.email || "Google"}</b></p>
+              <button type="button" className={btn} disabled={busy} onClick={() => run(async () => { await gdriveApi.disconnect(); })}>{id ? "Putuskan" : "Disconnect"}</button>
+            </div>
+            <div className="space-y-2 border-t border-fog pt-3">
+              <p className="font-display">Backup (.zip)</p>
+              <p className="text-umber">{id ? "Menyalin seluruh data vault ke satu berkas .zip di folder “Monetea/Backup” (14 terakhir disimpan). Hanya untuk cadangan; tidak mengubah data." : "Copies the whole vault into one .zip in the “Monetea/Backup” folder (last 14 kept). Backup only; it never changes your data."}{isWeb ? (id ? " Otomatis sekali sehari saat data disimpan, selama app terbuka. Login Google berlaku sekitar 1 jam." : " Runs automatically once a day while the app is open. Your Google sign-in lasts about 1 hour.") : (id ? " Otomatis sekali sehari saat data diubah." : " Runs automatically once a day when data changes.")}</p>
+              <p>{last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</p>
+              <button type="button" className={btn} disabled={busy} onClick={() => run(async () => `${id ? "Terunggah" : "Uploaded"}: ${await gdriveApi.backupNow()}`)}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
+            </div>
             <div className="space-y-2 border-t border-fog pt-3">
               <p className="font-display">{id ? "Sinkronisasi" : "Sync"}</p>
-              <p className="text-umber">{id ? "Kirim perubahan ke Drive dan ambil pembaruan dari Drive. Di perangkat lain: buat vault baru dengan nama yang sama, hubungkan akun ini, lalu Sinkronkan dan pilih versi Drive." : "Send changes to Drive and pull updates from it. On another device: create a vault with the same name, connect this account, Sync, and pick the Drive version."}</p>
+              <p className="text-umber">{id ? "Menyamakan data vault dengan Drive. Di perangkat lain: buat vault baru dengan nama yang sama, hubungkan akun ini, lalu Pull." : "Keeps the vault in step with Drive. On another device: create a vault with the same name, connect this account, then Pull."}</p>
               {syncText && <p>{syncText}{sync?.lastSyncAt ? ` ${id ? "Sinkron terakhir" : "Last sync"}: ${fmt(sync.lastSyncAt)}.` : ""}</p>}
-              {conflict || sync?.state === "conflict" ? (
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" className={btn} disabled={busy} onClick={() => doSync("local")}>{id ? "Pakai versi perangkat ini" : "Keep this device"}</button>
-                  <button type="button" className={btn} disabled={busy} onClick={() => doSync("remote")}>{id ? "Pakai versi Drive" : "Use Drive version"}</button>
-                  <p className="w-full text-umber">{id ? "Versi yang tidak dipilih tertimpa. Memilih Drive menyimpan dulu salinan data lokal ke folder “Monetea Backup”." : "The version you don't pick is overwritten. Choosing Drive first saves a copy of local data to the “Monetea Backup” folder."}</p>
-                </div>
-              ) : (
-                <button type="button" className={btn} disabled={busy} onClick={() => doSync()}>{busy ? "…" : id ? "Sinkronkan sekarang" : "Sync now"}</button>
-              )}
-            </div>
-            {(
-              <div className="space-y-2 border-t border-fog pt-3">
-                <p className="font-display">{id ? "Perubahan dari Claude" : "Changes from Claude"}</p>
-                {isWeb && st.builtin ? (
-                  <p className="text-umber">{id ? "Di versi web, fitur ini hanya tersedia bila memakai Client ID Google milik sendiri (build bawaan tidak meminta izin baca Drive). Atau pakai versi desktop." : "On the web version this needs your own Google Client ID (the default build does not request Drive read access). Or use the desktop app."}</p>
-                ) : !st.canReadChanges ? (
-                  <p className="text-umber">{id ? "Untuk membaca usulan dari Claude, app butuh izin baca Drive. Klik Putuskan, lalu Hubungkan lagi dan setujui izin barunya." : "To read suggestions from Claude, the app needs read access to Drive. Click Disconnect, then Connect again and approve the new permission."}</p>
-                ) : (
-                  <>
-                    <label className="flex items-start gap-2 text-umber">
-                      <input type="checkbox" className="mt-1" checked={!!st.snapshot} disabled={busy} onChange={(e) => run(async () => { await gdriveApi.setSnapshot(e.target.checked); })} />
-                      <span>{id ? "Unggah ringkasan data sebagai teks ke Drive supaya Claude bisa membacanya (data keuanganmu jadi terbaca di Drive-mu sendiri)." : "Upload a plain-text summary to Drive so Claude can read it (your finance data becomes readable in your own Drive)."}</span>
-                    </label>
-                    {changes === null ? <p className="text-umber">…</p> : changes.length === 0 ? <p className="text-umber">{id ? "Tidak ada usulan baru." : "No new suggestions."}</p> : changes.map((c) => (
-                      <div key={c.fileId} className="border border-fog p-2">
-                        <p className="text-umber">{c.error ? `${c.name}: ${c.error}` : c.note || c.name}</p>
-                        <ul className="mt-1 space-y-1">
-                          {c.items.map((i) => (
-                            <li key={i.index} className="flex items-start gap-2">
-                              <input type="checkbox" className="mt-1" disabled={!!i.error || busy} checked={!!picked[c.fileId]?.includes(i.index)} onChange={() => toggle(c.fileId, i.index)} />
-                              <span className={i.error ? "text-umber line-through" : ""}>{i.text}{i.error && <em className="block no-underline text-umber">{i.error}</em>}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        <button type="button" className={`${btn} mt-2`} disabled={busy} onClick={() => dismissFile(c.fileId)}>{id ? "Abaikan berkas ini" : "Dismiss this file"}</button>
-                      </div>
-                    ))}
-                    <div className="flex gap-2">
-                      {!!changes?.some((c) => c.items.length) && <button type="button" className={btn} disabled={busy} onClick={applyPicked}>{id ? "Terapkan yang dicentang" : "Apply selected"}</button>}
-                      <button type="button" className={btn} disabled={busy} onClick={() => void loadChanges()}>{id ? "Cek lagi" : "Check again"}</button>
-                    </div>
-                    <p className="text-umber">{id ? "Sebelum diterapkan, data lokal disalin dulu ke folder “Monetea Backup”." : "Before applying, local data is copied to the “Monetea Backup” folder first."}</p>
-                  </>
-                )}
+              {(conflict || sync?.state === "conflict") && <p className="text-umber">{id ? "Perangkat dan Drive sama-sama berubah. Pilih Push (pakai versi perangkat ini) atau Pull (pakai versi Drive); versi yang tidak dipilih tertimpa." : "Both changed. Choose Push (keep this device) or Pull (use Drive); the version you don't pick is overwritten."}</p>}
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={btn} disabled={busy || conflict || sync?.state === "conflict"} onClick={() => doSync()}>{busy ? "…" : id ? "Sinkronisasi" : "Sync"}</button>
+                <button type="button" className={btn} disabled={busy} onClick={() => doSync("pull")}>Pull</button>
+                <button type="button" className={btn} disabled={busy} onClick={() => doSync("push")}>Push</button>
               </div>
-            )}
-            <div className="flex gap-2">
-              <button type="button" className={btn} disabled={busy} onClick={() => run(async () => `${id ? "Terunggah" : "Uploaded"}: ${await gdriveApi.backupNow()}`)}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
-              <button type="button" className={btn} disabled={busy} onClick={() => run(async () => { await gdriveApi.disconnect(); })}>{id ? "Putuskan" : "Disconnect"}</button>
+              <p className="text-umber">{id ? "Sinkronisasi = Push + Pull otomatis (memilih arah yang tepat). Pull = ambil data dari Drive ke perangkat ini (menimpa data lokal, backup dibuat dulu). Push = kirim data perangkat ini ke Drive (menimpa Drive)." : "Sync = automatic Push + Pull (picks the right direction). Pull = fetch Drive's data to this device (overwrites local, backup first). Push = send this device's data to Drive (overwrites Drive)."}</p>
             </div>
           </div>
         ) : (
           <div className="space-y-3 text-sm">
             <p className="text-umber">{isWeb && st.builtin
-              ? (id ? "Masuk dengan akun Google Anda. Backup disimpan di Drive Anda sendiri, di folder “Monetea Backup”." : "Sign in with your Google account. Backups are saved in your own Drive, in a “Monetea Backup” folder.")
+              ? (id ? "Masuk dengan akun Google Anda. Backup disimpan di Drive Anda sendiri, di folder “Monetea/Backup”." : "Sign in with your Google account. Backups are saved in your own Drive, in a “Monetea/Backup” folder.")
               : isWeb
               ? (id ? "Tempel OAuth Client ID (tipe Web application) dari Google Cloud Console, lalu masuk dengan Google." : "Paste the OAuth Client ID (Web application type) from Google Cloud Console, then sign in with Google.")
               : (id ? "Tempel OAuth Client ID & secret (tipe Desktop app) dari Google Cloud Console, lalu Hubungkan." : "Paste the OAuth Client ID & secret (Desktop app type) from Google Cloud Console, then Connect.")}</p>

@@ -1,47 +1,74 @@
 # Memberi Claude akses ke data Monetea lewat Drive
 
-Claude **tidak mengedit data langsung**. Claude membaca ringkasan data, lalu **membuat berkas usulan** di Google Drive. Monetea menampilkan pratinjau, dan perubahan baru masuk setelah kamu mencentang dan menyetujuinya. Sebelum diterapkan, data lokal disalin dulu ke folder "Monetea Backup".
+Claude **tidak mengedit data langsung** (konektor Drive menolak mengedit berkas buatan aplikasi). Claude membaca data di folder sinkron, lalu **membuat berkas usulan baru** di Drive. Aplikasi menemukan berkas itu, memvalidasi, dan menerapkannya setelah kamu setujui. Sebelum diterapkan, data lokal disalin dulu ke `Monetea/Backup`.
+
+> Catatan status: sisi aplikasi untuk membaca/menerapkan berkas usulan (UI persetujuan) sedang disambungkan ulang ke tombol Pull. Instruksi untuk Claude di bawah sudah final dan tidak bergantung pada itu.
+
+## Di mana berkas usulan harus dibuat
+- **Folder: `Monetea/Sync`**, yaitu folder yang SAMA dengan tempat folder `<nama vault> Sync` berada. Bukan di dalam `<nama vault> Sync`, bukan di root Drive.
+- **Nama: `monetea-perubahan-YYYYMMDD-HHMM.json`** (selalu berawalan `monetea-perubahan` dan berakhiran `.json`).
+- **Jenis: berkas JSON biasa / teks polos**, BUKAN Google Doc atau Google Sheet. Aplikasi mengunduh isinya apa adanya; dokumen Google tidak bisa diunduh begitu.
+- **Isi: hanya JSON murni.** Tanpa pagar kode markdown (```), tanpa komentar, tanpa teks pembuka atau penutup.
+- Aplikasi mencari berkas lewat NAMA di seluruh Drive (bukan lewat lokasi), jadi lokasi di atas hanya agar rapi. Yang menentukan adalah nama, ekstensi, dan isi.
+- Bidang `vault` di dalam berkas harus sama dengan nama vault di aplikasi (huruf besar/kecil tidak dibedakan). Kalau beda, aplikasi mengabaikan berkas itu.
 
 ## Menyiapkan (sekali)
-**Versi web:** hanya bisa bila memakai **Client ID Google milik sendiri** (tempel di dialog sebelum Masuk dengan Google). Build bawaan tidak meminta izin baca Drive, jadi bagian ini dinonaktifkan di sana. Login web berlaku ±1 jam; setelah habis, masuk lagi.
-
-1. Monetea → menu → **Backup ke Google Drive**. Bila sebelumnya sudah terhubung: **Putuskan**, lalu **Hubungkan** lagi dan setujui izin baru (membaca Drive). Izin ini dipakai hanya untuk mencari berkas `monetea-perubahan-*.json`; app tetap hanya menulis berkas buatannya sendiri.
-2. Di bagian **Perubahan dari Claude**, centang unggah ringkasan data. App membuat `monetea-snapshot-<nama vault>.json` di folder "Monetea Sync" di Drive-mu (teks polos; hanya kamu yang punya akses).
+1. Monetea → **Backup ke Google Drive** → **Hubungkan**, dan setujui SEMUA izin (termasuk "lihat dan unduh berkas Google Drive"; dipakai hanya untuk menemukan `monetea-perubahan-*.json`). Bila sebelumnya sudah terhubung tanpa izin itu: **Putuskan**, lalu **Hubungkan** lagi.
+   - **Versi web:** hanya bisa bila memakai Client ID Google milik sendiri (build bawaan tidak meminta izin baca Drive). Login web berlaku ±1 jam.
+2. Tekan **Push** (atau **Sinkronisasi**) supaya data terbaru ada di `Monetea/Sync/<nama vault> Sync/finance.json`.
 3. Hubungkan konektor Google Drive di Claude (claude.ai atau Claude Code), lalu tempel instruksi di bawah ke Project/instruksi kustom Claude.
 
 ## Instruksi untuk Claude (tempel apa adanya)
-> Kamu membantu mencatat keuangan di Monetea lewat Google Drive.
-> - BACA data dari berkas `monetea-snapshot-<nama vault>.json` (folder "Monetea Sync"). Berkas ini hanya-baca; jangan diubah. Isinya `transactions` (dengan `id`), `positions` (dengan `pid`), `categories`, `dues`, `goals`.
-> - Untuk mengusulkan perubahan, BUAT berkas BARU (jangan edit berkas yang ada) bernama `monetea-perubahan-YYYYMMDD-HHMM.json`, isi JSON persis seperti skema di bawah.
-> - Jangan mengarang `id`. `updateTx`/`deleteTx` hanya boleh memakai `id` yang ada di snapshot. Untuk `addTx`, jangan beri id; app yang membuatnya.
-> - Pakai kategori yang sudah ada di `categories` bila cocok. `from`/`to` hanya boleh berisi `pid` dari `positions`.
-> - Transaksi utang/cicilan (jenis `debt`) tidak bisa diusulkan atau diubah; beri tahu pengguna agar mengubahnya di aplikasi.
-> - Selalu tulis `note` singkat yang menjelaskan alasan usulan. Sampaikan ke pengguna: "Buka Monetea → Backup ke Google Drive → Perubahan dari Claude untuk menyetujui."
+```
+Kamu membantu mencatat keuangan di Monetea lewat Google Drive. Kamu TIDAK mengubah data langsung: kamu hanya MEMBUAT berkas usulan baru, lalu pengguna menariknya (Pull) dan menyetujuinya di aplikasi.
 
-## Skema berkas usulan (v1)
-```json
+MEMBACA DATA
+- Data ada di Drive: Monetea/Sync/<nama vault> Sync/finance.json (contoh: "Demo Sync").
+- Berkas di folder "<nama vault> Sync" HANYA-BACA. Jangan ubah, hapus, atau tambah berkas di sana (konektor memang akan menolak).
+- Isi finance.json: `transactions` (tiap transaksi punya `id`), `balances` (saldo per pos; `pid` = id pos, `ym` = bulan YYYY-MM; per `pid` pakai entri `ym` terbaru), `dues`, `goals`. Abaikan `spelling` dan `budget`.
+- Tidak ada daftar kategori terpisah. Kategori = field `category` pada transaksi yang ada.
+- Data bisa usang. Kalau ragu data sudah terbaru, minta pengguna menekan Push lebih dulu.
+
+MEMBUAT BERKAS USULAN (di sinilah usulan ditaruh)
+- Lokasi: folder "Monetea/Sync" (satu tingkat DI ATAS folder "<nama vault> Sync"). Bukan di dalam "<nama vault> Sync", bukan di root Drive.
+- Nama: monetea-perubahan-YYYYMMDD-HHMM.json (contoh: monetea-perubahan-20261215-1931.json). Selalu berawalan "monetea-perubahan" dan berakhiran ".json".
+- Jenis: berkas JSON biasa / teks polos. JANGAN dibuat sebagai Google Doc atau Google Sheet.
+- Isi: HANYA JSON murni. Tanpa ``` , tanpa komentar, tanpa kalimat pembuka/penutup.
+- Selalu BUAT berkas BARU. Jangan mengedit berkas usulan yang sudah ada.
+- Skema:
 {
   "app": "monetea",
   "kind": "changes",
   "version": 1,
-  "id": "usulan-20261215-1230",
-  "vault": "<nama vault, persis seperti di snapshot>",
-  "createdAt": "2026-12-15T12:30:00+07:00",
-  "note": "Catat makan siang kemarin dan koreksi jumlah kopi.",
+  "id": "usulan-YYYYMMDD-HHMM",
+  "vault": "<nama vault persis seperti di aplikasi, tanpa kata ' Sync'>",
+  "createdAt": "<waktu ISO 8601>",
+  "note": "<ringkasan singkat alasan usulan>",
   "ops": [
-    { "op": "addTx", "tx": { "date": "2026-12-14", "type": "out", "amount": 50000, "category": "Makan", "note": "makan siang" } },
-    { "op": "updateTx", "id": "<id dari snapshot>", "set": { "amount": 25000, "note": "kopi" } },
-    { "op": "deleteTx", "id": "<id dari snapshot>" }
+    { "op": "addTx", "tx": { "date": "YYYY-MM-DD", "type": "in", "amount": 1000000, "category": "Gaji", "note": "", "to": "<pid>" } },
+    { "op": "addTx", "tx": { "date": "YYYY-MM-DD", "type": "out", "amount": 50000, "category": "Makan", "note": "makan siang", "from": "<pid>" } },
+    { "op": "updateTx", "id": "<id dari transactions>", "set": { "amount": 25000, "note": "kopi" } },
+    { "op": "deleteTx", "id": "<id dari transactions>" }
   ]
 }
+
+ATURAN
+- `category` WAJIB untuk addTx. Pakai kategori yang sudah ada bila cocok; kategori baru boleh.
+- Selalu sertakan pos: `to` untuk pemasukan, `from` untuk pengeluaran. Transfer wajib `from` dan `to`. Hanya boleh `pid` dari `balances`; jangan mengarang. Kalau pos tidak disebut pengguna, TANYA dulu.
+- `type`: in (pemasukan), out (pengeluaran), transfer.
+- `date` format YYYY-MM-DD, tanggal nyata. `amount` angka lebih dari 0 (rupiah), bukan teks.
+- Jangan mengarang `id`. updateTx/deleteTx hanya boleh memakai `id` yang ada di finance.json. Untuk addTx jangan beri `id` (aplikasi yang membuatnya).
+- `set` hanya boleh berisi: date, type, amount, category, note, from, to.
+- Maksimal 200 usulan per berkas.
+- Transaksi jenis "debt" (utang/cicilan), kredit, dan split TIDAK bisa diusulkan atau diubah; beri tahu pengguna agar mengubahnya di aplikasi.
+- Kalau permintaan ambigu (tanggal, jumlah, atau pos tidak jelas), tanya dulu. Jangan menebak.
+
+SETELAH MEMBUAT BERKAS
+Sebutkan nama berkas dan ringkasan usulan ke pengguna, lalu katakan: "Buka Monetea → File → Backup ke Google Drive → Pull untuk menarik dan menyetujuinya."
 ```
-- `type`: `in` (pemasukan), `out` (pengeluaran), `transfer` (wajib `from` dan `to`).
-- `date` berformat `YYYY-MM-DD` dan harus tanggal nyata. `amount` angka lebih dari 0 (rupiah).
-- `set` hanya boleh berisi: `date`, `type`, `amount`, `category`, `note`, `from`, `to`.
-- Maksimal 200 usulan per berkas. Usulan yang tidak sah ditampilkan dengan alasannya dan tidak bisa dicentang; yang lain tetap bisa diterapkan.
 
 ## Batasan saat ini
 - Hanya transaksi (tambah/ubah/hapus). Anggaran, tagihan, kekayaan, dan tujuan belum bisa diusulkan.
-- Versi web hanya dengan Client ID sendiri (izin baca Drive berstatus "restricted"; untuk publik perlu verifikasi Google).
-- Konektor Drive Claude umumnya hanya bisa mengubah berkas buatannya sendiri, sebab itu Claude membuat berkas baru, bukan mengedit berkas Monetea.
 - Setiap berkas usulan hanya diproses sekali (dicatat per vault di perangkat ini).
+- Usulan yang tidak sah ditampilkan dengan alasannya dan tidak bisa diterapkan; yang lain tetap bisa.
+- Alternatif yang ditunda (Claude mengedit lewat Google Sheets): lihat RENCANA-CLAUDE-SHEETS.md.

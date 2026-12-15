@@ -1,6 +1,6 @@
 // Pemanggil API vault (server/vault.ts) + jembatan desktop (electron/preload.ts).
 import { BRAND } from "@/lib/brand";
-import type { SyncChoice, SyncResult, SyncStatus } from "@/lib/sync";
+import type { FinanceDiff, SyncChoice, SyncResult, SyncStatus } from "@/lib/sync";
 
 export type Vault = { id: string; name: string; path: string };
 export type RecentVault = { path: string; name: string; openedAt: string; missing: boolean };
@@ -56,6 +56,8 @@ export const vaultApi = {
 };
 
 export type GDriveStatus = { hasClient: boolean; connected: boolean; email: string; lastBackupAt: string; clientId?: string; builtin?: boolean; canReadChanges?: boolean; snapshot?: boolean };
+export type RemoteVault = { folderId: string; name: string; modifiedTime: string; device: string };
+export type PullPreview = { exists: boolean; diff?: FinanceDiff; changes: PendingChange[]; canReadChanges: boolean; changesError?: string };
 export type PendingChange = { fileId: string; name: string; id: string; note: string; createdAt: string; error?: string; items: { index: number; text: string; error?: string }[] };
 /** Backup ke Google Drive (server/gdrive.ts). */
 export const gdriveApi = {
@@ -68,6 +70,7 @@ export const gdriveApi = {
   connect: async () => (await post<{ url: string }>("/gdrive/connect")).url,
   backupNow: async () => (await post<{ name: string }>("/gdrive/backup")).name,
   disconnect: () => post<object>("/gdrive/disconnect"),
+  pullPreview: async (lang: string, mode: "pull" | "push" = "pull"): Promise<PullPreview> => { const j = await post<PullPreview>(`/gdrive/pull/preview?lang=${lang}&mode=${mode}`, { lang, mode }); return { exists: j.exists, diff: j.diff, changes: j.changes ?? [], canReadChanges: !!j.canReadChanges, changesError: j.changesError }; },
   syncStatus: async (): Promise<SyncStatus> => {
     const j = (await (await fetch("/api/gdrive/sync/status")).json()) as Res<{ status: SyncStatus }>;
     if (!j.ok) throw new Error(j.message);
@@ -80,8 +83,15 @@ export const gdriveApi = {
   },
   applyChanges: (items: { fileId: string; indexes: number[] }[], dismiss: string[]) =>
     post<{ applied: number; sync: SyncResult | null; syncError?: string }>("/gdrive/changes/apply", { items, dismiss }),
+  /** Versi web: folder sinkron di Drive yang bisa diambil jadi vault di perangkat ini. */
+  remoteVaults: async (): Promise<RemoteVault[]> => {
+    const j = (await (await fetch("/api/gdrive/remote/list")).json()) as Res<{ vaults: RemoteVault[] }>;
+    if (!j.ok) throw new Error(j.message);
+    return j.vaults;
+  },
+  importRemote: (folder: string, name: string) => post<{ current: Vault }>("/gdrive/remote/import", { folder, name }),
   setSnapshot: (on: boolean) => post<object>("/gdrive/snapshot", { on }),
-  sync: async (choice?: SyncChoice) => (await post<{ result: SyncResult }>("/gdrive/sync", { choice })).result,
+  sync: async (choice?: SyncChoice, mode?: "push" | "pull") => (await post<{ result: SyncResult }>("/gdrive/sync", { choice, mode })).result,
 };
 
 /** Versi web (`vite --mode web`): server lokal diganti src/web/api.ts, vault dibaca lewat File System Access API. */

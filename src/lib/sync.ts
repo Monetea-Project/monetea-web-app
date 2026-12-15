@@ -1,6 +1,6 @@
 // Logika murni sinkronisasi Google Drive (dipakai server desktop dan versi web).
-// Model ala Dapodik: Drive = "pusat". Setiap vault punya satu berkas di folder "Monetea Sync".
-// Berkas itu membawa `dataRev` (sidik jari finance.json saat diunggah). Perangkat mengingat pasangan revisi
+// Model ala Dapodik: Drive = "pusat". Setiap vault punya satu folder ("<vault> Sync") di folder "Monetea/Sync".
+// finance.json di folder itu membawa `dataRev` (sidik jari finance.json saat diunggah). Perangkat mengingat pasangan revisi
 // terakhir yang sudah sinkron (SyncLink). Dari situ ketahuan siapa yang berubah sejak sinkron terakhir.
 
 /** Kondisi hasil perbandingan. */
@@ -40,3 +40,22 @@ export type SyncResult =
   | { action: "conflict"; remote: { at: string; device: string } };
 
 export type SyncChoice = "local" | "remote";
+
+// ── Pratinjau Pull: apa yang berbeda antara data lokal dan data di Drive ──
+type Row = Record<string, unknown>;
+export type FinanceDiff = { added: string[]; removed: string[]; modified: string[]; sections: string[] };
+
+const stable = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => (x && typeof x === "object" && !Array.isArray(x) ? Object.fromEntries(Object.entries(x as Row).sort(([a], [b]) => a.localeCompare(b))) : x));
+const rowText = (t: Row) => `${String(t.date ?? "")} · ${String(t.category ?? "")} · ${t.type === "in" ? "+" : t.type === "out" ? "-" : ""}${Number(t.amount ?? 0).toLocaleString("id-ID")}${t.note ? ` · ${String(t.note)}` : ""}`;
+const rows = (d: Row, k: string): Row[] => (Array.isArray(d[k]) ? (d[k] as Row[]) : []).filter((r) => r && typeof r === "object");
+
+/** Bandingkan finance.json lokal dengan versi Drive. "added" = baru di Drive, "removed" = ada di lokal tapi tidak di Drive. */
+export function diffFinance(local: Row, remote: Row): FinanceDiff {
+  const l = new Map(rows(local, "transactions").map((t) => [String(t.id), t]));
+  const r = new Map(rows(remote, "transactions").map((t) => [String(t.id), t]));
+  const added: string[] = [], removed: string[] = [], modified: string[] = [];
+  for (const [id, t] of r) { const cur = l.get(id); if (!cur) added.push(rowText(t)); else if (stable(cur) !== stable(t)) modified.push(rowText(t)); }
+  for (const [id, t] of l) if (!r.has(id)) removed.push(rowText(t));
+  const sections = ["balances", "budget", "dues", "goals"].filter((k) => stable(rows(local, k)) !== stable(rows(remote, k)));
+  return { added, removed, modified, sections };
+}

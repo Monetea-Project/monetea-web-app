@@ -146,14 +146,29 @@ export function applyOps(txs: readonly FinanceTx[], ops: readonly ChangeOp[], ct
 const TYPE_ID = { in: "pemasukan", out: "pengeluaran", transfer: "transfer" } as const;
 const TYPE_EN = { in: "income", out: "expense", transfer: "transfer" } as const;
 
-/** Kalimat singkat untuk pratinjau. */
-export function describeOp(op: ChangeOp, txs: readonly FinanceTx[], lang: "id" | "en"): string {
+/** pid → nama pos (dari `balances` finance.json), untuk menampilkan nama pos di pratinjau. */
+export function posNames(balances: unknown): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const b of (Array.isArray(balances) ? balances : []) as { pid?: unknown; id?: unknown; name?: unknown }[]) {
+    const k = String(b?.pid ?? b?.id ?? "");
+    if (k && typeof b.name === "string" && b.name) m.set(k, b.name);
+  }
+  return m;
+}
+
+/** Kalimat singkat untuk pratinjau. `pos` (opsional) menampilkan nama pos; transaksi masuk/keluar tanpa pos diberi tanda karena tidak masuk ke saldo pos mana pun. */
+export function describeOp(op: ChangeOp, txs: readonly FinanceTx[], lang: "id" | "en", pos?: ReadonlyMap<string, string>): string {
   const id = lang === "id";
+  const nm = (p: string) => pos?.get(p) ?? p;
+  const where = (t: { type?: string; from?: string; to?: string }) => {
+    const parts = [t.from ? `${id ? "dari" : "from"} ${nm(t.from)}` : "", t.to ? `${id ? "ke" : "to"} ${nm(t.to)}` : ""].filter(Boolean);
+    return parts.length ? ` · ${parts.join(" ")}` : t.type === "in" || t.type === "out" ? ` · ${id ? "tanpa pos" : "no account"}` : "";
+  };
   const money = (n: number) => new Intl.NumberFormat(id ? "id-ID" : "en-US", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n);
   const name = (t: Pick<FinanceTx, "type">) => (id ? TYPE_ID : TYPE_EN)[t.type as "in" | "out" | "transfer"] ?? t.type;
-  if (op.op === "addTx") return `${id ? "Tambah" : "Add"} ${name(op.tx)} ${money(op.tx.amount)} · ${op.tx.category} · ${op.tx.date}${op.tx.note ? ` · “${op.tx.note}”` : ""}`;
+  if (op.op === "addTx") return `${id ? "Tambah" : "Add"} ${name(op.tx)} ${money(op.tx.amount)} · ${op.tx.category}${where(op.tx)} · ${op.tx.date}${op.tx.note ? ` · “${op.tx.note}”` : ""}`;
   const cur = txs.find((t) => t.id === op.id);
-  const label = cur ? `${name(cur)} ${money(cur.amount)} · ${cur.category} · ${cur.date}` : op.id;
+  const label = cur ? `${name(cur)} ${money(cur.amount)} · ${cur.category}${where(cur)} · ${cur.date}` : op.id;
   if (op.op === "deleteTx") return `${id ? "Hapus" : "Delete"} ${label}`;
   const parts = Object.entries(op.set).map(([k, v]) => `${k} → ${k === "amount" ? money(v as number) : String(v)}`);
   return `${id ? "Ubah" : "Edit"} ${label}: ${parts.join(", ")}`;

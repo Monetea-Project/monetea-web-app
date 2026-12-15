@@ -9,7 +9,7 @@ import { getMarket } from "./market.ts";
 import { getMarketWatch } from "./market-watch.ts";
 import { getMarketHistory } from "./market-history.ts";
 
-import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot } from "./gdrive.ts";
+import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot, gdrivePullPreview } from "./gdrive.ts";
 import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
@@ -130,10 +130,11 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
       return;
     }
     if (p === "/gdrive/backup" && req.method === "POST") return send(res, 200, { ok: true, name: await gdriveBackupNow() });
+    if (p === "/gdrive/pull/preview" && req.method === "POST") return send(res, 200, { ok: true, ...(await gdrivePullPreview(new URL(req.url, "http://localhost").searchParams.get("lang") === "en" ? "en" : "id", new URL(req.url, "http://localhost").searchParams.get("mode") === "push" ? "push" : "pull")) });
     if (p === "/gdrive/sync/status" && req.method === "GET") return send(res, 200, { ok: true, status: await gdriveSyncStatus() });
     if (p === "/gdrive/sync" && req.method === "POST") {
-      const c = ((await readJson(req)) as { choice?: unknown } | null)?.choice;
-      return send(res, 200, { ok: true, result: await gdriveSync(c === "local" || c === "remote" ? c : undefined) });
+      const b = (await readJson(req)) as { choice?: unknown; mode?: unknown } | null;
+      return send(res, 200, { ok: true, result: await gdriveSync(b?.choice === "local" || b?.choice === "remote" ? b.choice : undefined, b?.mode === "push" || b?.mode === "pull" ? b.mode : undefined) });
     }
     if (p === "/gdrive/changes" && req.method === "GET") {
       const lang = new URL(req.url, "http://localhost").searchParams.get("lang") === "en" ? "en" : "id";

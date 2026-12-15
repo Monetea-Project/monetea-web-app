@@ -2,6 +2,7 @@ import JSZip from "jszip";
 import { cleanFinance } from "../../server/finance-clean.ts";
 import { BRAND } from "@/lib/brand";
 import { kv } from "./idb";
+import { DEVICE_ROOT, deviceHandle, deviceStoreAvailable, isDeviceKey, requestPersist } from "./idbfs";
 
 // Versi WEB: pengganti server lokal (server/api.ts + server/vault.ts). Vault tetap sebuah FOLDER dengan isi yang sama
 // (kasbook.json · finance.json · settings.json · backups/ · invoices/), dibaca & ditulis lewat File System Access API
@@ -23,6 +24,10 @@ const INVOICE_MIME: Record<string, string> = { ".pdf": "application/pdf", ".png"
 export const hooks = { saved: () => {} };
 
 export const webSupported = typeof window !== "undefined" && "showDirectoryPicker" in window;
+/** Tanpa File System Access API (HP): vault disimpan di cache browser (IndexedDB), Drive jadi penyimpanan utama. */
+// Untuk uji di PC: buka alamat web dengan ?device=1 agar berperilaku seperti HP.
+const deviceOnly = !webSupported || (typeof location !== "undefined" && new URLSearchParams(location.search).has("device"));
+export const isDeviceVault = (key: string) => isDeviceKey(key);
 
 type Recent = { path: string; name: string; openedAt: string };
 type Config = { recent: Recent[]; autoOpenLast: boolean; renameNoticeSeen: boolean };
@@ -42,9 +47,11 @@ const writeConfig = (c: Config) => kv.set("config", c);
 // ── pegangan folder ──
 const handles = new Map<string, Dir>();
 async function getHandle(key: string): Promise<Dir | null> {
+  if (isDeviceKey(key)) return deviceHandle(key);
   return handles.get(key) ?? (await kv.get<Dir>(`h:${key}`)) ?? null;
 }
 async function putHandle(key: string, h: Dir) {
+  if (isDeviceKey(key)) return; // handle vault perangkat dibentuk dari kuncinya
   handles.set(key, h);
   await kv.set(`h:${key}`, h);
 }
@@ -56,6 +63,7 @@ async function permit(h: Dir, ask: boolean): Promise<boolean> {
 
 /** Jendela pilih folder (jembatan `window.monetea.pickFolder`): mengembalikan "path" = nama folder (unik). */
 export async function pickFolder(): Promise<string | null> {
+  if (deviceOnly) return DEVICE_ROOT; // HP: tidak ada jendela pilih folder, lokasinya selalu "Perangkat ini"
   let h: Dir;
   try { h = await (window as any).showDirectoryPicker({ mode: "readwrite" }); } catch { return null; }
   for (let i = 1; ; i++) {
@@ -113,6 +121,7 @@ async function remember(v: VaultInfo) {
 }
 
 async function openVault(path: unknown, ask = true): Promise<VaultInfo> {
+  if (path === DEVICE_ROOT) throw fail("“Perangkat ini” adalah tempat penyimpanan, bukan vault. Buka vault dari daftar terakhir, atau buat/ambil dari Drive.");
   const h = typeof path === "string" ? await getHandle(path) : null;
   if (!h) throw fail("Folder tidak ditemukan. Pilih folder vault lagi lewat tombol Telusuri/Buka.");
   if (!(await permit(h, ask))) throw fail("Izin akses folder ditolak. Klik lagi dan pilih “Izinkan”.");
@@ -122,6 +131,8 @@ async function openVault(path: unknown, ask = true): Promise<VaultInfo> {
     m = await writeMarker(h, h.name);
   }
   current = { id: m.id, name: m.name, path: path as string, dir: h };
+  lock.reason = "";
+  if (isDeviceKey(path as string)) void requestPersist();
   const info = { id: m.id, name: m.name, path: path as string };
   await remember(info);
   return info;
@@ -134,7 +145,7 @@ async function createVault(parent: unknown, rawName: unknown): Promise<VaultInfo
   if (!ph) throw fail("Klik Telusuri dulu untuk memilih folder lokasi vault (versi web tidak bisa menerima path ketikan).");
   if (!(await permit(ph, true))) throw fail("Izin akses folder ditolak.");
   const dir = await ph.getDirectoryHandle(name, { create: true });
-  if (!(await isEmpty(dir))) throw fail("Folder itu sudah ada dan tidak kosong. Pilih nama atau lokasi lain.");
+  if (!(await isEmpty(dir))) throw fail(isDeviceKey(String(parent)) ? `Vault “${name}” sudah ada di perangkat ini. Pilih nama lain, atau buka lewat “Ambil dari Google Drive”.` : "Folder itu sudah ada dan tidak kosong. Pilih nama atau lokasi lain.");
   await writeMarker(dir, name);
   await writeFile(dir, DATA, JSON.stringify({ transactions: [], balances: [], budget: [], spelling: [], dues: [], goals: [] }, null, 2) + "\n");
   const key = `${parent}/${name}`;
@@ -147,13 +158,15 @@ async function state() {
   if (!booted) {
     booted = true;
     // buka otomatis hanya bila izin folder masih berlaku (tanpa jendela izin; yang belum → klik di daftar terakhir)
-    const h = c.autoOpenLast && c.recent[0] ? await getHandle(c.recent[0].path) : null;
+    // ?home=1 / ?device=1 di alamat: lewati buka-otomatis supaya selalu berhenti di halaman awal (memudahkan memilih vault saat uji)
+    const skip = typeof location !== "undefined" && ["home", "device"].some((k) => new URLSearchParams(location.search).has(k));
+    const h = c.autoOpenLast && !skip && c.recent[0] ? await getHandle(c.recent[0].path) : null;
     if (h && (await permit(h, false))) await openVault(c.recent[0].path, false).catch(() => {});
   }
   return {
     current: current ? { id: current.id, name: current.name, path: current.path } : null,
     autoOpenLast: c.autoOpenLast, renameNotice: false,
-    recent: c.recent.map((r) => ({ ...r, missing: false })), defaultParent: "", sep: "/",
+    recent: c.recent.map((r) => ({ ...r, missing: false })), defaultParent: deviceOnly ? DEVICE_ROOT : "", sep: "/",
   };
 }
 
@@ -173,7 +186,12 @@ async function getFinance() {
   const text = (await readText(vault(), DATA)) ?? "";
   return { ...(text ? JSON.parse(text) : { transactions: [] }), rev: text ? await sha1(text) : "" };
 }
+/** Dikunci bila Drive punya data lebih baru (vault perangkat): edit ditolak sampai Pull. Diatur oleh src/web/gdrive.ts. */
+export const lock = { reason: "" };
+export const currentIsDevice = () => !!current && isDeviceKey(current.path);
+
 async function putFinance(raw: unknown) {
+  if (lock.reason && currentIsDevice()) return { ok: false, message: lock.reason };
   const dir = vault();
   const text = (await readText(dir, DATA)) ?? "";
   const base = (raw as { baseRev?: unknown } | null)?.baseRev;
@@ -281,9 +299,25 @@ export async function applyZipInPlace(buf: ArrayBuffer): Promise<void> {
 
 async function restoreZip(base64: unknown, parent: unknown, rawName: unknown): Promise<VaultInfo> {
   if (typeof base64 !== "string" || !base64) throw fail("Berkas backup kosong.");
+  return restoreFromZip(await JSZip.loadAsync(base64, { base64: true }), parent, rawName);
+}
+
+/** Vault di perangkat dengan nama ini sudah ada (mis. entrinya terhapus dari daftar)? Buka saja tanpa menimpa; kalau tidak ada → null. */
+export async function openExistingDevice(rawName: string): Promise<VaultInfo | null> {
+  const name = cleanName(rawName);
+  if (!name) return null;
+  try { await (await getHandle(DEVICE_ROOT))!.getDirectoryHandle(name); } catch { return null; }
+  return openVault(`${DEVICE_ROOT}/${name}`);
+}
+
+/** Buat vault baru dari isi sebuah zip (dipakai pemulihan backup dan "Ambil dari Drive" di HP). */
+export async function restoreZipBuffer(buf: ArrayBuffer, parent: string, rawName: string): Promise<VaultInfo> {
+  return restoreFromZip(await JSZip.loadAsync(buf), parent, rawName);
+}
+
+async function restoreFromZip(zip: JSZip, parent: unknown, rawName: unknown): Promise<VaultInfo> {
   const name = cleanName(rawName);
   if (!name) throw fail("Nama vault kosong.");
-  const zip = await JSZip.loadAsync(base64, { base64: true });
   const data = zip.file(DATA);
   if (!data) throw fail(`Berkas ini bukan backup ${BRAND} atau Kasbook (tidak ada finance.json di dalamnya).`);
   const json = await data.async("string");
@@ -314,11 +348,11 @@ const NA = (what: string) => json({ ok: false, message: `${what} belum tersedia 
 /** Menjawab satu panggilan /api/... di browser (dipakai pemasang fetch di boot.ts). */
 export async function webApi(p: string, method: string, body: any, query: URLSearchParams): Promise<Response> {
   try {
-    if (!webSupported) throw fail("Browser ini belum mendukung memilih folder. Pakai Chrome, Edge, atau Opera.");
+    if (!webSupported && !deviceStoreAvailable()) throw fail("Browser ini tidak mendukung penyimpanan lokal. Pakai Chrome, Edge, Safari, atau Firefox versi terbaru.");
     if (p === "/vault" && method === "GET") return json({ ok: true, ...(await state()) });
     if (p === "/vault/open" && method === "POST") return json({ ok: true, current: await openVault(body?.path) });
     if (p === "/vault/create" && method === "POST") return json({ ok: true, current: await createVault(body?.parent, body?.name) });
-    if (p === "/vault/close" && method === "POST") { current = null; return json({ ok: true }); }
+    if (p === "/vault/close" && method === "POST") { current = null; lock.reason = ""; return json({ ok: true }); }
     if (p === "/vault/forget" && method === "POST") {
       const c = await readConfig();
       c.recent = c.recent.filter((r) => r.path !== body?.path);
