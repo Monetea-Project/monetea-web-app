@@ -96,7 +96,8 @@ export function Shell({
   status: ReactNode;
   children: ReactNode;
 }) {
-  const [sideOpen, setSideOpen] = useState(true);
+  // Layar sempit (HP): sidebar jadi laci yang menimpa konten dan awalnya tertutup; layar lebar: tetap terbuka seperti biasa
+  const [sideOpen, setSideOpen] = useState(() => typeof window === "undefined" || window.matchMedia("(min-width: 768px)").matches);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const [settingsSection, setSettingsSection] = useState<SectionId | undefined>();
@@ -111,15 +112,15 @@ export function Shell({
   const inDocs = docs.some((d) => d.id === active);
   const activeTab = [...tabs, ...tools, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
-    <div className="relative flex h-screen flex-col overflow-hidden bg-paper text-ink">
+    <div className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
       {/* title bar */}
       {/* app-drag: baris ini menyeret jendela (desktop) · app-titlebar: ruang kanan untuk tombol _ □ X */}
-      <div className="app-drag app-titlebar grid h-9 shrink-0 grid-cols-[1fr_minmax(0,36rem)_1fr] items-center border-b border-fog bg-chrome pl-2">
-        <div className="flex items-center gap-2">
+      <div className="app-drag app-titlebar flex h-9 shrink-0 items-center justify-between border-b border-fog bg-chrome pl-2 md:grid md:grid-cols-[1fr_minmax(0,36rem)_1fr]">
+        <div className="flex min-w-0 items-center gap-2">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-5 w-5 shrink-0" />
           <Menus menus={menus} />
         </div>
-        <div className="flex h-6 items-center justify-center truncate rounded-md border border-fog bg-chrome-2 px-3 text-xs text-umber">
+        <div className="hidden h-6 items-center justify-center truncate rounded-md border border-fog bg-chrome-2 px-3 text-xs text-umber md:flex">
           <span className="truncate">{title}</span>
         </div>
         <div className="flex justify-end gap-1">
@@ -137,10 +138,14 @@ export function Shell({
         </div>
       </div>
 
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+        {/* layar sempit: latar gelap di belakang laci; ketuk untuk menutup */}
+        {(sideOpen || (asideOpen && aside)) && (
+          <button type="button" aria-hidden tabIndex={-1} onClick={() => { setSideOpen(false); if (asideOpen) onAsideToggle?.(); }} className="fixed inset-0 z-30 bg-black/50 md:hidden" />
+        )}
         {/* activity bar: tab di atas, Settings ⚙ di paling bawah */}
-        <nav className="flex w-12 shrink-0 flex-col items-center border-r border-fog bg-chrome py-1">
-          <div role="tablist" aria-orientation="vertical" className="flex flex-col">
+        <nav className="order-last flex h-12 shrink-0 flex-row items-center overflow-x-auto border-t border-fog bg-chrome px-1 md:order-none md:h-auto md:w-12 md:flex-col md:overflow-visible md:border-r md:border-t-0 md:px-0 md:py-1">
+          <div role="tablist" aria-orientation="vertical" className="flex flex-row md:flex-col">
             {tabs.map((tb) => (
               <button
                 key={tb.id}
@@ -150,9 +155,9 @@ export function Shell({
                 title={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 aria-label={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 onClick={() => onTab(tb.id)}
-                className={`relative grid h-12 w-12 place-items-center text-xl ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
+                className={`relative grid h-12 w-12 shrink-0 place-items-center text-xl ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
               >
-                {active === tb.id && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-brass" />}
+                {active === tb.id && <span aria-hidden className="absolute left-2 right-2 top-0 h-0.5 bg-brass md:bottom-2 md:left-0 md:right-auto md:top-2 md:h-auto md:w-0.5" />}
                 {tb.icon}
                 {tb.badge && (
                   <span aria-hidden className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-sm bg-brass px-1 text-[8px] font-bold uppercase leading-[11px] tracking-wide text-on-brass">
@@ -163,7 +168,7 @@ export function Shell({
             ))}
           </div>
           {/* alat (Kamus ejaan): menempel di bawah, bersama Belajar & Pengaturan */}
-          <div className="mt-auto flex flex-col">
+          <div className="ml-auto flex flex-row md:ml-0 md:mt-auto md:flex-col">
             {tools.map((tb) => (
               <button
                 key={tb.id}
@@ -172,9 +177,9 @@ export function Shell({
                 aria-label={tb.label}
                 aria-current={active === tb.id ? "page" : undefined}
                 onClick={() => onTab(tb.id)}
-                className={`relative grid h-12 w-12 place-items-center text-xl ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
+                className={`relative grid h-12 w-12 shrink-0 place-items-center text-xl ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
               >
-                {active === tb.id && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-brass" />}
+                {active === tb.id && <span aria-hidden className="absolute left-2 right-2 top-0 h-0.5 bg-brass md:bottom-2 md:left-0 md:right-auto md:top-2 md:h-auto md:w-0.5" />}
                 {tb.icon}
               </button>
             ))}
@@ -186,9 +191,9 @@ export function Shell({
             aria-label={docsLabel}
             aria-current={inDocs ? "page" : undefined}
             onClick={() => docs[0] && onTab(docs[0].id)}
-            className={`relative grid h-12 w-12 place-items-center ${inDocs ? "text-ink" : "text-umber hover:text-ink"}`}
+            className={`relative grid h-12 w-12 shrink-0 place-items-center ${inDocs ? "text-ink" : "text-umber hover:text-ink"}`}
           >
-            {inDocs && <span aria-hidden className="absolute left-0 top-2 bottom-2 w-0.5 bg-brass" />}
+            {inDocs && <span aria-hidden className="absolute left-2 right-2 top-0 h-0.5 bg-brass md:bottom-2 md:left-0 md:right-auto md:top-2 md:h-auto md:w-0.5" />}
             <svg aria-hidden viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
               <path d="M12 6.5C10.5 5.2 8.3 4.5 5.5 4.5H3v13h2.5c2.8 0 5 .7 6.5 2 1.5-1.3 3.7-2 6.5-2H21v-13h-2.5c-2.8 0-5 .7-6.5 2Z" />
               <path d="M12 6.5v13" />
@@ -202,7 +207,7 @@ export function Shell({
             title={SETTINGS_TITLE[lang]}
             aria-label={SETTINGS_TITLE[lang]}
             onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }}
-            className={`grid h-12 w-12 place-items-center text-xl ${settingsOpen ? "text-ink" : "text-umber hover:text-ink"}`}
+            className={`grid h-12 w-12 shrink-0 place-items-center text-xl ${settingsOpen ? "text-ink" : "text-umber hover:text-ink"}`}
           >
             ⚙
           </button>
@@ -211,21 +216,21 @@ export function Shell({
 
         {/* sidebar */}
         {/* flex kolom: bagian ber-`mt-auto` (mis. widget Pasar) menempel di bawah sidebar */}
-        {sideOpen && <aside className="relative flex w-64 shrink-0 flex-col overflow-y-auto border-r border-fog bg-chrome">{sidebar}</aside>}
+        {sideOpen && <aside className="fixed bottom-6 left-0 top-9 z-40 flex w-[85vw] max-w-80 flex-col overflow-y-auto border-r border-fog bg-chrome shadow-2xl md:relative md:bottom-auto md:left-auto md:top-auto md:z-auto md:w-64 md:max-w-none md:shrink-0 md:shadow-none">{sidebar}</aside>}
 
         {/* editor */}
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex h-6 shrink-0 items-center gap-1.5 px-4 text-xs text-umber">
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <div className="flex h-6 shrink-0 items-center gap-1.5 px-3 text-xs text-umber md:px-4">
             <span>{root}</span><span aria-hidden>›</span><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
             {crumb && <><span aria-hidden>›</span><span className="text-ink">{crumb}</span></>}
           </div>
-          <main className="relative min-h-0 flex-1 overflow-y-auto px-6 pb-10 pt-2 lg:px-10">
+          <main className="relative min-h-0 flex-1 overflow-y-auto px-3 pb-10 pt-2 md:px-6 lg:px-10">
             <div className="mx-auto max-w-[88rem]">{children}</div>
           </main>
         </div>
 
         {/* sidebar kanan */}
-        {asideOpen && aside && <aside className="flex w-80 shrink-0 flex-col border-l border-fog bg-chrome">{aside}</aside>}
+        {asideOpen && aside && <aside className="fixed bottom-6 right-0 top-9 z-40 flex w-[90vw] max-w-96 flex-col overflow-y-auto border-l border-fog bg-chrome shadow-2xl md:static md:z-auto md:w-80 md:max-w-none md:shrink-0 md:overflow-visible md:shadow-none">{aside}</aside>}
       </div>
 
       {/* status bar */}

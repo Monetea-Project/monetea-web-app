@@ -3322,13 +3322,14 @@ export default function FinancePage() {
           })()}
           {/* kurs Rupiah + harga emas & perak dunia (server/market.ts) */}
           <MarketWidget lang={lang} />
-          {gdriveOpen && <GDriveDialog lang={lang} onClose={() => setGdriveOpen(false)} />}
-          {exportOpen && (
-            <ExportDialog t={t} lang={lang} currentTab={(EXPORT_TABS as readonly string[]).includes(tab) ? (tab as ExportTab) : "dashboard"} month={month} monthLabel={fmt.monthYear.format(ymDate(month))} onExport={runExport} onClose={() => setExportOpen(false)} />
-          )}
         </>
       }
     >
+    {/* dialog di luar sidebar: sidebar bisa tertutup (laci di HP), dialog tetap harus tampil */}
+    {gdriveOpen && <GDriveDialog lang={lang} onClose={() => setGdriveOpen(false)} />}
+    {exportOpen && (
+      <ExportDialog t={t} lang={lang} currentTab={(EXPORT_TABS as readonly string[]).includes(tab) ? (tab as ExportTab) : "dashboard"} month={month} monthLabel={fmt.monthYear.format(ymDate(month))} onExport={runExport} onClose={() => setExportOpen(false)} />
+    )}
     <article>
 
       {/* saran isian bersama (Kategori/Item = list "cats", Sub-item = "dict-words") */}

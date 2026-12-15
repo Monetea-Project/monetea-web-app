@@ -102,7 +102,7 @@ function Row({ title, desc, children, htmlFor }: { title: string; desc?: ReactNo
         {htmlFor ? <label htmlFor={htmlFor} className="text-[14px] font-medium">{title}</label> : <p className="text-[14px] font-medium">{title}</p>}
         {desc && <p className="mt-0.5 text-[12.5px] text-umber">{desc}</p>}
       </div>
-      <div className="shrink-0">{children}</div>
+      <div className="max-w-full shrink-0">{children}</div>
     </div>
   );
 }
@@ -217,7 +217,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "profile", key: "nick", find: `${t("nick")} ${t("nickDesc")} nama name nickname panggilan sapaan greeting profil profile`,
       node: (
         <Row title={t("nick")} desc={t("nickDesc")} htmlFor="s-nick">
-          <input id="s-nick" className="field !w-56 !py-1.5" maxLength={40} placeholder={t("nickPh")} value={nick} onChange={(e) => setNick(e.target.value)} autoComplete="nickname" />
+          <input id="s-nick" className="field !w-full !max-w-56 !py-1.5" maxLength={40} placeholder={t("nickPh")} value={nick} onChange={(e) => setNick(e.target.value)} autoComplete="nickname" />
         </Row>
       ),
     },
@@ -236,7 +236,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "appearance", key: "dim", find: `${t("dim")} ${t("dimDesc")}`,
       node: (
         <Row title={t("dim")} desc={t("dimDesc")} htmlFor="s-dim">
-          <div className="w-60">
+          <div className="w-full max-w-60">
             <div className="flex items-center gap-3">
               <input id="s-dim" type="range" min={0} max={100} step={5} value={dim} onChange={(e) => setDim(Number(e.target.value))} className="w-full accent-brass" aria-valuetext={`${dim}%`} />
               <span className="w-9 text-right text-xs tabular-nums text-umber">{dim}%</span>
@@ -426,17 +426,17 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        className="flex h-[min(40rem,88vh)] w-[min(62rem,96vw)] flex-col overflow-hidden rounded-lg border border-fog bg-chrome-2 text-ink shadow-2xl outline-none transition-[opacity,transform] duration-150 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+        className="flex h-[min(40rem,88dvh)] w-[min(62rem,100%)] flex-col overflow-hidden rounded-lg border border-fog bg-chrome-2 text-ink shadow-2xl outline-none transition-[opacity,transform] duration-150 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
       >
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-fog px-4">
           <h2 id="settings-title" className="text-[15px] font-semibold">{t("title")}</h2>
           <button type="button" aria-label={t("close")} title={`${t("close")} (Esc)`} onClick={onClose} className="grid h-8 w-8 place-items-center rounded text-xl leading-none text-umber hover:bg-hover hover:text-ink">×</button>
         </header>
 
-        <div className="flex min-h-0 flex-1">
-          {/* kiri: cari + menu bagian */}
-          <nav className="flex w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-fog bg-chrome p-3" aria-label={t("title")}>
-            <label className="mb-2 flex items-center gap-2 rounded-md border border-fog bg-paper px-2.5 py-1.5 text-umber focus-within:border-brass">
+        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+          {/* kiri: cari + menu bagian (layar sempit: strip di atas yang bisa digeser) */}
+          <nav className="flex shrink-0 flex-row items-center gap-1 overflow-x-auto border-b border-fog bg-chrome p-2 md:w-56 md:flex-col md:items-stretch md:overflow-y-auto md:overflow-x-visible md:border-b-0 md:border-r md:p-3" aria-label={t("title")}>
+            <label className="flex w-36 shrink-0 items-center gap-2 rounded-md border border-fog bg-paper px-2.5 py-1.5 text-umber focus-within:border-brass md:mb-2 md:w-auto">
               <svg aria-hidden viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
               <input
                 type="search"
@@ -457,7 +457,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
                   data-section={s}
                   aria-current={!needle && section === s ? "page" : undefined}
                   onClick={() => { setQ(""); setSection(s); }}
-                  className={`flex items-center gap-2.5 rounded-md px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${on ? "bg-hover font-medium text-ink" : "text-umber hover:bg-hover hover:text-ink"} ${dimmed ? "opacity-50" : ""}`}
+                  className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${on ? "bg-hover font-medium text-ink" : "text-umber hover:bg-hover hover:text-ink"} ${dimmed ? "opacity-50" : ""}`}
                 >
                   <Icon id={s} />
                   {UI[s][lang]}
@@ -467,7 +467,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
           </nav>
 
           {/* kanan: isi bagian (atau hasil pencarian dari semua bagian) */}
-          <div className="min-w-0 flex-1 overflow-y-auto px-6 py-4">
+          <div className="min-w-0 flex-1 overflow-y-auto px-4 py-4 md:px-6">
             {needle ? (
               matches.length ? (
                 SECTIONS.filter((s) => hitSections.has(s)).map((s) => (
