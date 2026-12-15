@@ -3356,7 +3356,7 @@ export default function FinancePage() {
               monthShort={(iso) => fmt.monthShort.format(ymDate(iso.slice(0, 7)))}
               monthLabel={(m) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(0, 4)}`}
               onOpen={openFromPanel}
-              quickForm={tab === "ledger" ? undefined : txForm(true)}
+              quickForm={tab === "ledger" || narrow ? undefined : txForm(true)}
             />
           )}
         </TipsPanel>
@@ -3365,7 +3365,11 @@ export default function FinancePage() {
       onAsideToggle={toggleTips}
       asideLabel={(tipsLang === "id" ? "Saran untukmu" : "For you") + (urgentTips ? (tipsLang === "id" ? ` — ${urgentTips} penting` : ` — ${urgentTips} important`) : "")}
       asideBadge={urgentTips > 0}
-      syncSlot={vault ? <DeviceSyncBadge variant="icon" path={vault.path} lang={lang} refreshKey={`${status}|${gdriveOpen}`} onOpen={() => setGdriveOpen(true)} /> : undefined}
+      vaultName={vault?.name}
+      syncSlot={vault ? <>
+        <span aria-live="polite" title={status === "ok" ? t["fin.saved"] : status === "stale" ? t["fin.stale"] : t["fin.unsaved"]} className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${status === "ok" ? "text-olive" : status === "loading" ? "text-umber" : "bg-red-800/15 text-red-800"}`}>{status === "ok" ? "✓" : status === "loading" ? "…" : "⚠"}</span>
+        <DeviceSyncBadge variant="icon" path={vault.path} lang={lang} refreshKey={`${status}|${gdriveOpen}`} onOpen={() => setGdriveOpen(true)} />
+      </> : undefined}
       status={
         <>
           <span title={status === "ok" ? t["fin.saved"] : status === "stale" ? t["fin.stale"] : t["fin.unsaved"]} className={savedFlash && status === "ok" ? "font-bold" : ""}>

@@ -66,7 +66,7 @@ function Menus({ menus }: { menus: ShellMenu[] }) {
 }
 
 export function Shell({
-  menus, title, root = BRAND, crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, syncSlot, children,
+  menus, title, root = BRAND, crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, syncSlot, vaultName, children,
 }: {
   /** tombol tambahan di kanan title bar (mis. Simpan), sebelum tombol sidebar */
   actions?: ReactNode;
@@ -90,6 +90,8 @@ export function Shell({
   asideOpen?: boolean;
   /** HP: ikon (mis. awan sinkron) di bar atas, tepat di kanan tombol profil */
   syncSlot?: ReactNode;
+  /** nama vault yang sedang dibuka (ditampilkan di layar Profil HP) */
+  vaultName?: string;
   /** ada → tombol toggle sidebar kanan di title bar (kanan tombol sidebar kiri) */
   onAsideToggle?: () => void;
   asideLabel?: string;
@@ -292,7 +294,7 @@ export function Shell({
             <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-fog bg-chrome-2 text-xl font-semibold text-brass">{(nick || root).trim().charAt(0).toUpperCase() || "M"}</span>
             <div className="min-w-0">
               <p className="truncate text-lg font-semibold">{nick || root}</p>
-              <p className="truncate text-sm text-umber">▣ {root}</p>
+              <p className="truncate text-sm text-umber">▣ {vaultName ?? root}</p>
             </div>
           </div>
           {menus[0] && (
@@ -326,7 +328,7 @@ export function Shell({
       )}
 
       {/* status bar */}
-      <footer className="flex h-6 shrink-0 items-center justify-between gap-4 bg-brass px-3 text-xs text-on-brass">
+      <footer className="flex h-6 shrink-0 max-md:hidden items-center justify-between gap-4 bg-brass px-3 text-xs text-on-brass">
         <div className="flex min-w-0 items-center gap-4 truncate">{status}</div>
         <button type="button" data-settings-toggle onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }} className="shrink-0 rounded px-1.5 hover:bg-white/20" title={SETTINGS_TITLE[lang]}>
           {theme === "dark" ? "☾" : "☀"} {LANG_SHORT[lang]}
