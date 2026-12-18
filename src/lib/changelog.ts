@@ -7,6 +7,44 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.5.0",
+    date: "2026-12-18",
+    items: [
+      {
+        icon: "▭",
+        title: { en: "Phone-friendly layout", id: "Tampilan ramah HP" },
+        text: {
+          en: "On small screens the app gets a bottom tab bar, full-page panels, compact tables (Assets, Liabilities, budgets), pop-up transaction forms and notes shown as pop-ups. The desktop layout is unchanged.",
+          id: "Di layar kecil, app punya bar tab di bawah, panel halaman penuh, tabel ringkas (Aset, Kewajiban, anggaran), form transaksi pop-up, dan keterangan tampil sebagai pop-up. Tampilan desktop tidak berubah.",
+        },
+      },
+      {
+        icon: "☺",
+        title: { en: "Profile screen", id: "Layar Profil" },
+        text: {
+          en: "Storage, Settings and help in one place, showing your Google name and photo when connected. The vault name now lives here.",
+          id: "Penyimpanan, Pengaturan, dan bantuan dalam satu tempat, menampilkan nama dan foto Google saat terhubung. Nama vault kini ada di sini.",
+        },
+      },
+      {
+        icon: "☁",
+        title: { en: "Drive folder sync (Push/Pull)", id: "Sinkron folder Drive (Push/Pull)" },
+        text: {
+          en: "Sync your vault with a Google Drive folder using Push and Pull, with a cloud icon that shows 6 sync states at a glance. The Drive dialog is now full-screen on phones.",
+          id: "Sinkronkan vault dengan folder Google Drive lewat Push dan Pull, dengan ikon awan yang menunjukkan 6 keadaan sinkron sekilas. Dialog Drive kini layar penuh di HP.",
+        },
+      },
+      {
+        icon: "↗",
+        title: { en: "Market watch on the web", id: "Pantau Pasar di versi web" },
+        text: {
+          en: "The web version now has Market watch and the Market widget too, and the Claude-suggested changes flow works with Drive.",
+          id: "Versi web kini juga punya Pantau Pasar dan widget Pasar, dan alur usulan perubahan dari Claude berjalan bersama Drive.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.4.0",
     date: "2026-12-05",
     items: [
