@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.5.4",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "📱",
+        title: { en: "Backup history on phones", id: "Riwayat backup di HP" },
+        text: {
+          en: "On phones, the backup history is now a list of cards with large Download, Restore and Delete buttons, and the Google Drive page no longer scrolls sideways.",
+          id: "Di HP, riwayat backup kini berupa daftar kartu dengan tombol Unduh, Pulihkan, dan Hapus yang besar, dan halaman Google Drive tidak lagi bisa tergeser ke samping.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.5.3",
     date: "2026-12-22",
     items: [

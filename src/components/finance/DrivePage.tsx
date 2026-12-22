@@ -197,12 +197,13 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const CMP_LABEL: Record<CompareKey, string> = id
     ? { transactions: "Transaksi", balances: "Posisi & saldo", budget: "Anggaran", dues: "Tagihan", goals: "Tujuan", other: "Lainnya (kamus ejaan, dll.)", settings: "Pengaturan vault", invoices: "Berkas invoice" }
     : { transactions: "Transactions", balances: "Positions & balances", budget: "Budget", dues: "Bills", goals: "Goals", other: "Other (spelling list, etc.)", settings: "Vault settings", invoices: "Invoice files" };
-  const card = "space-y-3 border border-fog bg-chrome p-4 max-md:px-3";
+  const card = "min-w-0 space-y-3 border border-fog bg-chrome p-4 max-md:px-3";
   const h2 = "font-display text-xl font-bold";
   const note = "text-sm text-umber";
   const big = "border border-fog px-4 py-2.5 text-sm font-semibold hover:bg-hover disabled:opacity-50 max-md:w-full";
   const primary = "bg-brass px-4 py-2.5 text-sm font-semibold text-on-brass hover:opacity-90 disabled:opacity-50 max-md:w-full";
   const small = "px-2 py-1 text-xs text-link hover:underline disabled:opacity-50";
+  const mBtn = "border border-fog px-2 py-2 text-sm font-semibold text-link hover:bg-hover disabled:opacity-50";
   const list = (a: string[]) => (a.length ? <ul className="ml-4 list-disc space-y-0.5 break-words text-xs">{a.slice(0, 50).map((x, i) => <li key={i}>{x}</li>)}{a.length > 50 && <li>… {id ? "dan" : "+"} {a.length - 50} {id ? "lainnya" : "more"}</li>}</ul> : null);
   const needConnect = <p className={note}>{id ? "Hubungkan akun Google dulu di bagian Akun & koneksi." : "Connect your Google account first in Account & connection."}</p>;
   const connected = !!st?.connected;
@@ -349,7 +350,25 @@ export function DrivePage({ lang }: { lang: Lang }) {
               </div>
               <h3 className="pt-2 font-display text-lg font-bold">{id ? "Riwayat backup" : "Backup history"}</h3>
               {backupErr ? errBox(backupErr) : !backups ? <p className={note}>…</p> : !backups.length ? <p className={note}>{id ? "Belum ada backup untuk vault ini di Drive." : "No backups of this vault on Drive yet."}</p> : (
-                <div className="overflow-x-auto">
+                <>
+                {/* HP: satu kartu per backup (waktu, ukuran · perangkat, lalu 3 tombol selebar kartu) — tabel terlalu lebar untuk layar ~390px */}
+                <ul className="space-y-2 md:hidden">
+                  {backups.map((b) => (
+                    <li key={b.id} className="border border-fog bg-paper p-3">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-sm font-semibold">{fmt(b.createdTime)}</span>
+                        <span className="shrink-0 text-xs tabular-nums text-umber">{fmtSize(b.size)}</span>
+                      </div>
+                      <p className="mt-0.5 break-all text-xs text-umber">{b.device ? `${b.device} · ` : ""}{b.name}</p>
+                      <div className="mt-2 grid grid-cols-3 gap-2">
+                        <button type="button" className={mBtn} disabled={busy} onClick={() => downloadB(b)}>{id ? "Unduh" : "Download"}</button>
+                        <button type="button" className={mBtn} disabled={busy} onClick={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</button>
+                        <button type="button" className={`${mBtn} text-red-700`} disabled={busy} onClick={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</button>
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+                <div className="overflow-x-auto max-md:hidden">
                   <table className="w-full text-sm">
                     <thead><tr className="border-b border-fog text-left text-umber"><th className="py-1 pr-2 font-normal">{id ? "Waktu" : "Time"}</th><th className="px-2 font-normal max-md:hidden">{id ? "Berkas" : "File"}</th><th className="px-2 text-right font-normal">{id ? "Ukuran" : "Size"}</th><th className="px-2 font-normal max-md:hidden">{id ? "Perangkat" : "Device"}</th><th className="pl-2 text-right font-normal">{id ? "Aksi" : "Actions"}</th></tr></thead>
                     <tbody>
@@ -369,6 +388,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
                     </tbody>
                   </table>
                 </div>
+                </>
               )}
             </>
           )}
