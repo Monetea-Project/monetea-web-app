@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.5.3",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "⏳",
+        title: { en: "Sync progress", id: "Progres sinkronisasi" },
+        text: {
+          en: "The Google Drive page now shows a progress bar while Sync, Pull, Push or Backup runs, with the current step and elapsed time, and the result of the last action when idle.",
+          id: "Halaman Google Drive kini menampilkan loading bar saat Sinkronisasi, Pull, Push, atau Backup berjalan, lengkap dengan langkah yang sedang dikerjakan dan lama berjalan, serta hasil proses terakhir saat diam.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.5.2",
     date: "2026-12-22",
     items: [
