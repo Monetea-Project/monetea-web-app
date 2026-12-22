@@ -15,7 +15,9 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
   const [msg, setMsg] = useState("");
   const [sync, setSync] = useState<SyncStatus | null>(null);
   const [conflict, setConflict] = useState(false);
+  const [result, setResult] = useState<Result | null>(null);
   const box = useRef<HTMLDivElement>(null);
+  const closeResult = () => { const r = result; setResult(null); if (r?.reload) window.location.reload(); };
 
   const refresh = useCallback(() => gdriveApi.status().then(setSt).catch((e: Error) => setMsg(e.message)), []);
   useEffect(() => { void refresh(); }, [refresh]);
@@ -27,10 +29,14 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
     return () => window.removeEventListener("focus", refresh);
   }, [refresh]);
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); onClose(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      if (result) closeResult(); else onClose();
+    };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  });
 
   const run = async (fn: () => Promise<string | void>) => {
     if (busy) return;
@@ -38,6 +44,15 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
     setMsg("");
     try { setMsg((await fn()) ?? ""); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); void refresh(); }
   };
+  // Backup / Sinkronisasi / Pull / Push: hasilnya (berhasil atau gagal, beserta alasannya) selalu tampil di pop-up.
+  // fn mengembalikan undefined bila pengguna membatalkan (tidak ada pop-up).
+  const act = async (failTitle: string, fn: () => Promise<Result | void>) => {
+    if (busy) return;
+    setBusy(true);
+    setMsg("");
+    try { const r = await fn(); if (r) setResult(r); } catch (e) { setResult({ kind: "fail", title: failTitle, body: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); void refresh(); void checkSync(); }
+  };
+  const reloadNote = id ? "\n\nTampilan akan dimuat ulang saat pesan ini ditutup." : "\n\nThe app will reload when you close this message.";
   const connect = () => run(async () => {
     if (clientId.trim() || secret.trim()) await gdriveApi.saveClient(clientId, secret);
     const url = await gdriveApi.connect();
@@ -49,7 +64,7 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
   const part = (label: string, a: string[]) => (a.length ? `\n${label} (${a.length}):\n${a.slice(0, 5).map((x) => `  • ${x}`).join("\n")}${a.length > 5 ? `\n  … ${id ? "dan" : "+"} ${a.length - 5} ${id ? "lainnya" : "more"}` : ""}\n` : "");
   // Pull (atau Sinkronisasi saat Drive lebih baru): periksa dulu apa yang berubah di Drive (data + usulan dari Claude), tampilkan di satu popup,
   // baru terapkan setelah disetujui. Urutan terapan: data Drive → usulan Claude (backup lokal dibuat dulu di tiap langkah) → sinkron balik ke Drive.
-  const pullFlow = async (): Promise<string | void> => {
+  const pullFlow = async (): Promise<Result | void> => {
     const pv = await gdriveApi.pullPreview(lang);
     const d = pv.diff;
     const dataChanged = !!d && (d.added.length > 0 || d.removed.length > 0 || d.modified.length > 0 || d.sections.length > 0);
@@ -58,14 +73,13 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
     const reasons = (list: typeof bad) => list.map((c) => `  • ${c.name}: ${c.error ?? c.items.filter((i) => i.error).map((i) => i.error).join("; ")}`).join("\n");
     const dismiss = async () => { if (bad.length) await gdriveApi.applyChanges([], bad.map((b) => b.fileId)); };
     if (!pv.exists && !good.length) {
-      if (bad.length) { window.alert(`${id ? "Usulan dari Claude tidak bisa diterapkan:" : "Suggestions from Claude can't be applied:"}\n${reasons(bad)}`); await dismiss(); return; }
-      return id ? "Belum ada data vault ini di Drive. Gunakan Push untuk mengunggah." : "This vault isn't on Drive yet. Use Push to upload it.";
+      if (bad.length) { await dismiss(); return { kind: "warn", title: id ? "Usulan Claude tidak diterapkan" : "Claude suggestions not applied", body: `${id ? "Usulan dari Claude tidak bisa diterapkan:" : "Suggestions from Claude can't be applied:"}\n${reasons(bad)}` }; }
+      return { kind: "warn", title: id ? "Tidak ada yang diambil" : "Nothing to pull", body: id ? "Vault ini belum ada di Google Drive (folder sinkron atau finance.json-nya tidak ditemukan), jadi tidak ada data untuk diambil.\n\nLakukan Push dari perangkat yang punya datanya dulu. Pastikan nama vault di kedua perangkat sama persis." : "This vault isn't on Google Drive yet (no sync folder or finance.json found), so there's nothing to pull.\n\nPush from the device that has the data first. Make sure the vault name is exactly the same on both devices." };
     }
     const note = pv.changesError ? `\n${id ? "Usulan Claude tidak diperiksa" : "Claude suggestions not checked"}: ${pv.changesError}\n` : !pv.canReadChanges ? `\n${id ? "(Izin baca Drive belum diberikan, jadi usulan dari Claude tidak diperiksa. Putuskan lalu Hubungkan lagi.)" : "(Drive read permission not granted, so Claude suggestions were not checked. Disconnect and connect again.)"}\n` : "";
     if (!dataChanged && !good.length) {
-      window.alert(`${id ? "Tidak ada perubahan data di Drive. Data di perangkat ini sudah sama." : "No data changes in Drive. This device is already up to date."}${bad.length ? `\n\n${id ? "Usulan Claude yang ditolak (diabaikan):" : "Rejected Claude suggestions (dismissed):"}\n${reasons(bad)}` : ""}${note}`);
       await dismiss();
-      return;
+      return { kind: "ok", title: id ? "Pull selesai" : "Pull complete", body: `${id ? "Tidak ada perubahan data di Drive. Data di perangkat ini sudah sama." : "No data changes in Drive. This device is already up to date."}${bad.length ? `\n\n${id ? "Usulan Claude yang ditolak (diabaikan):" : "Rejected Claude suggestions (dismissed):"}\n${reasons(bad)}` : ""}${note}` };
     }
     const sec = d?.sections.length ? `\n${id ? "Bagian lain yang berbeda" : "Other sections that differ"}: ${d.sections.join(", ")}\n` : "";
     const claude = pv.changes.flatMap((c) => c.items.filter((i) => !i.error).map((i) => i.text));
@@ -81,18 +95,18 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
     let problem = false;
     if (dataChanged) {
       const r = await gdriveApi.sync(undefined, "pull");
-      out = r.action === "downloaded" ? (id ? "Data dari Drive sudah diambil." : "Data pulled from Drive.") : "";
+      out = r.action === "downloaded" ? `${id ? "Data dari Drive sudah diambil ke perangkat ini. Data lama di perangkat ini sudah dibackup dulu ke folder “Monetea/Backup”." : "Data pulled from Drive to this device. The old local data was backed up to “Monetea/Backup” first."}\n${dataChanged ? `${part(id ? "Transaksi baru" : "New transactions", d?.added ?? [])}${part(id ? "Transaksi berubah" : "Changed transactions", d?.modified ?? [])}${part(id ? "Transaksi dihapus" : "Transactions removed", d?.removed ?? [])}` : ""}` : "";
     }
     if (good.length) {
       const r = await gdriveApi.applyChanges(good, bad.map((b) => b.fileId));
       problem = !!r.syncError || r.sync?.action === "conflict";
-      out += `${out ? " " : ""}${id ? `${r.applied} usulan Claude diterapkan` : `${r.applied} Claude suggestions applied`}${r.syncError ? ` (${id ? "sinkron ke Drive gagal" : "sync to Drive failed"}: ${r.syncError})` : r.sync?.action === "conflict" ? (id ? " (Drive juga berubah, lakukan Pull/Push lagi)" : " (Drive also changed, Pull/Push again)") : id ? " dan dikirim ke Drive" : " and sent to Drive"}.`;
+      out += `${out ? "\n" : ""}${id ? `${r.applied} usulan Claude diterapkan` : `${r.applied} Claude suggestions applied`}${r.syncError ? `, ${id ? "tetapi mengirimnya ke Drive GAGAL. Perubahan sudah tersimpan di perangkat ini; lakukan Push nanti.\n\nPenyebab" : "but sending them to Drive FAILED. The changes are saved on this device; Push later.\n\nCause"}: ${r.syncError}` : r.sync?.action === "conflict" ? (id ? ", tetapi Drive juga berubah di saat yang sama. Lakukan Pull atau Push lagi untuk memilih versi." : ", but Drive also changed meanwhile. Pull or Push again to pick a version.") : id ? " dan dikirim ke Drive." : " and sent to Drive."}`;
     } else await dismiss();
-    void checkSync();
-    setTimeout(() => window.location.reload(), problem ? 15000 : 1500);
-    return `${out} ${id ? "Memuat ulang…" : "Reloading…"}`;
+    return { kind: problem ? "warn" : "ok", title: problem ? (id ? "Pull selesai, tapi ada masalah" : "Pull done, with a problem") : (id ? "Pull berhasil" : "Pull complete"), body: `${out.trim()}${reloadNote}`, reload: true };
   };
-  const doSync = (mode?: "push" | "pull") => run(async () => {
+  const doSync = (mode?: "push" | "pull") => act(
+    mode === "push" ? (id ? "Push gagal" : "Push failed") : mode === "pull" ? (id ? "Pull gagal" : "Pull failed") : id ? "Sinkronisasi gagal" : "Sync failed",
+    async (): Promise<Result | void> => {
     if (mode === "push" && !window.confirm(id ? "Push: isi Drive untuk vault ini akan ditimpa dengan data di perangkat ini. Lanjut?" : "Push: this vault's data in Drive will be overwritten with this device's data. Continue?")) return;
     if (mode === "pull" || (!mode && sync?.state === "remote")) return pullFlow();
     // Push (atau Sinkronisasi yang berujung unggah): ambil dulu apa yang berbeda dengan Drive, supaya setelah terkirim bisa ditampilkan daftarnya
@@ -100,21 +114,21 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
     const pre = willPush ? await gdriveApi.pullPreview(lang, "push").catch(() => null) : null;
     const r = await gdriveApi.sync(undefined, mode);
     setConflict(r.action === "conflict");
-    if (r.action === "conflict") return id ? "Data di perangkat ini dan di Drive sama-sama berubah. Pilih salah satu." : "Both this device and Drive changed. Pick one.";
-    void checkSync();
-    if (r.action === "downloaded") { setTimeout(() => window.location.reload(), 1200); return id ? "Data dari Drive sudah diambil. Memuat ulang…" : "Data pulled from Drive. Reloading…"; }
+    if (r.action === "conflict") return { kind: "warn", title: id ? "Perlu pilihan Anda" : "Your choice is needed", body: id ? "Belum ada yang diubah. Data di perangkat ini dan di Drive sama-sama berubah sejak sinkron terakhir, jadi aplikasi tidak bisa memilih sendiri.\n\nPilih Push untuk memakai versi perangkat ini (Drive ditimpa), atau Pull untuk memakai versi Drive (perangkat ini ditimpa, backup dibuat dulu)." : "Nothing was changed. Both this device and Drive changed since the last sync, so the app can't choose for you.\n\nPick Push to keep this device's version (overwrites Drive) or Pull to use Drive's version (overwrites this device, backup first)." };
+    if (r.action === "downloaded") return { kind: "ok", title: id ? "Sinkronisasi berhasil" : "Sync complete", body: `${id ? "Drive punya versi lebih baru, jadi datanya diambil ke perangkat ini." : "Drive had a newer version, so it was pulled to this device."}${reloadNote}`, reload: true };
     if (r.action === "uploaded") {
       const d = pre?.diff;
       const any = !!d && (d.added.length > 0 || d.modified.length > 0 || d.removed.length > 0 || d.sections.length > 0);
-      window.alert(
-        `${id ? "Push selesai. Data sudah dikirim ke Drive." : "Push complete. Your data was sent to Drive."}\n`
+      return {
+        kind: "ok",
+        title: mode === "push" ? (id ? "Push berhasil" : "Push complete") : id ? "Sinkronisasi berhasil" : "Sync complete",
+        body: `${id ? "Data di perangkat ini sudah dikirim ke Google Drive." : "This device's data was sent to Google Drive."}\n`
         + (pre && !pre.exists ? `\n${id ? "Vault ini baru pertama kali diunggah ke Drive." : "This vault was uploaded to Drive for the first time."}\n`
           : any ? `${part(id ? "Transaksi baru dikirim" : "New transactions sent", d!.added)}${part(id ? "Transaksi diubah" : "Changed transactions", d!.modified)}${part(id ? "Transaksi dihapus dari Drive" : "Transactions removed from Drive", d!.removed)}${d!.sections.length ? `\n${id ? "Bagian lain yang diperbarui" : "Other sections updated"}: ${d!.sections.join(", ")}\n` : ""}`
           : `\n${id ? "Tidak ada perbedaan data transaksi dengan Drive sebelumnya." : "No transaction differences from what Drive already had."}\n`),
-      );
-      return id ? "Data terkirim ke Drive." : "Data sent to Drive.";
+      };
     }
-    return id ? "Sudah sinkron." : "Already in sync.";
+    return { kind: "ok", title: id ? "Sudah sinkron" : "Already in sync", body: id ? "Data di perangkat ini dan di Google Drive sudah sama. Tidak ada yang perlu dikirim atau diambil." : "This device and Google Drive already match. Nothing to send or fetch." };
   });
   const syncText = !sync ? "" : {
     unlinked: id ? "Belum ada data vault ini di Drive. Sinkronkan untuk mengunggah." : "This vault isn't on Drive yet. Sync to upload it.",
@@ -144,7 +158,7 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
               <p className="font-display">Backup (.zip)</p>
               <p className="text-umber">{id ? "Menyalin seluruh data vault ke satu berkas .zip di folder “Monetea/Backup” (14 terakhir disimpan). Hanya untuk cadangan; tidak mengubah data." : "Copies the whole vault into one .zip in the “Monetea/Backup” folder (last 14 kept). Backup only; it never changes your data."}{isWeb ? (id ? " Otomatis sekali sehari saat data disimpan, selama app terbuka. Login Google berlaku sekitar 1 jam." : " Runs automatically once a day while the app is open. Your Google sign-in lasts about 1 hour.") : (id ? " Otomatis sekali sehari saat data diubah." : " Runs automatically once a day when data changes.")}</p>
               <p>{last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</p>
-              <button type="button" className={`${btn} max-md:w-full`} disabled={busy} onClick={() => run(async () => `${id ? "Terunggah" : "Uploaded"}: ${await gdriveApi.backupNow()}`)}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
+              <button type="button" className={`${btn} max-md:w-full`} disabled={busy} onClick={() => act(id ? "Backup gagal" : "Backup failed", async () => { const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
             </div>
             <div className="space-y-2 border-t border-fog pt-3">
               <p className="font-display">{id ? "Sinkronisasi" : "Sync"}</p>
@@ -174,6 +188,33 @@ export function GDriveDialog({ lang, onClose }: { lang: Lang; onClose: () => voi
           </div>
         )}
         {msg && <p className="mt-3 text-sm text-umber" role="status">{msg}</p>}
+        {result && <ResultPopup lang={lang} result={result} onClose={closeResult} />}
+      </div>
+    </div>
+  );
+}
+
+type Result = { kind: "ok" | "warn" | "fail"; title: string; body: string; reload?: boolean };
+
+/** Pop-up hasil Backup / Sinkronisasi / Pull / Push. Gagal = merah dengan alasan dan cara memperbaikinya. */
+function ResultPopup({ lang, result, onClose }: { lang: Lang; result: Result; onClose: () => void }) {
+  const id = lang === "id";
+  const ok = useRef<HTMLButtonElement>(null);
+  useEffect(() => { ok.current?.focus(); }, []);
+  const tone = result.kind === "ok" ? "border-emerald-500" : result.kind === "warn" ? "border-amber-500" : "border-red-600";
+  const icon = result.kind === "ok" ? "✓" : result.kind === "warn" ? "!" : "×";
+  const iconTone = result.kind === "ok" ? "bg-emerald-500" : result.kind === "warn" ? "bg-amber-500" : "bg-red-600";
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="gdrive-result-title" className={`w-[28rem] max-w-full border-t-4 ${tone} bg-paper p-4 text-left shadow-xl`}>
+        <div className="mb-2 flex items-center gap-2">
+          <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${iconTone}`}>{icon}</span>
+          <h3 id="gdrive-result-title" className="type-title-md font-display">{result.title}</h3>
+        </div>
+        <p className="max-h-[60vh] overflow-y-auto whitespace-pre-line break-words text-sm">{result.body}</p>
+        <div className="mt-4 flex justify-end">
+          <button ref={ok} type="button" className="border border-fog px-4 py-1 text-sm max-md:py-2.5 hover:bg-fog/40" onClick={onClose}>{result.reload ? (id ? "OK, muat ulang" : "OK, reload") : "OK"}</button>
+        </div>
       </div>
     </div>
   );
