@@ -9,7 +9,7 @@ import { getMarket } from "./market.ts";
 import { getMarketWatch } from "./market-watch.ts";
 import { getMarketHistory } from "./market-history.ts";
 
-import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot, gdrivePullPreview } from "./gdrive.ts";
+import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot, gdrivePullPreview, gdriveBackups, gdriveBackupDownload, gdriveBackupRestore, gdriveBackupDelete, gdriveCompare, gdriveTest } from "./gdrive.ts";
 import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
@@ -151,6 +151,21 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
       return send(res, 200, { ok: true });
     }
     if (p === "/gdrive/disconnect" && req.method === "POST") { await gdriveDisconnect(); return send(res, 200, { ok: true }); }
+    // ── halaman Google Drive: riwayat backup, perbandingan, tes koneksi ──
+    if (p === "/gdrive/backups" && req.method === "GET") return send(res, 200, { ok: true, backups: await gdriveBackups() });
+    if (p === "/gdrive/backups/download" && req.method === "GET") {
+      const { name, buf } = await gdriveBackupDownload(new URL(req.url, "http://localhost").searchParams.get("id") ?? "");
+      res.statusCode = 200;
+      res.setHeader("Content-Type", "application/zip");
+      res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(name)}"; filename*=UTF-8''${encodeURIComponent(name)}`);
+      res.setHeader("Cache-Control", "no-store");
+      res.end(buf);
+      return;
+    }
+    if (p === "/gdrive/backups/restore" && req.method === "POST") return send(res, 200, { ok: true, ...(await gdriveBackupRestore(String(((await readJson(req)) as { id?: unknown } | null)?.id ?? ""))) });
+    if (p === "/gdrive/backups/delete" && req.method === "POST") return send(res, 200, { ok: true, name: await gdriveBackupDelete(String(((await readJson(req)) as { id?: unknown } | null)?.id ?? "")) });
+    if (p === "/gdrive/compare" && req.method === "GET") return send(res, 200, { ok: true, compare: await gdriveCompare() });
+    if (p === "/gdrive/test" && req.method === "POST") return send(res, 200, { ok: true, checks: await gdriveTest() });
     // ── berkas invoice (form transaksi): unggah base64 → nama berkas · buka ?f=<nama> ──
     if (p === "/invoice" && req.method === "POST") {
       const b = (await readJson(req, 14_000_000)) as { data?: unknown; name?: unknown };

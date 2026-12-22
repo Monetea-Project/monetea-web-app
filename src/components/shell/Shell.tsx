@@ -9,7 +9,7 @@ import { SettingsDialog, type SectionId } from "./SettingsDialog";
 
 /** Kerangka bergaya VS Code: title bar (menu + kotak pencarian di tengah) · activity bar · sidebar · editor bertab · status bar. */
 
-export type ShellTab = { id: string; label: string; icon: ReactNode; /** label kecil di pojok ikon, mis. "Beta" */ badge?: string };
+export type ShellTab = { id: string; label: string; icon: ReactNode; /** label kecil di pojok ikon, mis. "Beta" */ badge?: string; /** HP: tidak tampil di navigasi bawah (bar penuh), tetapi ada di layar Profil */ mobileHidden?: boolean };
 export type MenuItem = { label: string; hint?: string; onClick: () => void; disabled?: boolean } | "sep";
 export type ShellMenu = { label: string; items: MenuItem[] };
 
@@ -179,7 +179,7 @@ export function Shell({
                 title={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 aria-label={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 onClick={() => onTab(tb.id)}
-                className={`relative grid h-12 w-12 shrink-0 place-items-center text-xl ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
+                className={`relative grid h-12 w-12 shrink-0 place-items-center text-xl ${tb.mobileHidden ? "max-md:hidden" : ""} ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
               >
                 {active === tb.id && <span aria-hidden className="absolute left-2 right-2 top-0 h-0.5 bg-brass md:bottom-2 md:left-0 md:right-auto md:top-2 md:h-auto md:w-0.5" />}
                 {tb.icon}
@@ -313,7 +313,7 @@ export function Shell({
           )}
           <div className="h-2 bg-chrome" />
           <ProfileRow icon="⚙" label={SETTINGS_TITLE[lang]} onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }} />
-          {[...tools, ...docs].map((tb) => (
+          {[...tabs.filter((tb) => tb.mobileHidden), ...tools, ...docs].map((tb) => (
             <ProfileRow key={tb.id} icon={tb.icon} label={tb.label} current={active === tb.id} onClick={() => { setProfileOpen(false); onTab(tb.id); }} />
           ))}
           <div className="h-2 bg-chrome" />

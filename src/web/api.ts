@@ -291,6 +291,17 @@ export async function writeFinanceRaw(data: unknown): Promise<void> {
 }
 export const currentVaultKey = () => current?.path ?? "";
 export const currentVaultName = () => current?.name ?? "";
+/** Awalan nama backup vault aktif ("<nama>-backup-…"), untuk mengenali backup lama tanpa tanda vault. */
+export const backupPrefix = () => cleanName(current?.name) || BRAND;
+/** settings.json vault aktif apa adanya (null bila tidak ada / rusak), untuk perbandingan dengan Drive. */
+export async function readSettingsRaw(): Promise<unknown> {
+  try { const t = await readText(vault(), SETTINGS); return t ? JSON.parse(t) : null; } catch { return null; }
+}
+/** Nama berkas invoice di vault aktif. */
+export async function invoiceNames(): Promise<string[]> {
+  const inv = await subdir(vault(), INVOICES);
+  return inv ? names(inv) : [];
+}
 
 /** Sidik jari finance.json vault aktif (pembanding sinkronisasi). Kosong bila berkas belum ada. */
 export async function dataRev(): Promise<string> {

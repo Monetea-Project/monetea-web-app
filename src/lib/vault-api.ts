@@ -1,6 +1,6 @@
 // Pemanggil API vault (server/vault.ts) + jembatan desktop (electron/preload.ts).
 import { BRAND } from "@/lib/brand";
-import type { FinanceDiff, SyncChoice, SyncResult, SyncStatus } from "@/lib/sync";
+import type { BackupFile, ConnCheck, FinanceDiff, SyncChoice, SyncResult, SyncStatus, VaultCompare } from "@/lib/sync";
 
 export type Vault = { id: string; name: string; path: string };
 export type RecentVault = { path: string; name: string; openedAt: string; missing: boolean };
@@ -12,6 +12,12 @@ const H = { "Content-Type": "application/json" };
 async function post<T>(path: string, body: unknown = {}): Promise<T> {
   const r = await fetch(`/api${path}`, { method: "POST", headers: H, body: JSON.stringify(body) });
   const j = (await r.json()) as Res<T>;
+  if (!j.ok) throw new Error(j.message);
+  return j as T;
+}
+
+async function get<T>(path: string): Promise<T> {
+  const j = (await (await fetch(`/api${path}`)).json()) as Res<T>;
   if (!j.ok) throw new Error(j.message);
   return j as T;
 }
@@ -92,6 +98,26 @@ export const gdriveApi = {
   importRemote: (folder: string, name: string) => post<{ current: Vault }>("/gdrive/remote/import", { folder, name }),
   setSnapshot: (on: boolean) => post<object>("/gdrive/snapshot", { on }),
   sync: async (choice?: SyncChoice, mode?: "push" | "pull") => (await post<{ result: SyncResult }>("/gdrive/sync", { choice, mode })).result,
+  // ── halaman Google Drive ──
+  backups: async (): Promise<BackupFile[]> => (await get<{ backups: BackupFile[] }>("/gdrive/backups")).backups,
+  /** Unduh satu backup dari Drive ke komputer (berkas .zip). */
+  downloadBackup: async (id: string): Promise<string> => {
+    const r = await fetch(`/api/gdrive/backups/download?id=${encodeURIComponent(id)}`);
+    if (!(r.headers.get("Content-Type") ?? "").includes("zip")) throw new Error(((await r.json().catch(() => null)) as { message?: string } | null)?.message ?? `Unduhan gagal (${r.status}).`);
+    const cd = r.headers.get("Content-Disposition") ?? "";
+    const name = decodeURIComponent(/filename\*=UTF-8''([^;]+)/.exec(cd)?.[1] ?? `${BRAND}-backup.zip`);
+    const url = URL.createObjectURL(await r.blob());
+    const a = Object.assign(document.createElement("a"), { href: url, download: name });
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return name;
+  },
+  restoreBackup: (id: string) => post<{ name: string; safety: string }>("/gdrive/backups/restore", { id }),
+  deleteBackup: async (id: string) => (await post<{ name: string }>("/gdrive/backups/delete", { id })).name,
+  compare: async (): Promise<VaultCompare> => (await get<{ compare: VaultCompare }>("/gdrive/compare")).compare,
+  test: async (): Promise<ConnCheck[]> => (await post<{ checks: ConnCheck[] }>("/gdrive/test")).checks,
 };
 
 /** Versi web (`vite --mode web`): server lokal diganti src/web/api.ts, vault dibaca lewat File System Access API. */

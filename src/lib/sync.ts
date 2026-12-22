@@ -59,3 +59,50 @@ export function diffFinance(local: Row, remote: Row): FinanceDiff {
   const sections = ["balances", "budget", "dues", "goals"].filter((k) => stable(rows(local, k)) !== stable(rows(remote, k)));
   return { added, removed, modified, sections };
 }
+
+// ── Halaman Google Drive: perbandingan lengkap data lokal vs Drive ──
+export type CompareKey = "transactions" | "balances" | "budget" | "dues" | "goals" | "other" | "settings" | "invoices";
+/** local/remote = jumlah baris (null bila tidak berlaku, mis. settings). */
+export type CompareSection = { key: CompareKey; local: number | null; remote: number | null; same: boolean };
+export type VaultCompare = {
+  exists: boolean;
+  same: boolean;
+  sections: CompareSection[];
+  diff: FinanceDiff;
+  invoices: { onlyLocal: string[]; onlyRemote: string[] };
+  remote?: { at: string; device: string };
+};
+const FIN_LISTS = ["balances", "budget", "dues", "goals"] as const;
+const count = (d: Row | null, k: string): number | null => (d ? rows(d, k).length : null);
+
+/** Bandingkan isi vault lokal dengan Drive. remoteFin null = vault belum ada di Drive. Invoice dibandingkan berdasarkan nama berkas. */
+export function compareVault(localFin: Row, remoteFin: Row | null, localSettings: unknown, remoteSettings: unknown, invLocal: string[], invRemote: string[]): VaultCompare {
+  const rset = new Set(invRemote), lset = new Set(invLocal);
+  const invoices = { onlyLocal: invLocal.filter((n) => !rset.has(n)).sort(), onlyRemote: invRemote.filter((n) => !lset.has(n)).sort() };
+  const diff = remoteFin ? diffFinance(localFin, remoteFin) : { added: [], removed: rows(localFin, "transactions").map(rowText), modified: [], sections: [...FIN_LISTS] };
+  const otherKeys = (d: Row) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== "transactions" && !(FIN_LISTS as readonly string[]).includes(k)));
+  const sections: CompareSection[] = [
+    { key: "transactions", local: count(localFin, "transactions"), remote: count(remoteFin, "transactions"), same: !!remoteFin && !diff.added.length && !diff.removed.length && !diff.modified.length },
+    ...FIN_LISTS.map((k): CompareSection => ({ key: k, local: count(localFin, k), remote: count(remoteFin, k), same: !!remoteFin && !diff.sections.includes(k) })),
+    { key: "other", local: null, remote: null, same: !!remoteFin && stable(otherKeys(localFin)) === stable(otherKeys(remoteFin)) },
+    { key: "settings", local: null, remote: null, same: !!remoteFin && stable(localSettings ?? null) === stable(remoteSettings ?? null) },
+    { key: "invoices", local: invLocal.length, remote: remoteFin ? invRemote.length : null, same: !!remoteFin && !invoices.onlyLocal.length && !invoices.onlyRemote.length },
+  ];
+  return { exists: !!remoteFin, same: sections.every((s) => s.same), sections, diff, invoices };
+}
+
+// ── Riwayat backup per vault ──
+export type BackupFile = { id: string; name: string; size: number; createdTime: string; device: string };
+type DriveBackup = { id: string; name?: string; size?: string; createdTime?: string; appProperties?: { vault?: string; device?: string } };
+/** Backup milik vault ini: ditandai appProperties.vault, atau (backup lama tanpa tanda) nama berawalan "<prefix>-backup-". Terbaru dulu. */
+export function vaultBackups(files: DriveBackup[], vault: string, prefix: string): BackupFile[] {
+  const v = vault.toLowerCase(), p = `${prefix}-backup-`.toLowerCase();
+  return files
+    .filter((f) => (f.appProperties?.vault ? f.appProperties.vault.toLowerCase() === v : (f.name ?? "").toLowerCase().startsWith(p)))
+    .map((f) => ({ id: f.id, name: f.name ?? f.id, size: Number(f.size ?? 0), createdTime: f.createdTime ?? "", device: f.appProperties?.device ?? "" }))
+    .sort((a, b) => b.createdTime.localeCompare(a.createdTime));
+}
+
+// ── Tes koneksi ──
+export type CheckStatus = "ok" | "warn" | "fail" | "info";
+export type ConnCheck = { id: "session" | "scope" | "quota" | "folders" | "write"; status: CheckStatus; title: string; detail: string };

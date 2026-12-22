@@ -285,6 +285,9 @@ export function invoicePath(rawName: unknown): string | null {
 // mewajibkan finance.json dan selalu menulis penanda baru, jadi backup lama dan baru sama-sama bisa dipulihkan.
 const ZIP_FILES = [MARKER, DATA, SETTINGS];
 
+/** Awalan nama berkas backup vault aktif ("<nama>-backup-..."): dipakai riwayat backup untuk backup lama tanpa tanda vault. */
+export const backupPrefix = (): string => cleanName(current?.name) || BRAND;
+
 export async function backupZip(): Promise<{ name: string; buf: Buffer }> {
   const dir = vaultDir();
   const zip = new JSZip();

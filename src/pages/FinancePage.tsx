@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExt
 import { Link, useNavigate } from "react-router";
 import { BRAND } from "@/lib/brand";
 import { DeviceSyncBadge } from "@/components/finance/DeviceSyncBadge";
-import { GDriveDialog } from "@/components/finance/GDriveDialog";
+import { DrivePage } from "@/components/finance/DrivePage";
 import { ExportDialog, type ExportChoice } from "@/components/finance/ExportDialog";
 import { FinanceChart } from "@/components/finance/FinanceChart";
 import { GlossaryView, GuideView } from "@/components/finance/GuideViews";
@@ -63,7 +63,7 @@ import { useServerNow, wibDate } from "@/lib/server-time";
 // dan BUKU KAS (form catat: 4 jenis + pos Dari/Ke → saldo pos Wealth ikut bergeser). Aset & kewajiban diisi di tab WEALTH SYSTEM (tabel per golongan). Semua teks lewat kamus `fin.*` (5 bahasa).
 
 // Urutan tab (kiri → kanan); Buku Kas selalu PALING KANAN. Kamus Ejaan (dictionary) = daftar ejaan baku, tidak ikut ekspor.
-const TABS = ["dashboard", "cashflow", "wealth", "invest", "goals", "dictionary", "ledger", "learn", "guide", "glossary"] as const;
+const TABS = ["dashboard", "cashflow", "wealth", "invest", "goals", "dictionary", "ledger", "drive", "learn", "guide", "glossary"] as const;
 type Tab = (typeof TABS)[number];
 const TOOL_TABS: Tab[] = ["dictionary"]; // Kamus ejaan: di bawah activity bar, bersama Belajar & Pengaturan
 const DOC_TABS: Tab[] = ["learn", "guide", "glossary"]; // tombol buku di activity bar membuka Belajar (pintu ke Panduan & Glosarium)
@@ -75,6 +75,7 @@ const TAB_LABEL: Record<Tab, DictKey> = {
   goals: "fin.tab.goals",
   dictionary: "fin.tab.dictionary",
   ledger: "fin.tab.ledger",
+  drive: "fin.tab.drive",
   learn: "fin.tab.learn",
   guide: "fin.tab.guide",
   glossary: "fin.tab.glossary",
@@ -87,8 +88,14 @@ const TrendUpIcon = () => (
     <path d="M15 7h6v6" />
   </svg>
 );
+/** Ikon awan (tab Google Drive). */
+const CloudIcon = () => (
+  <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.25 4.25 0 0 1-.5 9.5Z" />
+  </svg>
+);
 /** Nama tempat pemakaian tulisan (tab Kamus Ejaan). */
-const TAB_ICON: Record<Tab, ReactNode> = { dashboard: "▦", cashflow: "⇅", wealth: "⚖\uFE0E", invest: <TrendUpIcon />, goals: "◎", dictionary: "Aa", ledger: "✎", learn: "✦", guide: "?", glossary: "§" };
+const TAB_ICON: Record<Tab, ReactNode> = { dashboard: "▦", cashflow: "⇅", wealth: "⚖\uFE0E", invest: <TrendUpIcon />, goals: "◎", dictionary: "Aa", ledger: "✎", drive: <CloudIcon />, learn: "✦", guide: "?", glossary: "§" };
 const FIELD_LABEL: Record<SpellField, DictKey> = { item: "fin.cf.item", sub: "fin.cf.sub", category: "fin.category", pos: "fin.d.field.pos" };
 
 const field = "w-full border border-fog bg-paper px-2 py-1.5 text-base";
@@ -508,7 +515,6 @@ export default function FinancePage() {
   const [tipsOpen, setTipsOpen] = useState(() => { try { return localStorage.getItem("finance-tips-open") === "1"; } catch { return false; } });
   const [hiddenTips, setHiddenTips] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("finance-tips-hidden") ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } });
   const [exportOpen, setExportOpen] = useState(false);
-  const [gdriveOpen, setGdriveOpen] = useState(false);
   const [form, setForm] = useState({
     date: "", kind: "out" as TxKind, from: "", to: "", category: "", amount: "", note: "", qty: "1", invoice: "", platform: "",
     // belanja dengan utang (Pengeluaran → Utang): liab = pid pos utang yang ada, atau "new" (+ nama `source` & golongan `liabGroup`)
@@ -3317,7 +3323,7 @@ export default function FinancePage() {
       { label: t["fin.cf.confirmAll"], hint: pendingKeys.length ? String(pendingKeys.length) : undefined, disabled: pendingKeys.length === 0, onClick: () => confirmKeys(pendingKeys) },
       "sep",
       { label: lang === "id" ? "Backup vault (.zip)" : "Back up vault (.zip)", onClick: () => { vaultApi.backup().catch((e: Error) => setNotice(e.message)); } },
-      { label: lang === "id" ? "Backup ke Google Drive…" : "Back up to Google Drive…", onClick: () => setGdriveOpen(true) },
+      { label: lang === "id" ? "Google Drive (backup & sinkron)" : "Google Drive (backup & sync)", onClick: () => setTab("drive") },
       ...(desktop && !isWeb && vault ? [{ label: lang === "id" ? "Buka folder vault" : "Open vault folder", onClick: () => void desktop!.revealFolder(vault.path) }] : []),
       { label: lang === "id" ? "Ganti vault…" : "Switch vault…", onClick: () => { vaultApi.close().finally(() => navigate("/")); } },
     ] },
@@ -3339,7 +3345,7 @@ export default function FinancePage() {
       root={vault?.name ?? BRAND}
       crumb={tab === "wealth" ? t[PART_LABEL[wealthPart]] : undefined}
       title={`${vault?.name ?? BRAND} — ${t[TAB_LABEL[tab]]} — ${fmt.monthYear.format(ymDate(month))}`}
-      tabs={TABS.filter((id) => !DOC_TABS.includes(id) && !TOOL_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id], badge: id === "invest" ? "Beta" : undefined }))}
+      tabs={TABS.filter((id) => !DOC_TABS.includes(id) && !TOOL_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id], badge: id === "invest" ? "Beta" : undefined, mobileHidden: id === "drive" }))}
       tools={TOOL_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docs={DOC_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docsLabel={t["fin.tab.learn"]}
@@ -3367,7 +3373,7 @@ export default function FinancePage() {
       asideLabel={(tipsLang === "id" ? "Saran untukmu" : "For you") + (urgentTips ? (tipsLang === "id" ? ` — ${urgentTips} penting` : ` — ${urgentTips} important`) : "")}
       asideBadge={urgentTips > 0}
       vaultName={vault?.name}
-      syncSlot={vault ? <DeviceSyncBadge variant="icon" saveStatus={status} path={vault.path} lang={lang} refreshKey={`${status}|${gdriveOpen}`} onOpen={() => setGdriveOpen(true)} /> : undefined}
+      syncSlot={vault ? <DeviceSyncBadge variant="icon" saveStatus={status} path={vault.path} lang={lang} refreshKey={`${status}|${tab}`} onOpen={() => setTab("drive")} /> : undefined}
       status={
         <>
           <span title={status === "ok" ? t["fin.saved"] : status === "stale" ? t["fin.stale"] : t["fin.unsaved"]} className={savedFlash && status === "ok" ? "font-bold" : ""}>
@@ -3375,7 +3381,7 @@ export default function FinancePage() {
           </span>
           <span>{fmt.monthYear.format(ymDate(month))}</span>
           {vault && <span title={vault.path}>▣ {vault.name}</span>}
-          {vault && <span className="max-md:hidden"><DeviceSyncBadge path={vault.path} lang={lang} refreshKey={`${status}|${gdriveOpen}`} onOpen={() => setGdriveOpen(true)} /></span>}
+          {vault && <span className="max-md:hidden"><DeviceSyncBadge path={vault.path} lang={lang} refreshKey={`${status}|${tab}`} onOpen={() => setTab("drive")} /></span>}
         </>
       }
       sidebar={
@@ -3438,7 +3444,6 @@ export default function FinancePage() {
       }
     >
     {/* dialog di luar sidebar: sidebar bisa tertutup (laci di HP), dialog tetap harus tampil */}
-    {gdriveOpen && <GDriveDialog lang={lang} onClose={() => setGdriveOpen(false)} />}
     {exportOpen && (
       <ExportDialog t={t} lang={lang} currentTab={(EXPORT_TABS as readonly string[]).includes(tab) ? (tab as ExportTab) : "dashboard"} month={month} monthLabel={fmt.monthYear.format(ymDate(month))} onExport={runExport} onClose={() => setExportOpen(false)} />
     )}
@@ -3570,6 +3575,7 @@ export default function FinancePage() {
         </>
       )}
       {tab === "goals" && goalsView()}
+      {tab === "drive" && <DrivePage lang={lang} />}
       {tab === "dictionary" && dictionaryView()}
       {tab === "learn" && <LearnView lang={lang} onOpen={openDoc} />}
       {tab === "guide" && <GuideView lang={lang} onBack={() => setTab("learn")} />}

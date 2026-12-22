@@ -59,7 +59,7 @@ export function DriveImport({ lang, busy: outer, onDone, onError }: Props) {
           ) : list === null ? (
             <p className="text-umber">…</p>
           ) : list.length === 0 ? (
-            <p className="text-umber">{id ? "Belum ada vault di Drive. Di PC, buka File → Backup ke Google Drive… lalu tekan Push." : "No vault on Drive yet. On your PC, open File → Back up to Google Drive… and press Push."}</p>
+            <p className="text-umber">{id ? "Belum ada vault di Drive. Di PC, buka tab Google Drive (ikon awan) lalu tekan Push." : "No vault on Drive yet. On your PC, open the Google Drive tab (cloud icon) and press Push."}</p>
           ) : (
             <ul className="space-y-0.5">
               {list.map((v) => (

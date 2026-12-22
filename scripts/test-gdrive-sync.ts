@@ -3,7 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gdriveApplyChanges, gdriveBackupNow, gdrivePullPreview, gdriveSync, gdriveSyncStatus } from "../server/gdrive.ts";
+import { gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest } from "../server/gdrive.ts";
 import { createVault, vaultDir as realVaultDir, vaultState, writeGDrive } from "../server/vault.ts";
 
 let pass = 0, fail = 0;
@@ -13,12 +13,13 @@ const check = (name: string, ok: boolean, detail = "") => {
 };
 
 // ── Drive palsu ──
-type F = { id: string; name: string; mimeType: string; parents: string[]; content: Buffer; appProperties?: Record<string, string>; modifiedTime: string; trashed: boolean };
+type F = { id: string; name: string; mimeType: string; parents: string[]; content: Buffer; appProperties?: Record<string, string>; modifiedTime: string; trashed: boolean; createdTime?: string; foreign?: boolean };
 const files = new Map<string, F>();
 let seq = 0;
 const FOLDER = "application/vnd.google-apps.folder";
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
-const meta = (f: F) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, modifiedTime: f.modifiedTime, appProperties: f.appProperties, trashed: f.trashed });
+// foreign = berkas buatan Client ID lain: boleh dibaca, tidak boleh ditimpa (seperti drive.file sungguhan)
+const meta = (f: F) => ({ id: f.id, name: f.name, mimeType: f.mimeType, parents: f.parents, modifiedTime: f.modifiedTime, createdTime: f.createdTime ?? f.modifiedTime, size: String(f.content.length), appProperties: f.appProperties, trashed: f.trashed, capabilities: { canEdit: !f.foreign, canAddChildren: !f.foreign } });
 
 function parseMultipart(body: Buffer, contentType: string): { meta: Record<string, unknown>; content: Buffer } {
   const boundary = /boundary=(.+)$/.exec(contentType)![1];
@@ -55,6 +56,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => 
     if (id) {
       const f = files.get(id);
       if (!f) return json({ error: { message: "not found" } }, 404);
+      if (f.foreign) return json({ error: { code: 403, message: `The user has not granted the app 123 write access to the file ${f.id}.`, errors: [{ reason: "appNotAuthorizedToFile" }] } }, 403);
       f.content = content;
       if (m.appProperties) f.appProperties = m.appProperties as Record<string, string>;
       f.modifiedTime = new Date(Date.now() + ++seq).toISOString();
@@ -64,6 +66,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => 
     files.set(f.id, f);
     return json(meta(f));
   }
+  if (url.pathname === "/drive/v3/about") return json({ user: { emailAddress: "uji@contoh.id" }, storageQuota: { limit: String(15 * 1024 ** 3), usage: String(1024 ** 3) } });
   if (url.pathname === "/drive/v3/files" && method === "GET") return json({ files: listFiles(decodeURIComponent(url.searchParams.get("q") ?? "")).map(meta) });
   if (url.pathname === "/drive/v3/files" && method === "POST") {
     const b = JSON.parse(String(init.body)) as { name: string; mimeType: string; parents?: string[] };
@@ -236,6 +239,62 @@ check("folder lama yang dihapus tidak dipakai lagi", live().filter((f) => f.name
 // 10) backup manual
 const nm = await gdriveBackupNow();
 check("backup manual masuk Monetea/Backup", live().some((f) => f.name === nm && f.parents[0] === byName("Backup")[0].id));
+
+// 11) halaman Google Drive: perbandingan
+writeFileSync(fin(), tx(4));
+await gdriveSync(undefined, "push");
+let cmp = await gdriveCompare();
+check("perbandingan: setelah Push semua bagian sama", cmp.exists && cmp.same && cmp.sections.every((x) => x.same), JSON.stringify(cmp.sections));
+writeFileSync(fin(), tx(6));
+cmp = await gdriveCompare();
+const txRow = cmp.sections.find((x) => x.key === "transactions")!;
+check("perbandingan: 2 transaksi hanya di lokal → belum sesuai", !cmp.same && !txRow.same && txRow.local === 6 && txRow.remote === 4 && cmp.diff.removed.length === 2, JSON.stringify(txRow));
+writeFileSync(path.join(vaultDir(), "settings.json"), JSON.stringify({ theme: "dark" }));
+cmp = await gdriveCompare();
+check("perbandingan: settings.json berbeda terdeteksi", cmp.sections.find((x) => x.key === "settings")?.same === false);
+await gdriveSync(undefined, "push");
+cmp = await gdriveCompare();
+check("perbandingan: setelah Push lagi sesuai", cmp.same, JSON.stringify(cmp.sections.filter((x) => !x.same)));
+
+// 12) riwayat backup per vault + pemangkasan per vault
+const backupDir = byName("Backup")[0];
+for (let i = 0; i < 3; i++) files.set(`ob${i}`, { id: `ob${i}`, name: `Lain-backup-2026010${i}-0000.zip`, mimeType: "application/zip", parents: [backupDir.id], content: Buffer.from("x"), appProperties: { vault: "Lain" }, modifiedTime: "2026-01-01T00:00:00Z", createdTime: "2026-01-01T00:00:00Z", trashed: false });
+files.set("old1", { id: "old1", name: "Testing-backup-20250101-0000.zip", mimeType: "application/zip", parents: [backupDir.id], content: Buffer.from("x"), modifiedTime: "2025-01-01T00:00:00Z", createdTime: "2025-01-01T00:00:00Z", trashed: false });
+let bl = await gdriveBackups();
+check("riwayat: hanya backup vault ini (termasuk backup lama tanpa tanda), terbaru dulu", bl.length >= 2 && bl.every((b) => b.name.startsWith("Testing-")) && bl.some((b) => b.id === "old1") && bl[0].createdTime >= bl[bl.length - 1].createdTime, JSON.stringify(bl.map((b) => b.name)));
+for (let i = 0; i < 15; i++) await gdriveBackupNow();
+bl = await gdriveBackups();
+check("pemangkasan: 14 backup per vault", bl.length === 14, String(bl.length));
+check("pemangkasan tidak menghapus backup vault lain", ["ob0", "ob1", "ob2"].every((k) => files.has(k)));
+check("backup baru ditandai vault & perangkat", bl.every((b) => b.id === "old1" || !!b.device) && live().filter((f) => f.appProperties?.vault === "Testing").length >= 14);
+
+// 13) pulihkan & hapus
+const snapshotTx = localTx();
+const target = bl[bl.length - 1];
+writeFileSync(fin(), tx(1));
+const rs = await gdriveBackupRestore(target.id);
+check("pulihkan: data kembali seperti saat backup", localTx() === snapshotTx && !!rs.safety, `lokal=${localTx()}`);
+const del = (await gdriveBackups())[0];
+await gdriveBackupDelete(del.id);
+check("hapus backup: hilang dari riwayat", !(await gdriveBackups()).some((b) => b.id === del.id));
+let threw = "";
+try { await gdriveBackupDelete("ob0"); } catch (e) { threw = String(e); }
+check("hapus backup vault lain ditolak", !!threw && files.has("ob0"), threw);
+
+// 14) tes koneksi: berkas buatan Client ID lain terdeteksi sebelum Push
+let checks = await gdriveTest();
+check("tes koneksi: semua lulus pada folder milik aplikasi", checks.every((c) => c.status === "ok"), JSON.stringify(checks.map((c) => [c.id, c.status, c.detail])));
+const vfNow = live().find((f) => f.name === "Testing Sync")!;
+const settingsF = live().find((f) => f.name === "settings.json" && f.parents[0] === vfNow.id)!;
+settingsF.foreign = true;
+checks = await gdriveTest();
+const w = checks.find((c) => c.id === "write");
+check("tes koneksi: settings.json buatan Client ID lain → gagal + disebut namanya", w?.status === "fail" && w.detail.includes("settings.json"), JSON.stringify(w));
+writeFileSync(fin(), tx(2));
+let pushErr = "";
+try { await gdriveSync(undefined, "push"); } catch (e) { pushErr = e instanceof Error ? e.message : String(e); }
+check("Push ke berkas asing: pesan galat jelas (nama berkas + Client ID lain)", pushErr.includes("settings.json") && pushErr.includes("Client ID"), pushErr);
+settingsF.foreign = false;
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

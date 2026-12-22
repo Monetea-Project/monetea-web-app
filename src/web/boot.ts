@@ -14,6 +14,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.pathname.startsWith("/api/gdrive/")) {
     let r: unknown;
     try { r = await gdriveRoute(u.pathname.slice(4), (init?.method ?? "GET").toUpperCase(), body ?? Object.fromEntries(u.searchParams)); } catch (e) { r = { ok: false, message: e instanceof Error ? e.message : String(e) }; }
+    if (r instanceof Response) return r; // mis. unduhan berkas backup (.zip)
     return new Response(JSON.stringify(r), { status: 200, headers: { "Content-Type": "application/json; charset=utf-8" } });
   }
   return webApi(u.pathname.slice(4), (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), body, u.searchParams);

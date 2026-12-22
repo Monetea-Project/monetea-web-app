@@ -3,8 +3,9 @@ import { BRAND } from "@/lib/brand";
 import { explainDriveError, networkError, type DriveErrorBody } from "@/lib/drive-error";
 import { applyOps, checkOps, CHANGE_FILE_PREFIX, describeOp, parseChangeFile, posNames, type ChangeOp } from "@/lib/changes";
 import type { FinanceTx } from "@/lib/finance";
-import { decideSync, diffFinance, type FinanceDiff, type RemoteInfo, type SyncChoice, type SyncLink, type SyncResult, type SyncStatus } from "@/lib/sync";
-import { applyZipInPlace, backupZip, currentIsDevice, openExistingDevice, currentVaultKey, currentVaultName, dataRev, lock, readFinanceRaw, restoreZipBuffer, writeFinanceRaw } from "./api";
+import { compareVault, decideSync, diffFinance, vaultBackups, type BackupFile, type ConnCheck, type FinanceDiff, type RemoteInfo, type SyncChoice, type SyncLink, type SyncResult, type SyncStatus, type VaultCompare } from "@/lib/sync";
+import { CAPS, runConnTest, writeCaps, type WriteCaps } from "@/lib/drive-checks";
+import { applyZipInPlace, backupPrefix, backupZip, currentIsDevice, invoiceNames, readSettingsRaw, openExistingDevice, currentVaultKey, currentVaultName, dataRev, lock, readFinanceRaw, restoreZipBuffer, writeFinanceRaw } from "./api";
 import { DEVICE_ROOT } from "./idbfs";
 import { kv } from "./idb";
 
@@ -142,13 +143,12 @@ export async function backupNow(): Promise<string> {
     const { name, blob } = await backupZip();
     const boundary = `m${Math.random().toString(36).slice(2)}${Date.now()}`;
     const body = new Blob([
-      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parent] })}\r\n--${boundary}\r\nContent-Type: application/zip\r\n\r\n`,
+      `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name, parents: [parent], appProperties: { vault: currentVaultName(), device: navigator.platform || "web" } })}\r\n--${boundary}\r\nContent-Type: application/zip\r\n\r\n`,
       blob, `\r\n--${boundary}--`,
     ]);
     await drive("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method: "POST", headers: { "Content-Type": `multipart/related; boundary=${boundary}` }, body }, `mengunggah berkas backup ${name}`);
-    const q = encodeURIComponent(`'${parent}' in parents and trashed=false`);
-    const list = await drive<{ files: { id: string }[] }>(`https://www.googleapis.com/drive/v3/files?q=${q}&orderBy=createdTime desc&pageSize=100&fields=files(id)`);
-    for (const f of list.files.slice(KEEP)) await drive(`https://www.googleapis.com/drive/v3/files/${f.id}`, { method: "DELETE" }).catch(() => {});
+    // rapikan: hanya KEEP backup terbaru MILIK VAULT INI (backup vault lain di folder yang sama tidak disentuh)
+    for (const f of (await listBackups(parent)).slice(KEEP)) await drive(`https://www.googleapis.com/drive/v3/files/${f.id}`, { method: "DELETE" }).catch(() => {});
     const s = await load();
     if (s) await save({ ...s, lastBackupAt: new Date().toISOString() });
     return name;
@@ -334,7 +334,7 @@ export async function guardDevice(): Promise<SyncStatus | null> {
   if (!valid()) return null; // tanpa sesi Google status tidak bisa dicek: kunci yang sudah ada dibiarkan
   // Jangan kosongkan kunci sebelum hasil cek datang: simpan otomatis yang berjalan di sela-sela cek ini harus tetap ditolak.
   const st = await syncStatus();
-  lock.reason = st.state === "remote" || st.state === "conflict" ? "Drive punya data yang lebih baru. Tarik dulu lewat File → Backup ke Google Drive… → Pull, baru ubah data." : "";
+  lock.reason = st.state === "remote" || st.state === "conflict" ? "Drive punya data yang lebih baru. Tarik dulu lewat tab Google Drive (ikon awan) → Pull, baru ubah data." : "";
   return st;
 }
 
@@ -395,6 +395,15 @@ export async function gdriveRoute(p: string, method: string, body: any): Promise
   }
   if (p === "/gdrive/snapshot" && method === "POST") { await setSnapshot(body?.on === true); return { ok: true }; }
   if (p === "/gdrive/disconnect" && method === "POST") { await disconnect(); return { ok: true }; }
+  if (p === "/gdrive/backups" && method === "GET") return { ok: true, backups: await backups() };
+  if (p === "/gdrive/backups/download" && method === "GET") {
+    const { name, buf } = await backupDownload(String(body?.id ?? ""));
+    return new Response(buf, { status: 200, headers: { "Content-Type": "application/zip", "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}` } });
+  }
+  if (p === "/gdrive/backups/restore" && method === "POST") return { ok: true, ...(await backupRestore(String(body?.id ?? ""))) };
+  if (p === "/gdrive/backups/delete" && method === "POST") return { ok: true, name: await backupDelete(String(body?.id ?? "")) };
+  if (p === "/gdrive/compare" && method === "GET") return { ok: true, compare: await compare() };
+  if (p === "/gdrive/test" && method === "POST") return { ok: true, checks: await connTest() };
   return { ok: false, message: "Endpoint tidak ditemukan." };
 }
 
@@ -517,4 +526,87 @@ export async function setSnapshot(on: boolean): Promise<void> {
   if (on) needRead();
   await save({ ...s, snapshot: on });
   if (on) await snapshotNow();
+}
+
+// ── Halaman Google Drive: riwayat backup, perbandingan, tes koneksi ──
+type DriveBackupMeta = { id: string; name?: string; size?: string; createdTime?: string; appProperties?: { vault?: string; device?: string } };
+async function listBackups(parent: string): Promise<BackupFile[]> {
+  const q = encodeURIComponent(`'${parent}' in parents and trashed=false`);
+  const all = (await drive<{ files: DriveBackupMeta[] }>(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=files(id,name,size,createdTime,appProperties)`, {}, "membaca daftar backup di Drive")).files;
+  return vaultBackups(all, currentVaultName(), backupPrefix());
+}
+/** Pastikan id adalah backup vault ini (bukan berkas sembarang di Drive). */
+async function ownBackup(id: string): Promise<BackupFile> {
+  const b = (await listBackups(await folderId())).find((x) => x.id === id);
+  if (!b) throw new Error("Backup itu tidak ditemukan di folder Monetea/Backup untuk vault ini (mungkin sudah dihapus). Muat ulang daftar riwayat.");
+  return b;
+}
+export async function backups(): Promise<BackupFile[]> { return listBackups(await folderId()); }
+export async function backupDownload(id: string): Promise<{ name: string; buf: ArrayBuffer }> {
+  const b = await ownBackup(id);
+  return { name: b.name, buf: await download(b.id, b.name) };
+}
+/** Pulihkan vault dari backup: data sekarang dibackup dulu, lalu isi backup dipasang (validasi sama dengan pemulihan .zip). */
+export async function backupRestore(id: string): Promise<{ name: string; safety: string }> {
+  if (syncing) throw new Error("Sinkronisasi sedang berjalan. Tunggu sampai selesai, lalu ulangi.");
+  const b = await ownBackup(id);
+  const buf = await download(b.id, b.name);
+  const safety = await backupNow();
+  await applyZipInPlace(buf);
+  return { name: b.name, safety };
+}
+export async function backupDelete(id: string): Promise<string> {
+  const b = await ownBackup(id);
+  await drive(`https://www.googleapis.com/drive/v3/files/${b.id}`, { method: "DELETE" }, `menghapus backup ${b.name}`);
+  return b.name;
+}
+
+export async function compare(): Promise<VaultCompare> {
+  const { folder, remote } = await findRemote(await folderId(SYNC_FOLDER), await readLink());
+  const local = await readFinanceRaw();
+  const localSettings = await readSettingsRaw();
+  if (!folder || !remote) return compareVault(local, null, localSettings, null, await invoiceNames(), []);
+  const kids = await children(folder);
+  const get = async (n: string) => { const f = kids.find((k) => k.name === n); return f ? new TextDecoder().decode(await download(f.id, n)) : null; };
+  let remoteFin: Record<string, unknown>;
+  try { remoteFin = JSON.parse((await get(DATA_FILE)) ?? "{}") as Record<string, unknown>; } catch { throw new Error("finance.json di Drive rusak (bukan JSON yang sah), jadi tidak bisa dibandingkan. Lakukan Push dari perangkat yang datanya benar untuk menimpanya."); }
+  let remoteSettings: unknown = null;
+  try { const t = await get("settings.json"); remoteSettings = t ? JSON.parse(t) : null; } catch { remoteSettings = "(settings.json di Drive rusak)"; }
+  const invDir = kids.find((k) => k.name === "invoices" && k.mimeType === FOLDER_MIME);
+  const invRemote = invDir ? (await children(invDir.id)).map((k) => k.name ?? "") : [];
+  return { ...compareVault(local, remoteFin, localSettings, remoteSettings, await invoiceNames(), invRemote), remote: { at: remote.modifiedTime, device: remote.device } };
+}
+
+export async function connTest(): Promise<ConnCheck[]> {
+  return runConnTest({
+    about: async () => {
+      const a = await drive<{ user?: { emailAddress?: string }; storageQuota?: { limit?: string; usage?: string } }>("https://www.googleapis.com/drive/v3/about?fields=user(emailAddress),storageQuota(limit,usage)", {}, "menghubungi Google Drive");
+      return { email: a.user?.emailAddress ?? "", limit: a.storageQuota?.limit ? Number(a.storageQuota.limit) : undefined, usage: Number(a.storageQuota?.usage ?? 0) };
+    },
+    scopes: async () => {
+      let scope = "";
+      try { const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token!.value)}`); if (r.ok) scope = ((await r.json()) as { scope?: string }).scope ?? ""; } catch { /* pakai catatan saat login */ }
+      if (!scope) return { write: true, read: !!token?.read };
+      return { write: scope.includes("auth/drive.file") || /auth\/drive(\s|$)/.test(scope), read: scope.includes("drive.readonly") || /auth\/drive(\s|$)/.test(scope) };
+    },
+    folders: async () => {
+      const find = async (name: string, parent?: string) => {
+        const q = encodeURIComponent(`mimeType='${FOLDER_MIME}' and name='${esc(name)}' and trashed=false${parent ? ` and '${parent}' in parents` : ""}`);
+        return (await drive<{ files: { id: string }[] }>(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1&fields=files(id)`, {}, `mencari folder “${name}” di Drive`)).files[0]?.id ?? null;
+      };
+      const root = await find(BRAND);
+      const backup = root ? await find(FOLDER, root) : null;
+      const sync = root ? await find(SYNC_FOLDER, root) : null;
+      const vf = sync ? await find(syncFolderName(), sync) : null;
+      return { backup: !!backup, sync: !!vf, syncName: syncFolderName() };
+    },
+    syncFiles: async () => {
+      const { folder } = await findRemote(await folderId(SYNC_FOLDER), await readLink());
+      if (!folder) return null;
+      const q = encodeURIComponent(`'${folder}' in parents and trashed=false`);
+      const kids = (await drive<{ files: WriteCaps[] }>(`https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=1000&fields=files(${CAPS})`, {}, "memeriksa hak tulis folder sinkron")).files;
+      const self = await drive<WriteCaps>(`https://www.googleapis.com/drive/v3/files/${folder}?fields=${CAPS}`, {}, "memeriksa hak tulis folder sinkron");
+      return writeCaps(self, kids);
+    },
+  });
 }
