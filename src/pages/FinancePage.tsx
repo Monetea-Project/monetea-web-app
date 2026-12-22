@@ -3025,7 +3025,7 @@ export default function FinancePage() {
   // ── SARAN UNTUKMU (sidebar kanan, tombol panel kanan di title bar) — selalu tentang BULAN BERJALAN, apa pun bulan yang dibuka ──
   const tipsLang = lang === "id" ? "id" : "en";
   const situational = vault && txs != null ? buildTips({
-    lang: tipsLang, today: todayIso, txs: all, dues, budget, dict: spelling, positions: posAt(thisMonth),
+    lang: tipsLang, today: todayIso, txs: all, dues, budget, dict: spelling, positions: posAt(thisMonth), balances,
     money: (n) => fmt.money.format(n),
     dayMonth: (iso) => `${Number(iso.slice(8, 10))} ${fmt.monthShort.format(ymDate(iso.slice(0, 7)))}`,
     monthName: (m) => fmt.monthYear.format(ymDate(m)),

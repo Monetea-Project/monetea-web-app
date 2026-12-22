@@ -1,6 +1,6 @@
 import {
-  allocateActuals, budgetAt, cfBudgetTxs, cfType, expenseOf, incomeOf, isCashGroup, isPurchase, isTrust, monthOutlook, shiftYm,
-  type BudgetLine, type DebtDue, type FinanceTx, type OutlookBill, type Position, type SpellEntry,
+  allocateActuals, budgetAt, cfBudgetTxs, cfType, isCashGroup, isPurchase, isTrust, monthOutlook, shiftYm, wealthSeries,
+  type BalanceItem, type BudgetLine, type DebtDue, type FinanceTx, type OutlookBill, type Position, type SpellEntry,
 } from "./finance";
 
 /**
@@ -26,6 +26,8 @@ export type TipInput = {
   dict: SpellEntry[];
   /** posisi Wealth bulan berjalan */
   positions: Position[];
+  /** baris saldo Wealth (semua bulan) — untuk saran selisih saldo; tanpa ini saran itu dilewati */
+  balances?: BalanceItem[];
   money: (n: number) => string;
   /** "7 Des" */
   dayMonth: (iso: string) => string;
@@ -141,20 +143,24 @@ export function buildTips(x: TipInput): Tip[] {
     });
   }
 
-  // 5) Neraca Saldo LEBIH BESAR dari uang nyata → kemungkinan ada pengeluaran yang belum dicatat.
-  //    (Kebalikannya tidak ditandai: uang nyata lebih besar bisa karena koreksi Saldo awal / saldo awal sebelum mulai mencatat.)
+  // 5) SALDO KAS DIKOREKSI TURUN → kemungkinan ada pengeluaran yang belum dicatat.
+  //    Saldo kas menurut transaksi = saldo awal tiap pos + semua gerak transaksi (pemasukan, pengeluaran, transfer, utang, titipan).
+  //    Bedanya dengan saldo nyata hanya berasal dari KOREKSI MANUAL di Kekayaan (baris saldo bulan berikutnya = `adjust`).
+  //    Koreksi turun = uang keluar tanpa catatan. Koreksi naik tidak ditandai (bisa pemasukan lupa dicatat / pembulatan).
+  //    (Dulu: pemasukan − pengeluaran vs kas → salah bila ada saldo awal, transfer ke aset non-kas, pinjaman, atau titipan.)
   const cashPos = x.positions.filter((p) => p.kind === "asset" && isCashGroup(p.group));
-  if (cashPos.length) {
-    const end = `${ym}-31`;
-    const recorded = txs.reduce((s, t) => (t.date <= end ? s + incomeOf(t) - expenseOf(t) : s), 0);
-    // uang titipan ada di rekening tetapi tidak pernah tercatat sebagai pemasukan → dikeluarkan dari "uang nyata"
-    // (kalau tidak, titipan bisa menutupi pengeluaran yang belum dicatat)
-    const real = cashPos.reduce((s, p) => s + p.amount, 0) - o.trustHeld;
-    const gap = recorded - real;
-    if (gap > Math.max(10_000, Math.abs(recorded) * 0.02)) {
+  if (cashPos.length && x.balances?.length) {
+    const first = x.balances.reduce((m, b) => (b.ym < m ? b.ym : m), x.balances[0].ym);
+    let adjust = 0;
+    for (const ps of wealthSeries(x.balances, txs.filter((t) => t.date.slice(0, 7) <= ym), first, ym).values())
+      for (const p of ps) if (p.kind === "asset" && isCashGroup(p.group)) adjust += p.adjust;
+    const real = cashPos.reduce((s, p) => s + p.amount, 0);
+    const expected = real - adjust;
+    const gap = -adjust;
+    if (gap > Math.max(10_000, Math.abs(expected) * 0.02)) {
       tips.push({
         id: `gap:${ym}:${Math.round(gap / 1000)}`, level: "warn",
-        text: L(`Your records say ${money(recorded)} but your accounts hold ${money(real)} — ${money(gap)} apart. Is some spending not recorded yet?`, `Catatanmu bilang ${money(recorded)}, tapi uang di rekening ${money(real)} — selisih ${money(gap)}. Mungkin ada pengeluaran yang belum dicatat?`),
+        text: L(`By your transactions your cash should be ${money(expected)}, but the balances you entered in Wealth total ${money(real)} — ${money(gap)} less. Is some spending not recorded yet?`, `Menurut transaksimu, uang kas seharusnya ${money(expected)}, tapi saldo yang kamu isi di Kekayaan ${money(real)} — kurang ${money(gap)}. Mungkin ada pengeluaran yang belum dicatat?`),
         action: { tab: "wealth" }, actionLabel: L("Check Wealth", "Cek Kekayaan"),
       });
     }

@@ -17,6 +17,7 @@ type UpdState =
   | { state: "error"; version?: string; message: string };
 type Bridge = {
   state: () => Promise<unknown>;
+  check: () => Promise<unknown>;
   download: () => Promise<void>;
   install: () => Promise<void>;
   onChange: (cb: (s: unknown) => void) => () => void;
@@ -25,6 +26,46 @@ type Bridge = {
 const bridge = (): Bridge | null => (globalThis as { monetea?: { update?: Bridge } }).monetea?.update ?? null;
 const isWeb = import.meta.env.MODE === "web";
 const WEB_EVERY = 30 * 60 * 1000;
+
+type WebVersion = { version: string; date?: string; notes: Bi[] };
+/** web: version.json situs (null bila gagal dimuat) */
+async function fetchWebVersion(): Promise<WebVersion | null> {
+  const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: "no-store" });
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const j = (await r.json()) as { version?: string; date?: string; notes?: Bi[] };
+  return j.version ? { version: j.version, date: j.date, notes: Array.isArray(j.notes) ? j.notes : [] } : null;
+}
+
+// cek manual dari Pengaturan → pop-up diberi tahu lewat event ini (juga membatalkan "Nanti" untuk versi itu)
+const FOUND = "monetea-update-found";
+type Found = { st: UpdState; notes?: Bi[] };
+
+export type CheckResult = { kind: "latest" } | { kind: "found"; version: string } | { kind: "busy"; version: string } | { kind: "failed"; message: string } | { kind: "dev" };
+
+/** Cek pembaruan SEKARANG (tombol di Pengaturan). Bila ada versi baru, pop-up muncul lagi walau tadi dipilih "Nanti". */
+export async function checkForUpdate(): Promise<CheckResult> {
+  const b = bridge();
+  if (b) {
+    const r = (await b.check()) as { result?: string; state?: UpdState; message?: string } | UpdState;
+    const res = "result" in r ? r : { result: "done", state: r as UpdState };
+    if (res.result === "dev") return { kind: "dev" };
+    if (res.result === "failed") return { kind: "failed", message: res.message ?? "" };
+    const st = res.state ?? { state: "idle" };
+    if (st.state === "idle") return { kind: "latest" };
+    window.dispatchEvent(new CustomEvent<Found>(FOUND, { detail: { st } }));
+    if (st.state === "error") return { kind: "failed", message: st.message };
+    return st.state === "available" ? { kind: "found", version: st.version } : { kind: "busy", version: st.version };
+  }
+  if (!isWeb) return { kind: "dev" };
+  try {
+    const j = await fetchWebVersion();
+    if (!j || !newer(j.version, __APP_VERSION__)) return { kind: "latest" };
+    window.dispatchEvent(new CustomEvent<Found>(FOUND, { detail: { st: { state: "available", version: j.version, notes: "", date: j.date }, notes: j.notes } }));
+    return { kind: "found", version: j.version };
+  } catch (e) {
+    return { kind: "failed", message: e instanceof Error ? e.message : String(e) };
+  }
+}
 
 /** a > b menurut angka versi (2.10.0 > 2.9.3) */
 export function newer(a: string, b: string): boolean {
@@ -74,11 +115,9 @@ export function UpdatePopup() {
     if (!isWeb) return;
     const check = async () => {
       try {
-        const r = await fetch(`${import.meta.env.BASE_URL}version.json?t=${Date.now()}`, { cache: "no-store" });
-        if (!r.ok) return;
-        const j = (await r.json()) as { version?: string; date?: string; notes?: Bi[] };
-        if (j.version && newer(j.version, __APP_VERSION__)) {
-          setWebNotes(Array.isArray(j.notes) ? j.notes : []);
+        const j = await fetchWebVersion();
+        if (j && newer(j.version, __APP_VERSION__)) {
+          setWebNotes(j.notes);
           setSt({ state: "available", version: j.version, notes: "", date: j.date });
         }
       } catch { /* offline: coba lagi nanti */ }
@@ -88,6 +127,24 @@ export function UpdatePopup() {
     const onVis = () => { if (document.visibilityState === "visible") void check(); };
     document.addEventListener("visibilitychange", onVis);
     return () => { clearTimeout(first); clearInterval(every); document.removeEventListener("visibilitychange", onVis); };
+  }, []);
+
+  // cek manual: tampilkan lagi meski tadi "Nanti"
+  useEffect(() => {
+    const on = (e: Event) => {
+      const { st: next, notes } = (e as CustomEvent<Found>).detail;
+      if (notes) setWebNotes(notes);
+      setSt(next);
+      const k = `${next.state}:${"version" in next ? next.version ?? "" : ""}`;
+      setHidden((h) => {
+        if (!h.has(k)) return h;
+        const n = new Set(h); n.delete(k);
+        sessionStorage.setItem("monetea-update-later", JSON.stringify([...n]));
+        return n;
+      });
+    };
+    window.addEventListener(FOUND, on);
+    return () => window.removeEventListener(FOUND, on);
   }, []);
 
   // "Nanti" berlaku per tahap & versi: menyembunyikan "tersedia" tidak menyembunyikan "siap dipasang" atau galat unduhan

@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.6.2",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "⬆",
+        title: { en: "Check for updates", id: "Cek pembaruan" },
+        text: {
+          en: "Settings → About & updates shows your version and a Check for updates button. On desktop, updates now install quietly and the app reopens by itself — no installer window to click through.",
+          id: "Pengaturan → Tentang & pembaruan menampilkan versi aplikasi dan tombol Cek pembaruan. Di desktop, pembaruan kini terpasang diam-diam lalu aplikasi terbuka lagi sendiri — tanpa jendela installer yang harus diklik.",
+        },
+      },
+      {
+        icon: "🛠",
+        title: { en: "Fairer “missing spending” tip", id: "Saran “pengeluaran belum dicatat” lebih tepat" },
+        text: {
+          en: "The tip now only appears when a balance you corrected in Wealth is lower than your transactions say. Opening balances, transfers to non-cash assets, loans and money held for others no longer trigger it.",
+          id: "Saran ini kini hanya muncul bila saldo yang kamu koreksi di Kekayaan lebih kecil dari hitungan transaksi. Saldo awal, transfer ke aset non-kas, pinjaman, dan Dana titipan tidak lagi memicunya.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.6.1",
     date: "2026-12-22",
     items: [

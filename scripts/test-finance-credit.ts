@@ -645,8 +645,22 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
     ] };
     // 600 rb dibelanjakan tapi lupa dicatat → kas nyata dikoreksi jadi 2,4 jt (3 jt − 600 rb) lewat baris saldo bulan itu
     const posR = wealthSeries([...real.balances, { id: "k2", pid: "k", ym: "2026-12", kind: "asset", amount: 2_400_000 }], real.txs, "2026-12", "2026-12").get("2026-12")!;
-    const tipsR = buildTips({ lang: "id", today: "2026-12-05", txs: real.txs, dues: [], budget: [], dict: [], positions: posR, money: (n) => `Rp${n}`, dayMonth: (d) => d.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
-    check("Saran selisih: pengeluaran tak tercatat terdeteksi walau ada titipan di kas", tipsR.some((t) => t.id.startsWith("gap:")));
+    const balR = [...real.balances, { id: "k2", pid: "k", ym: "2026-12", kind: "asset", amount: 2_400_000 } as BalanceItem];
+    const tipsOf = (balances: BalanceItem[], txs: FinanceTx[]) => buildTips({ lang: "id", today: "2026-12-05", txs, dues: [], budget: [], dict: [], positions: wealthSeries(balances, txs, "2026-12", "2026-12").get("2026-12")!, balances, money: (n) => `Rp${n}`, dayMonth: (d) => d.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
+    const tipsR = tipsOf(balR, real.txs);
+    check("Saran selisih: pengeluaran tak tercatat terdeteksi walau ada titipan di kas", tipsR.some((t) => t.id === "gap:2026-12:600"));
+    check("Saran selisih: teks menyebut kas seharusnya 3 jt, diisi 2,4 jt", tipsR.some((t) => t.id.startsWith("gap:") && t.text.includes("Rp3000000") && t.text.includes("Rp2400000")));
+    // tanpa koreksi manual: saldo awal, titipan "sudah ada di rekening", dan transfer ke aset non-kas BUKAN selisih
+    const clean: BalanceItem[] = [
+      { id: "k", pid: "k", ym: "2026-11", kind: "asset", group: "current", name: "Kas", sub: "", category: "", amount: 500_000 },
+      { id: "e", pid: "e", ym: "2026-11", kind: "asset", group: "productive", name: "Emas", sub: "", category: "", amount: 0 },
+      { id: "s", pid: "s", ym: "2026-11", kind: "liability", group: "trust", name: "Sekolah", sub: "", category: "", total: 250_000, paid: 0 },
+    ];
+    const txC: FinanceTx[] = [
+      { id: "g", date: "2026-11-01", type: "in", to: "k", category: "Gaji", amount: 2_000_000, note: "" },
+      { id: "b", date: "2026-11-03", type: "transfer", from: "k", to: "e", category: "Investasi", amount: 1_500_000, note: "" },
+    ];
+    check("Saran selisih: saldo awal + titipan + beli emas tidak memicu peringatan", !tipsOf(clean, txC).some((t) => t.id.startsWith("gap:")));
   }
   configureDebt("buy", [], new Set());
 }

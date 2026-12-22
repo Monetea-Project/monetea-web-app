@@ -50,12 +50,19 @@ export function setupUpdater(getWin: () => BrowserWindow | null, flush: () => Pr
     if (last.state !== "ready") return;
     // simpan perubahan yang belum tertulis dulu (maks. 3 dtk), baru tutup & pasang
     await Promise.race([flush().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
-    autoUpdater.quitAndInstall(false, true);
+    // senyap (tanpa wizard installer), lalu aplikasi dibuka lagi otomatis
+    autoUpdater.quitAndInstall(true, true);
   });
+  // cek manual (Pengaturan → Tentang → Cek pembaruan): { result: "dev" | "failed" | "done", state }
   ipcMain.handle("monetea:update-check", async () => {
-    if (!app.isPackaged) return last;
-    try { await autoUpdater.checkForUpdates(); } catch { /* offline: abaikan */ }
-    return last;
+    if (!app.isPackaged) return { result: "dev", state: last };
+    if (last.state === "downloading" || last.state === "ready") return { result: "done", state: last };
+    try {
+      await autoUpdater.checkForUpdates();
+      return { result: "done", state: last };
+    } catch (e) {
+      return { result: "failed", state: last, message: e instanceof Error ? e.message : String(e) };
+    }
   });
 
   if (!app.isPackaged) return; // `npm run app` / dev: tidak ada app-update.yml, jangan cek
@@ -67,6 +74,7 @@ export function setupUpdater(getWin: () => BrowserWindow | null, flush: () => Pr
   };
   autoUpdater.logger = { info: write("info"), warn: write("warn"), error: write("error"), debug: () => {} };
   autoUpdater.autoDownload = false;
+  autoUpdater.disableWebInstaller = true;
   autoUpdater.autoInstallOnAppQuit = true; // sudah diunduh tapi pilih "Nanti" → terpasang saat aplikasi ditutup
   autoUpdater.on("update-available", (info) => {
     if (last.state === "downloading" || last.state === "ready") return;
@@ -74,6 +82,9 @@ export function setupUpdater(getWin: () => BrowserWindow | null, flush: () => Pr
   });
   autoUpdater.on("download-progress", (p) => {
     if (last.state === "downloading") send({ ...last, percent: Math.floor(p.percent) });
+  });
+  autoUpdater.on("update-not-available", () => {
+    if (last.state === "available") send({ state: "idle" });
   });
   autoUpdater.on("update-downloaded", (info) => send({ state: "ready", version: info.version, notes: notesOf(info) }));
   autoUpdater.on("error", (e) => {

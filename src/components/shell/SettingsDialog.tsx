@@ -9,6 +9,8 @@ import { CHART_GRAINS, useChartGrain, useChartShade, useChartStyle, type ChartSt
 import { SATURATIONS, SIGNAL, useSaturation, useSignal, type Saturation } from "@/lib/signal-color";
 import { MOTION_PREFS, useMotionPref } from "@/lib/motion";
 import { useNickname } from "@/lib/profile";
+import { checkForUpdate, type CheckResult } from "@/components/UpdatePopup";
+import { BRAND } from "@/lib/brand";
 
 /**
  * Pengaturan sebagai POP-UP di tengah layar: menu bagian + kotak cari di kiri, isi bagian di kanan.
@@ -28,6 +30,7 @@ const UI = {
   language: { en: "Language", id: "Bahasa" },
   categories: { en: "Categories", id: "Kategori" },
   calc: { en: "Calculation", id: "Perhitungan" },
+  about: { en: "About & updates", id: "Tentang & pembaruan" },
   // baris
   nick: { en: "Nickname", id: "Nama panggilan" },
   nickDesc: { en: "Used to greet you on the Dashboard. Leave empty for a greeting without a name. Saved with this vault.", id: "Dipakai untuk menyapamu di Dasbor. Kosongkan untuk sapaan tanpa nama. Tersimpan bersama vault ini." },
@@ -75,10 +78,19 @@ const UI = {
   hiddenDesc: { en: "{n} categories hidden from suggestions.", id: "{n} kategori disembunyikan dari saran." },
   hiddenNone: { en: "No categories are hidden.", id: "Tidak ada kategori yang disembunyikan." },
   unhide: { en: "Show again", id: "Tampilkan lagi" },
+  version: { en: "App version", id: "Versi aplikasi" },
+  versionDesc: { en: `You are using ${BRAND} {v}. New versions are checked automatically; you can also check now.`, id: `Anda memakai ${BRAND} {v}. Versi baru dicek otomatis; Anda juga bisa mengecek sekarang.` },
+  check: { en: "Check for updates", id: "Cek pembaruan" },
+  checking: { en: "Checking…", id: "Mengecek…" },
+  upToDate: { en: "You have the latest version.", id: "Anda sudah memakai versi terbaru." },
+  found: { en: "Version {v} is available — see the pop-up.", id: "Versi {v} tersedia — lihat pop-up." },
+  busy: { en: "Version {v} is being downloaded or is ready to install — see the pop-up.", id: "Versi {v} sedang diunduh atau siap dipasang — lihat pop-up." },
+  checkFailed: { en: "Could not check. Check your internet connection and try again.", id: "Tidak bisa mengecek. Periksa koneksi internet lalu coba lagi." },
+  devBuild: { en: "Updates are only checked in the installed app.", id: "Pembaruan hanya dicek di aplikasi yang terpasang." },
 } satisfies Record<string, Record<Lang, string>>;
 
-export type SectionId = "profile" | "appearance" | "chart" | "language" | "categories" | "calc";
-const SECTIONS: SectionId[] = ["profile", "appearance", "chart", "language", "categories", "calc"];
+export type SectionId = "profile" | "appearance" | "chart" | "language" | "categories" | "calc" | "about";
+const SECTIONS: SectionId[] = ["profile", "appearance", "chart", "language", "categories", "calc", "about"];
 /** bagian terakhir yang dibuka diingat selama app berjalan */
 let lastSection: SectionId = "appearance";
 
@@ -88,6 +100,7 @@ const ICON: Record<SectionId, ReactNode> = {
   chart: <><path d="M7 4v16M17 6v12" /><rect x="5" y="8" width="4" height="7" rx="0.5" /><rect x="15" y="10" width="4" height="5" rx="0.5" fill="currentColor" /></>,
   language: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></>,
   categories: <><path d="M4 4h7l9 9-7 7-9-9Z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" /></>,
+  about: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.9" fill="currentColor" /></>,
   calc: <><rect x="5" y="3.5" width="14" height="17" rx="1.5" /><path d="M8 7.5h8M8.5 12h1M11.5 12h1M14.5 12h1M8.5 15.5h1M11.5 15.5h1M14.5 15.5h1" /></>,
 };
 const Icon = ({ id }: { id: SectionId }) => (
@@ -119,6 +132,28 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
     >
       <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform duration-150 motion-reduce:transition-none ${checked ? "translate-x-5" : ""}`} />
     </button>
+  );
+}
+
+/** Tombol "Cek pembaruan" + hasilnya (pop-up pembaruan muncul sendiri bila ada versi baru). */
+function UpdateCheck({ t }: { t: (k: keyof typeof UI) => string }) {
+  const [busy, setBusy] = useState(false);
+  const [res, setRes] = useState<CheckResult | null>(null);
+  const run = async () => {
+    setBusy(true);
+    setRes(null);
+    try { setRes(await checkForUpdate()); } catch (e) { setRes({ kind: "failed", message: e instanceof Error ? e.message : String(e) }); }
+    finally { setBusy(false); }
+  };
+  const msg = !res ? "" : res.kind === "latest" ? t("upToDate") : res.kind === "found" ? t("found").replace("{v}", res.version)
+    : res.kind === "busy" ? t("busy").replace("{v}", res.version) : res.kind === "dev" ? t("devBuild") : t("checkFailed");
+  return (
+    <div className="flex flex-col items-start gap-1.5 sm:items-end">
+      <button type="button" disabled={busy} onClick={() => void run()} className="rounded-md border border-fog px-3 py-1.5 text-[13px] hover:bg-hover disabled:opacity-60">
+        {busy ? t("checking") : t("check")}
+      </button>
+      <p role="status" aria-live="polite" className={`max-w-64 text-[12px] sm:text-right ${res?.kind === "failed" ? "text-red-800" : "text-umber"}`}>{msg}</p>
+    </div>
   );
 }
 
@@ -413,6 +448,14 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
               </button>
             ))}
           </div>
+        </Row>
+      ),
+    },
+    {
+      section: "about", key: "version", find: `${t("version")} ${t("check")} versi version update pembaruan perbarui tentang about`,
+      node: (
+        <Row title={t("version")} desc={t("versionDesc").replace("{v}", __APP_VERSION__)}>
+          <UpdateCheck t={t} />
         </Row>
       ),
     },
