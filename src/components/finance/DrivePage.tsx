@@ -27,6 +27,13 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const [cmpBusy, setCmpBusy] = useState(false);
   const [txOpen, setTxOpen] = useState(false);
   const [fixOpen, setFixOpen] = useState<{ fix: Fix; detail: string } | null>(null);
+  // proses yang sedang berjalan (Sinkronisasi/Pull/Push/Backup/…) → panel progres di kartu Sinkronisasi; done = hasil terakhir saat diam
+  const [job, setJob] = useState<{ label: string; step: string; t0: number } | null>(null);
+  const [done, setDone] = useState<{ title: string; kind: Result["kind"]; at: number } | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (!job) return; const h = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(h); }, [job]);
+  const step = (text: string) => setJob((j) => (j ? { ...j, step: text } : j));
+  const asking = () => step(id ? "Menunggu konfirmasi Anda…" : "Waiting for your confirmation…");
   const closeResult = () => { const r = result; setResult(null); if (r?.reload) window.location.reload(); };
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -66,7 +73,10 @@ export function DrivePage({ lang }: { lang: Lang }) {
     if (busy) return;
     setBusy(true);
     setMsg("");
-    try { const r = await fn(); if (r) setResult(r); } catch (e) { setResult({ kind: "fail", title: failTitle, body: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); void refresh(); void checkSync(); void loadBackups(); void loadCompare(); }
+    setJob({ label: failTitle.replace(/ (gagal|failed)$/, ""), step: id ? "Memulai…" : "Starting…", t0: Date.now() });
+    setNow(Date.now());
+    const end = (r: Result) => { setResult(r); setDone({ title: r.title, kind: r.kind, at: Date.now() }); };
+    try { const r = await fn(); if (r) end(r); } catch (e) { end({ kind: "fail", title: failTitle, body: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); setJob(null); void refresh(); void checkSync(); void loadBackups(); void loadCompare(); }
   };
   const reloadNote = id ? "\n\nTampilan akan dimuat ulang saat pesan ini ditutup." : "\n\nThe app will reload when you close this message.";
   const connect = () => run(async () => {
@@ -81,6 +91,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
   // Pull (atau Sinkronisasi saat Drive lebih baru): periksa dulu apa yang berubah di Drive (data + usulan dari Claude), tampilkan di satu popup,
   // baru terapkan setelah disetujui. Urutan terapan: data Drive → usulan Claude (backup lokal dibuat dulu di tiap langkah) → sinkron balik ke Drive.
   const pullFlow = async (): Promise<Result | void> => {
+    step(id ? "Memeriksa perubahan di Drive…" : "Checking what changed in Drive…");
     const pv = await gdriveApi.pullPreview(lang);
     const d = pv.diff;
     const dataChanged = !!d && (d.added.length > 0 || d.removed.length > 0 || d.modified.length > 0 || d.sections.length > 0);
@@ -106,14 +117,17 @@ export function DrivePage({ lang }: { lang: Lang }) {
       + (rejected.length ? part(id ? "Usulan Claude ditolak (tidak sah, tidak diterapkan)" : "Claude suggestions rejected (invalid, not applied)", rejected) : "")
       + note
       + `\n${id ? "Data di perangkat ini akan diubah (backup dibuat dulu). Yakin diterapkan?" : "This device's data will change (a backup is made first). Apply?"}`;
+    asking();
     if (!window.confirm(text)) return;
     let out = "";
     let problem = false;
     if (dataChanged) {
+      step(id ? "Mengambil data dari Drive (backup lokal dibuat dulu)…" : "Fetching data from Drive (local backup first)…");
       const r = await gdriveApi.sync(undefined, "pull");
       out = r.action === "downloaded" ? `${id ? "Data dari Drive sudah diambil ke perangkat ini. Data lama di perangkat ini sudah dibackup dulu ke folder “Monetea/Backup”." : "Data pulled from Drive to this device. The old local data was backed up to “Monetea/Backup” first."}\n${dataChanged ? `${part(id ? "Transaksi baru" : "New transactions", d?.added ?? [])}${part(id ? "Transaksi berubah" : "Changed transactions", d?.modified ?? [])}${part(id ? "Transaksi dihapus" : "Transactions removed", d?.removed ?? [])}` : ""}` : "";
     }
     if (good.length) {
+      step(id ? "Menerapkan usulan Claude…" : "Applying Claude suggestions…");
       const r = await gdriveApi.applyChanges(good, bad.map((b) => b.fileId));
       problem = !!r.syncError || r.sync?.action === "conflict";
       out += `${out ? "\n" : ""}${id ? `${r.applied} usulan Claude diterapkan` : `${r.applied} Claude suggestions applied`}${r.syncError ? `, ${id ? "tetapi mengirimnya ke Drive GAGAL. Perubahan sudah tersimpan di perangkat ini; lakukan Push nanti.\n\nPenyebab" : "but sending them to Drive FAILED. The changes are saved on this device; Push later.\n\nCause"}: ${r.syncError}` : r.sync?.action === "conflict" ? (id ? ", tetapi Drive juga berubah di saat yang sama. Lakukan Pull atau Push lagi untuk memilih versi." : ", but Drive also changed meanwhile. Pull or Push again to pick a version.") : id ? " dan dikirim ke Drive." : " and sent to Drive."}`;
@@ -123,11 +137,14 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const doSync = (mode?: "push" | "pull") => act(
     mode === "push" ? (id ? "Push gagal" : "Push failed") : mode === "pull" ? (id ? "Pull gagal" : "Pull failed") : id ? "Sinkronisasi gagal" : "Sync failed",
     async (): Promise<Result | void> => {
+    if (mode === "push") asking();
     if (mode === "push" && !window.confirm(id ? "Push: isi Drive untuk vault ini akan ditimpa dengan data di perangkat ini. Lanjut?" : "Push: this vault's data in Drive will be overwritten with this device's data. Continue?")) return;
     if (mode === "pull" || (!mode && sync?.state === "remote")) return pullFlow();
     // Push (atau Sinkronisasi yang berujung unggah): ambil dulu apa yang berbeda dengan Drive, supaya setelah terkirim bisa ditampilkan daftarnya
     const willPush = mode === "push" || (!mode && (sync?.state === "local" || sync?.state === "unlinked"));
+    step(id ? "Membandingkan data dengan Drive…" : "Comparing data with Drive…");
     const pre = willPush ? await gdriveApi.pullPreview(lang, "push").catch(() => null) : null;
+    step(willPush ? (id ? "Mengirim data ke Drive…" : "Sending data to Drive…") : (id ? "Menyinkronkan dengan Drive…" : "Syncing with Drive…"));
     const r = await gdriveApi.sync(undefined, mode);
     setConflict(r.action === "conflict");
     if (r.action === "conflict") return { kind: "warn", title: id ? "Perlu pilihan Anda" : "Your choice is needed", body: id ? "Belum ada yang diubah. Data di perangkat ini dan di Drive sama-sama berubah sejak sinkron terakhir, jadi aplikasi tidak bisa memilih sendiri.\n\nPilih Push untuk memakai versi perangkat ini (Drive ditimpa), atau Pull untuk memakai versi Drive (perangkat ini ditimpa, backup dibuat dulu)." : "Nothing was changed. Both this device and Drive changed since the last sync, so the app can't choose for you.\n\nPick Push to keep this device's version (overwrites Drive) or Pull to use Drive's version (overwrites this device, backup first)." };
@@ -158,16 +175,21 @@ export function DrivePage({ lang }: { lang: Lang }) {
 
   const fmtSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const downloadB = (b: BackupFile) => act(id ? "Unduh backup gagal" : "Download failed", async () => {
+    step(id ? "Mengunduh berkas backup…" : "Downloading the backup file…");
     const name = await gdriveApi.downloadBackup(b.id);
     return { kind: "ok", title: id ? "Backup diunduh" : "Backup downloaded", body: id ? `${name} sudah diunduh ke komputer ini (biasanya ke folder Unduhan).` : `${name} was downloaded to this computer (usually your Downloads folder).` };
   });
   const restoreB = (b: BackupFile) => act(id ? "Pemulihan gagal" : "Restore failed", async () => {
+    asking();
     if (!window.confirm(id ? `Pulihkan vault dari backup ${fmt(b.createdTime)}?\n\nSemua data vault di perangkat ini akan diganti dengan isi backup itu. Data sekarang dibackup dulu ke Drive, jadi masih bisa dikembalikan.` : `Restore the vault from the ${fmt(b.createdTime)} backup?\n\nAll vault data on this device will be replaced. Current data is backed up to Drive first, so it can be brought back.`)) return;
+    step(id ? "Membackup data sekarang, lalu memulihkan…" : "Backing up current data, then restoring…");
     const r = await gdriveApi.restoreBackup(b.id);
     return { kind: "ok", title: id ? "Pemulihan berhasil" : "Restore complete", body: `${id ? `Data vault sudah dipulihkan dari ${r.name}.\n\nData sebelum pemulihan tersimpan sebagai ${r.safety}. Data di Drive (folder sinkron) belum berubah; lakukan Push bila ingin Drive ikut memakai data ini.` : `The vault was restored from ${r.name}.\n\nThe data from before the restore was saved as ${r.safety}. Drive's sync folder is unchanged; Push if Drive should use this data too.`}${reloadNote}`, reload: true };
   });
   const deleteB = (b: BackupFile) => act(id ? "Hapus backup gagal" : "Delete failed", async () => {
+    asking();
     if (!window.confirm(id ? `Hapus backup ${b.name} dari Google Drive?` : `Delete backup ${b.name} from Google Drive?`)) return;
+    step(id ? "Menghapus backup dari Drive…" : "Deleting the backup from Drive…");
     const name = await gdriveApi.deleteBackup(b.id);
     return { kind: "ok", title: id ? "Backup dihapus" : "Backup deleted", body: id ? `${name} sudah dihapus dari folder Monetea/Backup (masuk ke Sampah Google Drive).` : `${name} was removed from Monetea/Backup (moved to Google Drive's Trash).` };
   });
@@ -244,14 +266,14 @@ export function DrivePage({ lang }: { lang: Lang }) {
         </section>
 
         {/* 2. Sinkronisasi */}
-        <section className={card}>
+        <section className={`${card} flex flex-col`}>
           <h2 className={h2}>{id ? "Sinkronisasi" : "Sync"}</h2>
           {!connected ? needConnect : (
             <>
               {syncText && <p className="text-sm">{syncText}{sync?.lastSyncAt ? ` ${id ? "Sinkron terakhir" : "Last sync"}: ${fmt(sync.lastSyncAt)}.` : ""}</p>}
               {(conflict || sync?.state === "conflict") && <p className={note}>{id ? "Perangkat dan Drive sama-sama berubah. Pilih Push (pakai versi perangkat ini) atau Pull (pakai versi Drive); versi yang tidak dipilih tertimpa." : "Both changed. Choose Push (keep this device) or Pull (use Drive); the version you don't pick is overwritten."}</p>}
               <div className="grid grid-cols-3 gap-2 max-md:grid-cols-1">
-                <button type="button" className={primary} disabled={busy || conflict || sync?.state === "conflict"} onClick={() => doSync()}>{busy ? "…" : id ? "Sinkronisasi" : "Sync"}</button>
+                <button type="button" className={primary} disabled={busy || conflict || sync?.state === "conflict"} onClick={() => doSync()}>{id ? "Sinkronisasi" : "Sync"}</button>
                 <button type="button" className={big} disabled={busy} onClick={() => doSync("pull")}>Pull</button>
                 <button type="button" className={big} disabled={busy} onClick={() => doSync("push")}>Push</button>
               </div>
@@ -260,6 +282,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
                 <div><dt className="inline font-semibold text-ink">Pull:</dt> <dd className="inline">{id ? "ambil data dari Drive ke perangkat ini (menimpa data lokal; backup dibuat dulu)." : "fetch Drive's data to this device (overwrites local; backup first)."}</dd></div>
                 <div><dt className="inline font-semibold text-ink">Push:</dt> <dd className="inline">{id ? "kirim data perangkat ini ke Drive (menimpa Drive)." : "send this device's data to Drive (overwrites Drive)."}</dd></div>
               </dl>
+              <ProgressPanel id={id} job={job} done={done} now={now} fmt={(t) => fmt(new Date(t).toISOString())} />
             </>
           )}
         </section>
@@ -321,7 +344,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
           {!connected ? needConnect : (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={primary} disabled={busy} onClick={() => act(id ? "Backup gagal" : "Backup failed", async () => { const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
+                <button type="button" className={primary} disabled={busy} onClick={() => act(id ? "Backup gagal" : "Backup failed", async () => { step(id ? "Mengemas data dan mengunggah ke Monetea/Backup…" : "Packing data and uploading to Monetea/Backup…"); const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
                 <span className={note}>{last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</span>
               </div>
               <h3 className="pt-2 font-display text-lg font-bold">{id ? "Riwayat backup" : "Backup history"}</h3>
@@ -363,6 +386,27 @@ function StatusDot({ status }: { status: CheckStatus }) {
 }
 
 type Result = { kind: "ok" | "warn" | "fail"; title: string; body: string; reload?: boolean };
+
+/** Panel progres di dasar kartu Sinkronisasi: saat proses berjalan = bar bergerak + langkah + lama berjalan;
+ *  saat diam = bar penuh "Siap" + hasil proses terakhir. Drive tidak memberi persentase, jadi bar-nya tak tentu (indeterminate). */
+function ProgressPanel({ id, job, done, now, fmt }: { id: boolean; job: { label: string; step: string; t0: number } | null; done: { title: string; kind: Result["kind"]; at: number } | null; now: number; fmt: (t: number) => string }) {
+  const secs = job ? Math.max(0, Math.floor((now - job.t0) / 1000)) : 0;
+  const tone = !done ? "bg-fog" : done.kind === "fail" ? "bg-red-700" : done.kind === "warn" ? "bg-brass" : "bg-olive";
+  return (
+    <div className="mt-auto border border-fog bg-paper p-3" role="status" aria-live="polite" aria-busy={!!job}>
+      <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
+        <span className="font-semibold text-ink">{job ? `${job.label}…` : id ? "Siap" : "Ready"}</span>
+        <span className="tabular-nums text-xs text-umber">{job ? `${secs} ${id ? "detik" : "s"}` : ""}</span>
+      </div>
+      <div className="relative h-2 overflow-hidden bg-fog/50" aria-hidden>
+        {job ? <div className="gd-indet absolute inset-y-0 w-2/5 bg-brass" /> : <div className={`absolute inset-0 ${tone} ${done ? "" : "opacity-40"}`} />}
+      </div>
+      <p className="mt-2 text-xs text-umber">
+        {job ? job.step : done ? `${id ? "Terakhir" : "Last"}: ${done.title} · ${fmt(done.at)}` : id ? "Belum ada proses di sesi ini. Progres Sinkronisasi, Pull, Push, dan Backup tampil di sini." : "Nothing has run in this session yet. Sync, Pull, Push and Backup progress shows here."}
+      </p>
+    </div>
+  );
+}
 
 /** Pop-up hasil Backup / Sinkronisasi / Pull / Push. Gagal = merah dengan alasan dan cara memperbaikinya. */
 function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Result; fix: Fix | null; onClose: () => void }) {

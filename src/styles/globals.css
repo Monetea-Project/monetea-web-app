@@ -428,3 +428,11 @@ main .border:has(> table) { border: 0; align-self: start; }
   .tx-full .grid:not(.grid-cols-2):not(.q-four) > * { grid-column: 1 / -1 !important; }
   .tx-full .q-four { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
 }
+
+/* Bar progres tak tentu (halaman Google Drive): balok bergeser kiri → kanan. Gerakan dikurangi → balok penuh berdenyut pelan. */
+@keyframes gd-indet {
+  from { left: -40%; }
+  to { left: 100%; }
+}
+.gd-indet { animation: gd-indet 1.3s ease-in-out infinite; }
+html[data-motion="reduce"] .gd-indet { left: 0; width: 100%; animation: none !important; opacity: 0.7; }
