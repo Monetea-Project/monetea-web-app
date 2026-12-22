@@ -5,8 +5,8 @@ import type { ConnCheck } from "./sync";
 export type ConnDeps = {
   /** drive/v3/about: akun & kuota. limit 0/undefined = tak terbatas. */
   about: () => Promise<{ email: string; limit?: number; usage: number }>;
-  /** Izin yang disetujui pengguna. */
-  scopes: () => Promise<{ write: boolean; read: boolean }>;
+  /** Izin yang disetujui pengguna. builtin = versi web dengan Client ID bawaan, yang memang tidak meminta izin baca. */
+  scopes: () => Promise<{ write: boolean; read: boolean; builtin?: boolean }>;
   /** Folder kerja ada? (tidak membuat folder baru) */
   folders: () => Promise<{ backup: boolean; sync: boolean; syncName: string }>;
   /** Berkas di folder sinkron vault ini + apakah aplikasi boleh menimpanya (capabilities.canEdit). null = folder belum ada. */
@@ -44,6 +44,7 @@ export async function runConnTest(d: ConnDeps): Promise<ConnCheck[]> {
   try {
     const s = await d.scopes();
     if (!s.write) out.push({ id: "scope", status: "fail", title: "Izin Google Drive", detail: "Izin menulis ke Drive (drive.file) belum disetujui, jadi Backup dan Push tidak bisa jalan. Putuskan sambungan, hubungkan lagi, lalu centang semua izin Google Drive." });
+    else if (!s.read && s.builtin) out.push({ id: "scope", status: "info", title: "Izin Google Drive", detail: "Izin menulis ada. Versi web memakai Client ID bawaan yang memang tidak meminta izin baca seluruh Drive, jadi usulan perubahan dari Claude hanya bisa dibaca di aplikasi desktop. Backup, Pull, dan Push tetap jalan." });
     else if (!s.read) out.push({ id: "scope", status: "warn", title: "Izin Google Drive", detail: "Izin menulis ada. Izin membaca seluruh Drive (drive.readonly) belum disetujui, jadi usulan perubahan dari Claude tidak bisa dibaca. Backup, Pull, dan Push tetap jalan." });
     else out.push({ id: "scope", status: "ok", title: "Izin Google Drive", detail: "Izin menulis (drive.file) dan membaca (drive.readonly) sudah disetujui." });
   } catch (e) { out.push({ id: "scope", status: "warn", title: "Izin Google Drive", detail: `Izin tidak bisa diperiksa. ${msg(e)}` }); }

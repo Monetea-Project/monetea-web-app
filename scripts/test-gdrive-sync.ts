@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest } from "../server/gdrive.ts";
 import { createVault, vaultDir as realVaultDir, vaultState, writeGDrive } from "../server/vault.ts";
+import { runConnTest } from "../src/lib/drive-checks.ts";
+import { explainDriveError, networkError } from "../src/lib/drive-error.ts";
+import { driveFix } from "../src/lib/drive-fix.ts";
 
 let pass = 0, fail = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -295,6 +298,25 @@ let pushErr = "";
 try { await gdriveSync(undefined, "push"); } catch (e) { pushErr = e instanceof Error ? e.message : String(e); }
 check("Push ke berkas asing: pesan galat jelas (nama berkas + Client ID lain)", pushErr.includes("settings.json") && pushErr.includes("Client ID"), pushErr);
 settingsF.foreign = false;
+
+// 15) "Cara memperbaiki": setiap galat Drive yang dijelaskan punya langkah perbaikan
+const envW = { web: true, builtin: true }, envD = { web: false, builtin: false };
+const cases: [string, number, string][] = [
+  ["Client ID lain", 403, "appNotAuthorizedToFile"], ["sesi", 401, "authError"], ["izin kurang", 403, "insufficientPermissions"],
+  ["berkas milik lain", 403, "insufficientFilePermissions"], ["kuota", 403, "storageQuotaExceeded"], ["rate limit", 429, "rateLimitExceeded"],
+  ["tidak ada", 404, "notFound"], ["API mati", 403, "accessNotConfigured"], ["server", 503, "backendError"],
+];
+const noFix = cases.filter(([, st, reason]) => !driveFix(explainDriveError(st, { error: { message: "x", errors: [{ reason }] } }, "menimpa berkas settings.json di Drive"), envD));
+check("semua jenis galat Drive punya langkah perbaikan", !noFix.length, noFix.map((c) => c[0]).join(", "));
+check("galat jaringan punya langkah perbaikan", !!driveFix(networkError("mengunggah"), envW));
+check("OAuth client tidak dikenal → langkah Client ID (bukan sekadar masuk lagi)", driveFix("Sambungan Google Drive berakhir atau izinnya dicabut… (Google menolak: The OAuth client was not found.)", envD)?.title.includes("Client ID") === true);
+check("sesi web berakhir → langkah 'Masuk dengan Google'", driveFix("Sesi Google berakhir (login Google di versi web berlaku sekitar 1 jam).", envW)?.steps.some((x) => x.includes("Masuk dengan Google")) === true);
+const okDeps = { about: async () => ({ email: "a@b", usage: 0 }), folders: async () => ({ backup: true, sync: true, syncName: "X Sync" }), syncFiles: async () => [] };
+let cc = await runConnTest({ ...okDeps, scopes: async () => ({ write: true, read: false, builtin: true }) });
+check("web Client ID bawaan tanpa izin baca → info, bukan peringatan", cc.find((c) => c.id === "scope")?.status === "info", JSON.stringify(cc.find((c) => c.id === "scope")));
+cc = await runConnTest({ ...okDeps, scopes: async () => ({ write: true, read: false }), syncFiles: async () => [{ name: "settings.json", canEdit: false }], about: async () => ({ email: "a@b", usage: 15 * 1024 ** 3, limit: 15 * 1024 ** 3 }) });
+const unfixed = cc.filter((c) => (c.status === "fail" || c.status === "warn") && !driveFix(c.detail, envD));
+check("setiap peringatan/gagal Tes koneksi punya tombol Cara memperbaiki", cc.some((c) => c.status === "fail") && !unfixed.length, unfixed.map((c) => c.id).join(", "));
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

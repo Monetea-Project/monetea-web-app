@@ -586,8 +586,8 @@ export async function connTest(): Promise<ConnCheck[]> {
     scopes: async () => {
       let scope = "";
       try { const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(token!.value)}`); if (r.ok) scope = ((await r.json()) as { scope?: string }).scope ?? ""; } catch { /* pakai catatan saat login */ }
-      if (!scope) return { write: true, read: !!token?.read };
-      return { write: scope.includes("auth/drive.file") || /auth\/drive(\s|$)/.test(scope), read: scope.includes("drive.readonly") || /auth\/drive(\s|$)/.test(scope) };
+      if (!scope) return { write: true, read: !!token?.read, builtin: !!BUILTIN };
+      return { write: scope.includes("auth/drive.file") || /auth\/drive(\s|$)/.test(scope), read: scope.includes("drive.readonly") || /auth\/drive(\s|$)/.test(scope), builtin: !!BUILTIN };
     },
     folders: async () => {
       const find = async (name: string, parent?: string) => {

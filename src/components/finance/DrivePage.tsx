@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import type { BackupFile, CheckStatus, CompareKey, ConnCheck, SyncStatus, VaultCompare } from "@/lib/sync";
+import { driveFix, type Fix, type FixEnv } from "@/lib/drive-fix";
 import { gdriveApi, isWeb, type GDriveStatus } from "@/lib/vault-api";
 
 // Halaman (tab) "Google Drive": akun & tes koneksi, sinkronisasi (Sinkronisasi/Pull/Push), perbandingan data lokal vs Drive,
@@ -25,6 +26,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const [cmpErr, setCmpErr] = useState("");
   const [cmpBusy, setCmpBusy] = useState(false);
   const [txOpen, setTxOpen] = useState(false);
+  const [fixOpen, setFixOpen] = useState<{ fix: Fix; detail: string } | null>(null);
   const closeResult = () => { const r = result; setResult(null); if (r?.reload) window.location.reload(); };
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -43,8 +45,8 @@ export function DrivePage({ lang }: { lang: Lang }) {
     return () => window.removeEventListener("focus", refresh);
   }, [refresh]);
   useEffect(() => {
-    if (!result) return;
-    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); closeResult(); } };
+    if (!result && !fixOpen) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); if (fixOpen) setFixOpen(null); else closeResult(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
@@ -182,6 +184,13 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const list = (a: string[]) => (a.length ? <ul className="ml-4 list-disc space-y-0.5 break-words text-xs">{a.slice(0, 50).map((x, i) => <li key={i}>{x}</li>)}{a.length > 50 && <li>… {id ? "dan" : "+"} {a.length - 50} {id ? "lainnya" : "more"}</li>}</ul> : null);
   const needConnect = <p className={note}>{id ? "Hubungkan akun Google dulu di bagian Akun & koneksi." : "Connect your Google account first in Account & connection."}</p>;
   const connected = !!st?.connected;
+  const env: FixEnv = { web: isWeb, builtin: !!st?.builtin };
+  /** Tombol "Cara memperbaiki" di bawah pesan galat/peringatan; tidak tampil bila galatnya tidak dikenali. */
+  const fixBtn = (text: string) => {
+    const fix = driveFix(text, env);
+    return fix ? <button type="button" className="mt-1 border border-fog bg-paper px-2.5 py-1 text-xs font-semibold text-link hover:bg-hover" onClick={() => setFixOpen({ fix, detail: text })}>{id ? "Cara memperbaiki →" : "How to fix →"}</button> : null;
+  };
+  const errBox = (text: string) => <div><p className="whitespace-pre-line break-words text-sm text-red-700">{text}</p>{fixBtn(text)}</div>;
 
   return (
     <div className="pb-16">
@@ -211,7 +220,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
                   {checks.map((c) => (
                     <li key={c.id} className="flex gap-2 text-sm">
                       <StatusDot status={c.status} />
-                      <div className="min-w-0"><p className="font-semibold">{c.title}</p><p className="whitespace-pre-line break-words text-umber">{c.detail}</p></div>
+                      <div className="min-w-0"><p className="font-semibold">{c.title}</p><p className="whitespace-pre-line break-words text-umber">{c.detail}</p>{(c.status === "fail" || c.status === "warn") && fixBtn(c.detail)}</div>
                     </li>
                   ))}
                 </ul>
@@ -261,7 +270,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
             <h2 className={h2}>{id ? "Perbandingan Drive vs perangkat ini" : "Drive vs this device"}</h2>
             {connected && <button type="button" className={big} disabled={cmpBusy} onClick={() => void loadCompare()}>{cmpBusy ? (id ? "Membandingkan…" : "Comparing…") : id ? "Bandingkan ulang" : "Compare again"}</button>}
           </div>
-          {!connected ? needConnect : cmpErr ? <p className="whitespace-pre-line break-words text-sm text-red-700">{cmpErr}</p> : !cmp ? <p className={note}>{id ? "Membandingkan…" : "Comparing…"}</p> : (
+          {!connected ? needConnect : cmpErr ? errBox(cmpErr) : !cmp ? <p className={note}>{id ? "Membandingkan…" : "Comparing…"}</p> : (
             <>
               <p className="flex flex-wrap items-center gap-2 text-sm">
                 <span className={`rounded px-2 py-0.5 text-sm font-bold text-white ${cmp.same ? "bg-emerald-600" : "bg-amber-600"}`}>{cmp.same ? (id ? "Sesuai" : "In sync") : id ? "Belum sesuai" : "Not in sync"}</span>
@@ -316,7 +325,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
                 <span className={note}>{last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</span>
               </div>
               <h3 className="pt-2 font-display text-lg font-bold">{id ? "Riwayat backup" : "Backup history"}</h3>
-              {backupErr ? <p className="whitespace-pre-line break-words text-sm text-red-700">{backupErr}</p> : !backups ? <p className={note}>…</p> : !backups.length ? <p className={note}>{id ? "Belum ada backup untuk vault ini di Drive." : "No backups of this vault on Drive yet."}</p> : (
+              {backupErr ? errBox(backupErr) : !backups ? <p className={note}>…</p> : !backups.length ? <p className={note}>{id ? "Belum ada backup untuk vault ini di Drive." : "No backups of this vault on Drive yet."}</p> : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead><tr className="border-b border-fog text-left text-umber"><th className="py-1 pr-2 font-normal">{id ? "Waktu" : "Time"}</th><th className="px-2 font-normal max-md:hidden">{id ? "Berkas" : "File"}</th><th className="px-2 text-right font-normal">{id ? "Ukuran" : "Size"}</th><th className="px-2 font-normal max-md:hidden">{id ? "Perangkat" : "Device"}</th><th className="pl-2 text-right font-normal">{id ? "Aksi" : "Actions"}</th></tr></thead>
@@ -342,7 +351,8 @@ export function DrivePage({ lang }: { lang: Lang }) {
           )}
         </section>
       </div>
-      {result && <ResultPopup lang={lang} result={result} onClose={closeResult} />}
+      {result && <ResultPopup lang={lang} result={result} fix={result.kind === "ok" ? null : driveFix(result.body, env)} onClose={closeResult} />}
+      {fixOpen && <FixPopup lang={lang} fix={fixOpen.fix} detail={fixOpen.detail} onClose={() => setFixOpen(null)} />}
     </div>
   );
 }
@@ -355,8 +365,9 @@ function StatusDot({ status }: { status: CheckStatus }) {
 type Result = { kind: "ok" | "warn" | "fail"; title: string; body: string; reload?: boolean };
 
 /** Pop-up hasil Backup / Sinkronisasi / Pull / Push. Gagal = merah dengan alasan dan cara memperbaikinya. */
-function ResultPopup({ lang, result, onClose }: { lang: Lang; result: Result; onClose: () => void }) {
+function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Result; fix: Fix | null; onClose: () => void }) {
   const id = lang === "id";
+  const [showFix, setShowFix] = useState(false);
   const ok = useRef<HTMLButtonElement>(null);
   useEffect(() => { ok.current?.focus(); }, []);
   const tone = result.kind === "ok" ? "border-emerald-500" : result.kind === "warn" ? "border-amber-500" : "border-red-600";
@@ -369,9 +380,50 @@ function ResultPopup({ lang, result, onClose }: { lang: Lang; result: Result; on
           <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${iconTone}`}>{icon}</span>
           <h3 id="gdrive-result-title" className="type-title-md font-display">{result.title}</h3>
         </div>
-        <p className="max-h-[60vh] overflow-y-auto whitespace-pre-line break-words text-sm">{result.body}</p>
-        <div className="mt-4 flex justify-end">
+        <div className="max-h-[60vh] overflow-y-auto">
+          <p className="whitespace-pre-line break-words text-sm">{result.body}</p>
+          {fix && showFix && <div className="mt-3 border-t border-fog pt-3"><FixSteps fix={fix} /></div>}
+        </div>
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          {fix && <button type="button" className="border border-fog px-4 py-1 text-sm font-semibold text-link max-md:py-2.5 hover:bg-fog/40" onClick={() => setShowFix((v) => !v)}>{showFix ? (id ? "Sembunyikan langkah" : "Hide steps") : id ? "Cara memperbaiki" : "How to fix"}</button>}
           <button ref={ok} type="button" className="border border-fog px-4 py-1 text-sm max-md:py-2.5 hover:bg-fog/40" onClick={onClose}>{result.reload ? (id ? "OK, muat ulang" : "OK, reload") : "OK"}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** Langkah perbaikan bernomor (+ tautan bila ada). */
+function FixSteps({ fix }: { fix: Fix }) {
+  return (
+    <div className="space-y-2 text-sm">
+      <p className="font-semibold">{fix.title}</p>
+      <ol className="ml-5 list-decimal space-y-1.5">{fix.steps.map((x, i) => <li key={i} className="break-words pl-1">{x}</li>)}</ol>
+      {fix.link && <a href={fix.link.url} target="_blank" rel="noreferrer" className="inline-block text-link underline">{fix.link.label} ↗</a>}
+    </div>
+  );
+}
+
+/** Pop-up "Cara memperbaiki" dari tombol di bawah galat/peringatan (Tes koneksi, perbandingan, riwayat backup). */
+function FixPopup({ lang, fix, detail, onClose }: { lang: Lang; fix: Fix; detail: string; onClose: () => void }) {
+  const id = lang === "id";
+  const ok = useRef<HTMLButtonElement>(null);
+  const [raw, setRaw] = useState(false);
+  useEffect(() => { ok.current?.focus(); }, []);
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="gdrive-fix-title" className="w-[30rem] max-w-full border-t-4 border-sky-600 bg-paper p-4 text-left shadow-xl">
+        <div className="mb-2 flex items-center gap-2">
+          <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-sky-600 text-sm font-bold text-white">?</span>
+          <h3 id="gdrive-fix-title" className="type-title-md font-display">{id ? "Cara memperbaiki" : "How to fix"}</h3>
+        </div>
+        <div className="max-h-[65vh] space-y-3 overflow-y-auto">
+          <FixSteps fix={fix} />
+          <button type="button" className="text-xs text-umber underline" onClick={() => setRaw((v) => !v)}>{raw ? (id ? "Sembunyikan pesan lengkap" : "Hide full message") : id ? "Lihat pesan lengkap" : "Show full message"}</button>
+          {raw && <p className="whitespace-pre-line break-words border-l-2 border-fog pl-3 text-xs text-umber">{detail}</p>}
+        </div>
+        <div className="mt-4 flex justify-end">
+          <button ref={ok} type="button" className="border border-fog px-4 py-1 text-sm max-md:py-2.5 hover:bg-fog/40" onClick={onClose}>OK</button>
         </div>
       </div>
     </div>
