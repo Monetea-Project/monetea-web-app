@@ -41,7 +41,7 @@ import { invoiceHref, isInvoiceFile } from "@/lib/invoice";
 import { avgSurplus, planGoals, type Goal } from "@/lib/finance-goals";
 import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
-import { allocateActuals, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, isTrust, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
+import { allocateActuals, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, isTrust, repairTrust, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
 import { creditPlan, customPlan, DEBT_SOURCES, dueDate, expenseOf, expenseParts, hasSchedule, incomeOf, isDebtPay, isPurchase, planPayments, planStatus, splitEven, type CreditCls, type SchedItem } from "@/lib/finance";
 import { cfBudgetTxs, cfType, debtPaySummary, monthOutlook, type OutlookBill, dueStatus, planDueRows, planPaySplit, type DebtDue, type DueState } from "@/lib/finance";
 import { balanceSheet, configureDebt, debtFlow, isSpend, monthlyChange, monthlyTotals, monthMoves, monthTotal, monthlyWealth, shiftYm, wealthSeries, type BalanceItem, type FinanceTx, type Position } from "@/lib/finance";
@@ -554,9 +554,11 @@ export default function FinancePage() {
           else setStatus("error");
           return;
         }
-        const bal = Array.isArray(d.balances) ? (d.balances as BalanceItem[]) : [];
-        const liab = new Set(bal.filter((b) => b.kind === "liability").map((b) => b.pid));
+        const bal0 = Array.isArray(d.balances) ? (d.balances as BalanceItem[]) : [];
+        const liab = new Set(bal0.filter((b) => b.kind === "liability").map((b) => b.pid));
         const txsNew = normalizeTxs(Array.isArray(d.transactions) ? (d.transactions as FinanceTx[]) : [], liab);
+        // pos Dana titipan yang golongannya hilang (bug simpan 2.5.2–2.5.4) dipulihkan; tersimpan otomatis karena berbeda dari data server
+        const bal = repairTrust(bal0, txsNew);
         const budgetNew = Array.isArray(d.budget) ? (d.budget as BudgetLine[]) : [];
         const spellNew = Array.isArray(d.spelling) ? (d.spelling as SpellEntry[]) : [];
         setTxs(txsNew);
@@ -568,7 +570,7 @@ export default function FinancePage() {
         const goalsNew = Array.isArray(d.goals) ? (d.goals as Goal[]) : [];
         setGoals(goalsNew);
         revRef.current = d.rev ?? "";
-        syncedRef.current = JSON.stringify({ transactions: txsNew, balances: bal, budget: budgetNew, spelling: spellNew, dues: duesNew, goals: goalsNew });
+        syncedRef.current = JSON.stringify({ transactions: txsNew, balances: bal0, budget: budgetNew, spelling: spellNew, dues: duesNew, goals: goalsNew });
         setStatus("ok");
       })
       .catch(() => setStatus("error"));
@@ -676,7 +678,9 @@ export default function FinancePage() {
   const all = useMemo(() => txs ?? [], [txs]);
   // CARA HITUNG UTANG (pengaturan vault): disetel SEBELUM semua hitungan di render ini (expenseParts dkk. membacanya)
   const [debtMode] = useDebtMode(); // diubah di Pengaturan → Perhitungan
-  configureDebt(debtMode, all, new Set(balances.filter((b) => b.kind === "liability" && !isTrust(b)).map((b) => b.pid)));
+  // pos titipan ditentukan per pid: baris perubahan bulan berikutnya (tanpa `group`) tidak boleh membuatnya terhitung utang
+  const trustPids = new Set(balances.filter((b) => isTrust(b)).map((b) => b.pid));
+  configureDebt(debtMode, all, new Set(balances.filter((b) => b.kind === "liability" && !trustPids.has(b.pid)).map((b) => b.pid)));
   const calMarks = useMemo(() => new Set(all.map((x) => x.date)), [all]);
   /** Saran isian kolom jurnal: nilai bawaan + yang pernah dipakai. */
   const opts = (k: "platform", base: string[]) => [...new Set([...base, ...(txs ?? []).map((x) => x[k]).filter((v): v is string => !!v)])];
@@ -754,8 +758,8 @@ export default function FinancePage() {
   const inc = monthTotal(all, month, "in");
   const out = monthTotal(all, month, "out");
   /** pid pos UTANG (tanpa dana titipan; transfer DARI pos ini = pinjam uang) · pid pos DANA TITIPAN */
-  const liabSet = new Set(balances.filter((b) => b.kind === "liability" && !isTrust(b)).map((b) => b.pid));
-  const trustSet = new Set(balances.filter((b) => isTrust(b)).map((b) => b.pid));
+  const liabSet = new Set(balances.filter((b) => b.kind === "liability" && !trustPids.has(b.pid)).map((b) => b.pid));
+  const trustSet = trustPids;
   const moves = monthMoves(all, month, liabSet);
   const dFlow = debtFlow(all, month, liabSet);
   /** sisa semua utang pada akhir bulan terpilih (Wealth) */
@@ -1282,7 +1286,8 @@ export default function FinancePage() {
     const sts: Row[] = [...dueStatus(dues, all, month, todayIso), ...planDueRows(all, month, todayIso)]
       .filter((s) => s.due.due.startsWith(month))
       .sort((a, b) => a.due.due.localeCompare(b.due.due) || a.due.id.localeCompare(b.due.id));
-    const liabs = posAt(month).filter((p) => p.kind === "liability");
+    // dana titipan bukan utang: tidak bisa diberi tagihan/dibayar di sini (bayar = pengeluaran), pakai Transfer → Pakai titipan
+    const liabs = posAt(month).filter((p) => p.kind === "liability" && !isTrust(p));
     const name = (pid: string) => { const p = liabs.find((x) => x.pid === pid); return p ? posLabel(p) : pidName.get(pid) ?? "?"; };
     const setDue = (id: string, patch: Partial<DebtDue>) => setDues(dues.map((d) => (d.id === id ? { ...d, ...patch } : d)));
     const tone: Record<DueState, string> = { paid: "text-olive", partial: "text-brass", open: "text-umber", overdue: "text-red-800" };
@@ -3076,7 +3081,8 @@ export default function FinancePage() {
       cats,
       goal,
       trustHeld: o.trustHeld,
-      cashOwn: o.cashOwn,
+      // sama dengan ringkasan tabel Dana Titipan (Wealth): saldo Aset Lancar, bukan "bisa dipakai" Sisa aman
+      cashOwn: pos.filter((p) => p.kind === "asset" && p.group === "current").reduce((s, p) => s + p.amount, 0),
     };
   })();
   const nowData = tipsOpen ? nowCore : null;

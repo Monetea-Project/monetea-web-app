@@ -147,7 +147,9 @@ export function buildTips(x: TipInput): Tip[] {
   if (cashPos.length) {
     const end = `${ym}-31`;
     const recorded = txs.reduce((s, t) => (t.date <= end ? s + incomeOf(t) - expenseOf(t) : s), 0);
-    const real = cashPos.reduce((s, p) => s + p.amount, 0);
+    // uang titipan ada di rekening tetapi tidak pernah tercatat sebagai pemasukan → dikeluarkan dari "uang nyata"
+    // (kalau tidak, titipan bisa menutupi pengeluaran yang belum dicatat)
+    const real = cashPos.reduce((s, p) => s + p.amount, 0) - o.trustHeld;
     const gap = recorded - real;
     if (gap > Math.max(10_000, Math.abs(recorded) * 0.02)) {
       tips.push({

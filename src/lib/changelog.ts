@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.5.5",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "🛠",
+        title: { en: "Held-for-others fixes", id: "Perbaikan Dana titipan" },
+        text: {
+          en: "Held-for-others accounts no longer turn into ordinary debt after saving (accounts affected in 2.5.2–2.5.4 are restored automatically when they have held-money transactions). They can no longer be given bills under Debt payments, and the “records vs. accounts” tip is no longer fooled by money held for others.",
+          id: "Pos Dana titipan tidak lagi berubah menjadi utang biasa setelah disimpan (pos yang terdampak di 2.5.2–2.5.4 dipulihkan otomatis bila punya transaksi titipan). Pos titipan tidak bisa lagi diberi tagihan di Pembayaran Utang, dan saran “catatan vs uang di rekening” tidak lagi tertutupi uang titipan.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.5.4",
     date: "2026-12-22",
     items: [

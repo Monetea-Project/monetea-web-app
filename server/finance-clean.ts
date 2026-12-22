@@ -1,5 +1,7 @@
 // Validasi & perapian data keuangan (private/finance.json) sebelum ditulis. Murni (tanpa I/O) → dipakai saveFinance
 // di admin-api.ts dan skrip uji (scripts/test-finance-credit.ts).
+import { ASSET_GROUPS, LIABILITY_GROUPS } from "../src/lib/finance.ts";
+
 const money0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e13 ? Math.round(v) : undefined);
 /** credit (belanja dengan utang): klasifikasi wajib; jadwal & tautan opsional */
 export function cleanCredit(raw: unknown): { credit?: Record<string, unknown> } {
@@ -77,7 +79,8 @@ export function cleanFinance(raw: unknown) {
     .filter((b) => b && typeof b.id === "string" && typeof b.ym === "string" && ymRe.test(b.ym) && (b.kind === "asset" || b.kind === "liability"))
     .map((b) => {
       const kind = b.kind as "asset" | "liability";
-      const GROUPS = kind === "asset" ? ["current", "investment", "noncurrent", "productive", "personal"] : ["debt", "paylater"];
+      // daftar golongan SATU sumber dengan halaman (finance.ts) — golongan baru (mis. "trust" Dana titipan) tidak hilang saat disimpan
+      const GROUPS: readonly string[] = kind === "asset" ? ASSET_GROUPS : LIABILITY_GROUPS;
       // saldo awal hasil rekonsiliasi boleh negatif (saldo akhir − mutasi bulan itu)
       const money = (k: string, signed = false) => {
         const v = b[k];

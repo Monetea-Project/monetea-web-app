@@ -9,7 +9,7 @@ import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
 import { debtCostYear, debtForecast, monthDebtBills } from "../src/lib/finance-debt.ts";
 import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
-import { type Position, allocateActuals, groupOf, isTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
+import { type Position, allocateActuals, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
 
 // Uji 0–12 menguji cara hitung LAMA ("buy" = utang dihitung saat belanja). Cara "pay" (saat bayar) diuji di Uji 13.
 configureDebt("buy", [], new Set());
@@ -620,6 +620,34 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   const bigTrust = posL.map((p) => (p.pid === "skl" ? { ...p, amount: 50_000_000 } : p));
   const tipsT = buildTips({ lang: "id", today: "2026-11-12", txs: [], dues: [], budget: [], dict: [], positions: bigTrust, money: (n) => `Rp${n}`, dayMonth: (d) => d.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
   check("Saran: titipan melebihi kas", tipsT.some((t) => t.id.startsWith("trust:")));
+  // simpan (validasi server) tidak boleh membuang golongan titipan
+  const cleaned = cleanFinance({ transactions: b2.txs, balances: b2.balances, budget: [] } as never) as unknown as { balances: BalanceItem[] };
+  eq("Simpan: golongan Dana titipan tetap tersimpan", cleaned.balances.find((x) => x.pid === "skl")?.group, "trust");
+  // pemulihan data 2.5.2–2.5.4: pos titipan yang kehilangan golongan → kembali "trust"; pinjaman biasa tidak disentuh
+  {
+    const lost = b2.balances.map((x) => (x.pid === "skl" ? { ...x, group: undefined } : x));
+    const pinjam: BalanceItem = { id: "bd", pid: "bd", ym: "2026-11", kind: "liability", name: "Budi", sub: "", category: "", total: 0, paid: 0 };
+    const txsR: FinanceTx[] = [...b2.txs, { id: "pj", date: "2026-11-11", type: "transfer", from: "bd", to: "bca", category: "Pinjaman", amount: 100_000, note: "" }];
+    const rep = repairTrust([...lost, pinjam], txsR);
+    eq("Pemulihan: pos titipan kembali trust, pinjaman tetap", [rep.find((x) => x.pid === "skl")!.group, rep.find((x) => x.pid === "bd")!.group], ["trust", undefined]);
+    check("Pemulihan: data sehat tidak diubah", repairTrust(b2.balances, b2.txs) === b2.balances);
+  }
+  // baris perubahan bulan berikutnya TANPA group (koreksi saldo / "sudah ada di rekening") → pos tetap golongan titipan
+  const ubah: BalanceItem[] = [...b2.balances, { id: "skl2", pid: "skl", ym: "2026-12", kind: "liability", total: 1_500_000 }];
+  const posU = wealthSeries(ubah, b2.txs, "2026-12", "2026-12").get("2026-12")!;
+  const sklU = posU.find((p) => p.pid === "skl")!;
+  eq("Koreksi titipan bulan berikutnya: tetap golongan titipan, sisa = 1,5 jt − 400 rb", [sklU.group, isTrust(sklU), sklU.amount], ["trust", true, 1_100_000]);
+  // saran "selisih catatan vs uang nyata": uang titipan tidak boleh menutupi pengeluaran yang belum dicatat
+  {
+    const real: Books = { balances: [{ id: "k", pid: "k", ym: "2026-11", kind: "asset", group: "current", name: "Kas", sub: "", category: "", amount: 0 }, { ...sekolah }], txs: [
+      { id: "g", date: "2026-11-01", type: "in", to: "k", category: "Gaji", amount: 2_000_000, note: "" },
+      { id: "t", date: "2026-11-02", type: "transfer", from: "skl", to: "k", category: "Titipan", amount: 1_000_000, note: "" },
+    ] };
+    // 600 rb dibelanjakan tapi lupa dicatat → kas nyata dikoreksi jadi 2,4 jt (3 jt − 600 rb) lewat baris saldo bulan itu
+    const posR = wealthSeries([...real.balances, { id: "k2", pid: "k", ym: "2026-12", kind: "asset", amount: 2_400_000 }], real.txs, "2026-12", "2026-12").get("2026-12")!;
+    const tipsR = buildTips({ lang: "id", today: "2026-12-05", txs: real.txs, dues: [], budget: [], dict: [], positions: posR, money: (n) => `Rp${n}`, dayMonth: (d) => d.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
+    check("Saran selisih: pengeluaran tak tercatat terdeteksi walau ada titipan di kas", tipsR.some((t) => t.id.startsWith("gap:")));
+  }
   configureDebt("buy", [], new Set());
 }
 

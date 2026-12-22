@@ -300,6 +300,26 @@ export const groupOf = (b: { kind: "asset" | "liability"; group?: BalanceGroup }
       : "debt";
 /** Pos dana titipan? (lihat LIABILITY_GROUPS) */
 export const isTrust = (b: { kind: "asset" | "liability"; group?: BalanceGroup }) => b.kind === "liability" && groupOf(b) === "trust";
+/**
+ * PERBAIKAN DATA 2.5.2–2.5.4: validasi simpan lama membuang golongan "trust", jadi pos Dana titipan tersimpan tanpa golongan
+ * (terbaca sebagai utang). Pos kewajiban yang SEMUA transaksinya transfer berkategori "Titipan" (hanya dibuat oleh
+ * Terima/Pakai titipan) dan tidak punya golongan lain dikembalikan ke "trust" di baris definisinya. Pos lain tidak disentuh.
+ */
+export function repairTrust(balances: BalanceItem[], txs: FinanceTx[]): BalanceItem[] {
+  const pids = new Set(balances.filter((b) => b.kind === "liability").map((b) => b.pid));
+  const fix = new Set<string>();
+  for (const pid of pids) {
+    const rows = balances.filter((b) => b.pid === pid);
+    if (rows.some((b) => b.group)) continue;
+    const used = txs.filter((t) => t.from === pid || t.to === pid);
+    if (used.length && used.every((t) => t.type === "transfer" && t.category === "Titipan")) fix.add(pid);
+  }
+  if (!fix.size) return balances;
+  const born = new Map<string, BalanceItem>();
+  for (const b of balances) if (fix.has(b.pid) && (!born.has(b.pid) || b.ym < born.get(b.pid)!.ym)) born.set(b.pid, b);
+  const heads = new Set(born.values());
+  return balances.map((b) => (heads.has(b) ? { ...b, group: "trust" } : b));
+}
 /** Golongan berformat kas (saldo + saldo minimum); selainnya berformat nilai beli / kini / jual. */
 export const isCashGroup = (g: BalanceGroup) => g === "current" || g === "investment";
 /** Saldo yang benar-benar bisa dipakai (di atas saldo minimum). */
