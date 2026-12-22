@@ -283,8 +283,11 @@ export function normalizeTxs(txs: FinanceTx[], liabPids: Set<string>): FinanceTx
 
 /** Golongan aset (urutan tampil) — mengikuti sheet Wealth System pemilik; "Aset Tetap" digabung ke Tidak Lancar. */
 export const ASSET_GROUPS = ["current", "investment", "noncurrent", "productive", "personal"] as const;
-/** Golongan kewajiban: utang/tunggakan · paylater & pinjaman daring. */
-export const LIABILITY_GROUPS = ["debt", "paylater"] as const;
+/** Golongan kewajiban: utang/tunggakan · paylater & pinjaman daring · DANA TITIPAN (uang milik orang/lembaga lain yang dipegang
+ *  di kas sendiri, mis. uang kas sekolah). Titipan BUKAN utang: tidak masuk ringkasan/ramalan/tagihan utang, tetapi tetap
+ *  mengurangi kekayaan bersih dan "Sisa aman" (uangnya bukan milik Anda). Terima = transfer DARI pos titipan KE kas;
+ *  pakai/kembalikan = transfer DARI kas KE pos titipan (transfer tidak pernah dihitung pemasukan/pengeluaran). */
+export const LIABILITY_GROUPS = ["debt", "paylater", "trust"] as const;
 export type AssetGroup = (typeof ASSET_GROUPS)[number];
 export type LiabilityGroup = (typeof LIABILITY_GROUPS)[number];
 export type BalanceGroup = AssetGroup | LiabilityGroup;
@@ -295,6 +298,8 @@ export const groupOf = (b: { kind: "asset" | "liability"; group?: BalanceGroup }
     : b.kind === "asset"
       ? "current"
       : "debt";
+/** Pos dana titipan? (lihat LIABILITY_GROUPS) */
+export const isTrust = (b: { kind: "asset" | "liability"; group?: BalanceGroup }) => b.kind === "liability" && groupOf(b) === "trust";
 /** Golongan berformat kas (saldo + saldo minimum); selainnya berformat nilai beli / kini / jual. */
 export const isCashGroup = (g: BalanceGroup) => g === "current" || g === "investment";
 /** Saldo yang benar-benar bisa dipakai (di atas saldo minimum). */
@@ -734,7 +739,8 @@ export type OutlookBill = { key: string; date: string; left: number; pid?: strin
  * KEADAAN BULAN `ym` (dipakai panel ringkasan Arus Kas & Saran untukmu — satu hitungan, angka selalu sama):
  *  · bills      = tagihan bulan itu yang belum lunas: tagihan utang (manual + cicilan otomatis) + baris anggaran Pengeluaran
  *                 yang punya tanggal jatuh tempo di bulan itu dan aktualnya belum mencapai anggaran; urut tanggal
- *  · cash       = uang yang bisa dipakai di pos kas (isCashGroup, setelah saldo minimum)
+ *  · cash       = uang yang bisa dipakai di pos kas (isCashGroup, setelah saldo minimum) DIKURANGI sisa dana titipan (trustHeld:
+ *                 uang orang lain yang ada di kas Anda). Bisa minus bila titipan sudah terpakai untuk keperluan pribadi.
  *  · billsLeft  = sisa tagihan utang bulan itu · budgetLeft = sisa anggaran Pengeluaran yang belum terpakai
  *  · safe       = cash − billsLeft − budgetLeft (Sisa Aman Dibelanjakan) · daysLeft = sisa hari termasuk hari ini (0 bila bukan bulan berjalan)
  * `actual` = hasil allocateActuals untuk `lines`; `positions` = posisi Wealth bulan itu.
@@ -753,7 +759,11 @@ export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; d
       .map((l) => ({ key: l.id, date: l.due!, left: T(l) - (actual.get(l.id) ?? 0), lineId: l.id })),
   ].sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   const cashPos = positions.filter((p) => p.kind === "asset" && isCashGroup(p.group));
-  const cash = cashPos.reduce((s, p) => s + usableOf(p), 0);
+  const cashOwn = cashPos.reduce((s, p) => s + usableOf(p), 0);
+  /** sisa dana titipan (pos kewajiban golongan "trust") = bagian kas yang bukan milik Anda */
+  const trustItems = positions.filter((p) => isTrust(p) && p.amount > 0).map((p) => ({ pid: p.pid, amount: p.amount }));
+  const trustHeld = trustItems.reduce((s, p) => s + p.amount, 0);
+  const cash = cashOwn - trustHeld;
   const billsLeft = rows.reduce((s, x) => s + Math.max(0, x.due.amount - x.paid), 0);
   const budgetLeft = outLines.reduce((s, l) => s + Math.max(0, T(l) - (actual.get(l.id) ?? 0)), 0);
   const isNow = !!today && today.startsWith(ym);
@@ -764,7 +774,7 @@ export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; d
   /** per pos kas: saldo, saldo minimum, yang bisa dipakai (hanya yang bersaldo) */
   const cashItems = cashPos.filter((p) => p.amount !== 0 || usableOf(p) > 0).map((p) => ({ pid: p.pid, amount: p.amount, locked: p.locked ?? 0, usable: usableOf(p) }));
   /** per tagihan utang yang belum lunas; `covered` = bagian yang tertutup kas (kas dipakai untuk utang dulu, urut jatuh tempo) */
-  let debtPool = cash;
+  let debtPool = Math.max(0, cash);
   const debtItems = rows
     .filter((s) => s.due.amount - s.paid > 0)
     .map((s) => ({ key: s.due.id, date: s.due.due, left: s.due.amount - s.paid, pid: s.due.pid, planTx: "planTx" in s ? (s.planTx as string) : undefined }))
@@ -791,7 +801,7 @@ export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; d
     });
   return {
     bills, cash, billsLeft, budgetLeft, safe: cash - billsLeft - budgetLeft, isNow, daysLeft, daysInMonth, hasDebtBills: rows.length > 0,
-    cashItems, debtItems, budgetItems, covered,
+    cashItems, debtItems, budgetItems, covered, cashOwn, trustHeld, trustItems,
   };
 }
 

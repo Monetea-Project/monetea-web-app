@@ -41,7 +41,7 @@ import { invoiceHref, isInvoiceFile } from "@/lib/invoice";
 import { avgSurplus, planGoals, type Goal } from "@/lib/finance-goals";
 import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
-import { allocateActuals, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
+import { allocateActuals, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, isTrust, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
 import { creditPlan, customPlan, DEBT_SOURCES, dueDate, expenseOf, expenseParts, hasSchedule, incomeOf, isDebtPay, isPurchase, planPayments, planStatus, splitEven, type CreditCls, type SchedItem } from "@/lib/finance";
 import { cfBudgetTxs, cfType, debtPaySummary, monthOutlook, type OutlookBill, dueStatus, planDueRows, planPaySplit, type DebtDue, type DueState } from "@/lib/finance";
 import { balanceSheet, configureDebt, debtFlow, isSpend, monthlyChange, monthlyTotals, monthMoves, monthTotal, monthlyWealth, shiftYm, wealthSeries, type BalanceItem, type FinanceTx, type Position } from "@/lib/finance";
@@ -118,6 +118,7 @@ const G_LABEL: Record<BalanceGroup, DictKey> = {
   personal: "fin.w.g.personal",
   debt: "fin.w.g.debt",
   paylater: "fin.w.g.paylater",
+  trust: "fin.w.g.trust",
 };
 const G_DESC: Record<BalanceGroup, DictKey> = {
   current: "fin.w.d.current",
@@ -127,6 +128,7 @@ const G_DESC: Record<BalanceGroup, DictKey> = {
   personal: "fin.w.d.personal",
   debt: "fin.w.d.debt",
   paylater: "fin.w.d.paylater",
+  trust: "fin.w.d.trust",
 };
 type WealthPart = "assets" | "liabilities" | "networth";
 const WEALTH_PARTS: WealthPart[] = ["assets", "liabilities", "networth"];
@@ -138,10 +140,10 @@ const posLabel = (b: { name?: string; sub?: string }) => (b.sub ? `${b.name || "
  *  Pengeluaran → Bayar pakai Tunai (out) / Utang (credit = belanja dengan utang, type "debt") ·
  *  Utang → Bayar utang (pay, type "debt") / Pinjam uang (borrow = disimpan type "transfer" DARI pos utang KE kas).
  *  Pengeluarannya dihitung lewat expenseParts (finance.ts): konsumtif = pokok saat belanja, bayar utang = bunga + denda. */
-type TxKind = "out" | "in" | "pay" | "transfer" | "credit" | "borrow";
+type TxKind = "out" | "in" | "pay" | "transfer" | "credit" | "borrow" | "trustIn" | "trustOut";
 type TxTab = "out" | "in" | "debt" | "transfer";
 const TX_TABS: TxTab[] = ["out", "in", "debt", "transfer"];
-const TAB_OF: Record<TxKind, TxTab> = { out: "out", credit: "out", in: "in", pay: "debt", borrow: "debt", transfer: "transfer" };
+const TAB_OF: Record<TxKind, TxTab> = { out: "out", credit: "out", in: "in", pay: "debt", borrow: "debt", transfer: "transfer", trustIn: "transfer", trustOut: "transfer" };
 /** ikon tab jenis transaksi (form compact di panel samping) */
 function TxTabIcon({ tab }: { tab: TxTab }) {
   const d: Record<TxTab, ReactNode> = {
@@ -153,11 +155,12 @@ function TxTabIcon({ tab }: { tab: TxTab }) {
   return <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">{d[tab]}</svg>;
 }
 const TX_TAB_LABEL: Record<TxTab, DictKey> = { out: "fin.out", in: "fin.in", debt: "fin.k.debt", transfer: "fin.k.transfer" };
-const KIND_LABEL: Record<TxKind, DictKey> = { out: "fin.out", in: "fin.in", pay: "fin.k.pay", transfer: "fin.k.transfer", credit: "fin.k.credit", borrow: "fin.k.borrow" };
+const KIND_LABEL: Record<TxKind, DictKey> = { out: "fin.out", in: "fin.in", pay: "fin.k.pay", transfer: "fin.k.transfer", credit: "fin.k.credit", borrow: "fin.k.borrow", trustIn: "fin.k.trustIn", trustOut: "fin.k.trustOut" };
 /** Jenis tampilan sebuah transaksi (data lama sudah dirapikan normalizeTxs: belanja utang selalu punya `credit`).
- *  `liab` = pid pos kewajiban → transfer DARI pos utang ditampilkan sebagai "Pinjam uang". */
-const kindOf = (x: FinanceTx, liab?: Set<string>): TxKind =>
-  x.type === "transfer" ? (x.from && liab?.has(x.from) ? "borrow" : "transfer") : x.type === "in" ? "in" : x.type === "debt" ? (x.credit ? "credit" : "pay") : "out";
+ *  `liab` = pid pos utang (tanpa titipan) → transfer DARI pos utang ditampilkan sebagai "Pinjam uang".
+ *  `trust` = pid pos dana titipan → transfer DARI pos titipan = "Terima titipan", KE pos titipan = "Pakai / kembalikan titipan". */
+const kindOf = (x: FinanceTx, liab?: Set<string>, trust?: Set<string>): TxKind =>
+  x.type === "transfer" ? (x.from && trust?.has(x.from) ? "trustIn" : x.to && trust?.has(x.to) ? "trustOut" : x.from && liab?.has(x.from) ? "borrow" : "transfer") : x.type === "in" ? "in" : x.type === "debt" ? (x.credit ? "credit" : "pay") : "out";
 /** urutan golongan di dropdown pos = urutan tabel di Wealth System */
 const GROUP_ORDER: BalanceGroup[] = [...ASSET_GROUPS, ...LIABILITY_GROUPS];
 
@@ -528,6 +531,8 @@ export default function FinancePage() {
     editing: "",
     // bayar utang
     principal: "", interest: "", fee: "", planTx: "",
+    // Terima titipan: uangnya SUDAH ada di rekening → hanya pos titipan yang dibuat/ditambah (saldo kas tidak berubah)
+    already: false,
   });
 
   // vault aktif (nama di title bar; tanpa vault → kembali ke halaman utama)
@@ -671,7 +676,7 @@ export default function FinancePage() {
   const all = useMemo(() => txs ?? [], [txs]);
   // CARA HITUNG UTANG (pengaturan vault): disetel SEBELUM semua hitungan di render ini (expenseParts dkk. membacanya)
   const [debtMode] = useDebtMode(); // diubah di Pengaturan → Perhitungan
-  configureDebt(debtMode, all, new Set(balances.filter((b) => b.kind === "liability").map((b) => b.pid)));
+  configureDebt(debtMode, all, new Set(balances.filter((b) => b.kind === "liability" && !isTrust(b)).map((b) => b.pid)));
   const calMarks = useMemo(() => new Set(all.map((x) => x.date)), [all]);
   /** Saran isian kolom jurnal: nilai bawaan + yang pernah dipakai. */
   const opts = (k: "platform", base: string[]) => [...new Set([...base, ...(txs ?? []).map((x) => x[k]).filter((v): v is string => !!v)])];
@@ -748,12 +753,13 @@ export default function FinancePage() {
   const inMonth = all.filter((x) => x.date.startsWith(month)).sort((a, b) => b.date.localeCompare(a.date));
   const inc = monthTotal(all, month, "in");
   const out = monthTotal(all, month, "out");
-  /** pid semua pos kewajiban (transfer DARI pos ini = pinjam uang) */
-  const liabSet = new Set(balances.filter((b) => b.kind === "liability").map((b) => b.pid));
+  /** pid pos UTANG (tanpa dana titipan; transfer DARI pos ini = pinjam uang) · pid pos DANA TITIPAN */
+  const liabSet = new Set(balances.filter((b) => b.kind === "liability" && !isTrust(b)).map((b) => b.pid));
+  const trustSet = new Set(balances.filter((b) => isTrust(b)).map((b) => b.pid));
   const moves = monthMoves(all, month, liabSet);
   const dFlow = debtFlow(all, month, liabSet);
   /** sisa semua utang pada akhir bulan terpilih (Wealth) */
-  const debtLeft = posAt(month).filter((p) => p.kind === "liability").reduce((s, p) => s + p.amount, 0);
+  const debtLeft = posAt(month).filter((p) => p.kind === "liability" && !isTrust(p)).reduce((s, p) => s + p.amount, 0);
   const balance = all.reduce((s, x) => s + incomeOf(x) - expenseOf(x), 0);
   // saldo kas sebenarnya = aset lancar di Wealth System pada akhir bulan terpilih (null = belum ada pos bulan itu)
   const cashPos = posAt(month).filter((p) => p.kind === "asset" && p.group === "current");
@@ -762,22 +768,26 @@ export default function FinancePage() {
   const formPos = posAt(formYm);
   const posById = new Map(formPos.map((p) => [p.pid, p]));
   const assetsOpt = formPos.filter((p) => p.kind === "asset");
-  const liabOpt = formPos.filter((p) => p.kind === "liability");
+  const liabOpt = formPos.filter((p) => p.kind === "liability" && !isTrust(p));
+  const trustOpt = formPos.filter((p) => isTrust(p));
   // KAS = pos Aset Lancar (bila bulan itu belum punya aset lancar → semua aset, supaya form tetap bisa dipakai)
   const cashOpt = (() => { const c = assetsOpt.filter((p) => p.group === "current"); return c.length ? c : assetsOpt; })();
   /** pilihan Dari/Ke per jenis: Tunai & Bayar utang DARI kas · Pinjam uang DARI pos utang KE kas · Transfer aset ↔ aset */
   const optsFor = (k: TxKind) => ({
-    from: k === "in" || k === "credit" ? [] : k === "borrow" ? liabOpt : k === "transfer" ? assetsOpt : cashOpt,
-    to: k === "out" || k === "credit" ? [] : k === "pay" ? liabOpt : k === "borrow" ? cashOpt : assetsOpt,
+    from: k === "in" || k === "credit" ? [] : k === "borrow" ? liabOpt : k === "trustIn" ? trustOpt : k === "transfer" ? assetsOpt : cashOpt,
+    to: k === "out" || k === "credit" ? [] : k === "pay" ? liabOpt : k === "trustOut" ? trustOpt : k === "borrow" || k === "trustIn" ? cashOpt : assetsOpt,
   });
   const { from: fromOpts, to: toOpts } = optsFor(form.kind);
-  const loanIn = form.kind === "borrow";
-  const needBoth = form.kind === "pay" || form.kind === "transfer" || form.kind === "borrow";
+  /** uang MASUK ke kas dari pos kewajiban (pinjam uang / terima titipan) → kolom jurnal memakai pos tujuan */
+  const loanIn = form.kind === "borrow" || form.kind === "trustIn";
+  /** Terima titipan yang uangnya sudah ada di rekening: tidak ada transaksi, hanya pos titipan */
+  const tAlready = form.kind === "trustIn" && form.already && !form.editing;
+  const needBoth = form.kind === "pay" || form.kind === "transfer" || form.kind === "borrow" || form.kind === "trustOut" || (form.kind === "trustIn" && !tAlready);
   /** ganti jenis: Dari/Ke dipertahankan hanya bila masih ada di pilihan jenis baru */
   const setKind = (k: TxKind) => {
     const o = optsFor(k);
     const keep = (v: string, list: Position[]) => (list.some((p) => p.pid === v) ? v : "");
-    setForm({ ...form, kind: k, from: keep(form.from, o.from), to: keep(form.to, o.to), planTx: "", principal: "", interest: "", fee: "" });
+    setForm({ ...form, kind: k, from: keep(form.from, o.from), to: keep(form.to, o.to), planTx: "", principal: "", interest: "", fee: "", already: false });
   };
   /** isi dropdown pos, DIKELOMPOKKAN per tabel Wealth (Aset Lancar, Investasi, …, Utang & Tunggakan, Paylater) */
   const posOptions = (list: Position[]) =>
@@ -831,6 +841,10 @@ export default function FinancePage() {
   const creditOk = cLiabOk && cPrincipal > 0 && (cCls !== "consumptive" || !!speller.canon(form.category)) && (!cSched || (!cPlanIncomplete && cPlan.ok));
   // Pinjam uang ke pemberi pinjaman BARU (belum ada posnya): pos dibuat saat disimpan
   const bNewLiab = form.kind === "borrow" && form.from === "new";
+  // Terima titipan dari pos titipan BARU: pos dibuat saat disimpan (golongan Dana titipan)
+  const tNewTrust = form.kind === "trustIn" && form.from === "new";
+  // Pakai titipan: jumlah tidak boleh melebihi sisa titipan (nilai transaksi yang sedang diubah ditambahkan kembali)
+  const trustTarget = form.kind === "trustOut" ? posById.get(form.to) : undefined;
   // ── bayar utang: pokok + bunga + denda; cicilan berikutnya terisi otomatis dari jadwal pembelian ──
   const payTarget = form.kind === "pay" ? posById.get(form.to) : undefined;
   const plansFor = (pid: string) => all.filter((x) => isPurchase(x) && x.from === pid && hasSchedule(x.credit));
@@ -859,6 +873,8 @@ export default function FinancePage() {
   const editOrig = form.editing ? all.find((x) => x.id === form.editing) : undefined;
   const editBack = editOrig && isDebtPay(editOrig) && editOrig.to === form.to ? (editOrig.split ? editOrig.split.principal : editOrig.amount) : 0;
   const overpay = !!payTarget && pPrincipal > payTarget.amount + editBack;
+  const trustBack = editOrig && editOrig.type === "transfer" && editOrig.to === form.to ? editOrig.amount : 0;
+  const trustOver = !!trustTarget && parseRupiah(form.amount) > trustTarget.amount + trustBack;
   /** ISIAN YANG MASIH KURANG (ditampilkan "Lengkapi dulu: …" saat tombol Simpan nonaktif) — sumber yang sama dengan formOk */
   const missing: DictKey[] = (() => {
     const m: DictKey[] = [];
@@ -872,12 +888,14 @@ export default function FinancePage() {
     }
     const fromNeeded = needBoth || (form.kind === "out" && missingPos);
     const toNeeded = needBoth || (form.kind === "in" && missingPos);
-    if (fromNeeded && !form.from) m.push(form.kind === "borrow" ? "fin.need.lender" : "fin.need.from");
+    if ((fromNeeded || form.kind === "trustIn") && !form.from) m.push(form.kind === "borrow" ? "fin.need.lender" : form.kind === "trustIn" ? "fin.need.trustOwner" : "fin.need.from");
     if (bNewLiab && !form.source.trim()) m.push("fin.need.lenderName");
+    if (tNewTrust && !form.source.trim()) m.push("fin.need.trustName");
     if (toNeeded && !form.to) m.push("fin.need.to");
     if (needBoth && form.from && form.to && form.from === form.to) m.push("fin.need.same");
     if (!(formAmount > 0)) m.push(form.kind === "pay" ? "fin.need.principal" : "fin.need.amount");
     if (overpay) m.push("fin.need.overpay");
+    if (trustOver) m.push("fin.need.trustOver");
     return m;
   })();
   const formOk = missing.length === 0;
@@ -912,11 +930,28 @@ export default function FinancePage() {
       setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", installment: "", tenor: "", firstDue: "", custom: false, sched: [], amtAuto: false, category: "", liab: made ?? form.liab, source: made ? "" : form.source, ...done });
       return;
     }
-    // Pinjam uang dari pemberi pinjaman BARU: buat pos utangnya dulu (Wealth), lalu transaksinya
+    // Terima titipan yang uangnya SUDAH ada di rekening: tidak ada transaksi (kas tidak boleh bertambah dua kali) —
+    // pos titipan dibuat dengan total = jumlah, atau total dasar pos yang ada di bulan itu ditambah jumlah (pola patchPos Wealth)
+    if (tAlready) {
+      const ym0 = date.slice(0, 7);
+      if (tNewTrust) {
+        const pid = newPid();
+        setBalances([...balances, { id: pid, pid, ym: ym0, kind: "liability", group: "trust", name: form.source.trim(), sub: "", category: "", total: amount, paid: 0 }]);
+        setForm({ ...form, amount: "", note: "", already: false, from: pid, source: "" });
+      } else {
+        const p = posById.get(form.from)!;
+        const ex = balances.find((b) => b.pid === p.pid && b.ym === ym0);
+        const total = p.total - p.totalFlow + amount;
+        setBalances(ex ? balances.map((b) => (b === ex ? { ...b, total } : b)) : [...balances, { id: newPid(), pid: p.pid, ym: ym0, kind: "liability", total }]);
+        setForm({ ...form, amount: "", note: "", already: false });
+      }
+      return;
+    }
+    // Pinjam uang dari pemberi pinjaman BARU / Terima titipan dari pos titipan BARU: buat posnya dulu (Wealth), lalu transaksinya
     let fromPid = form.from;
-    if (bNewLiab) {
+    if (bNewLiab || tNewTrust) {
       fromPid = newPid();
-      setBalances([...balances, { id: fromPid, pid: fromPid, ym: date.slice(0, 7), kind: "liability", group: form.liabGroup, name: form.source.trim(), sub: "", category: "", total: 0, paid: 0 }]);
+      setBalances([...balances, { id: fromPid, pid: fromPid, ym: date.slice(0, 7), kind: "liability", group: tNewTrust ? "trust" : form.liabGroup, name: form.source.trim(), sub: "", category: "", total: 0, paid: 0 }]);
     }
     const from = form.kind === "in" ? undefined : fromPid || undefined;
     const to = form.kind === "out" ? undefined : form.to || undefined;
@@ -924,19 +959,19 @@ export default function FinancePage() {
     const cash = posById.get((form.kind === "in" || loanIn ? to : from) ?? "");
     const isJago = !!cash && /jago/i.test(cash.name);
     const isBsi = !!cash && /^bsi$/i.test(cash.name.trim());
-    const category = speller.canon(form.category) || (form.kind === "pay" ? posById.get(to ?? "")?.name ?? "" : loanIn ? "Pinjaman" : form.kind === "transfer" ? "Transfer" : "");
+    const category = speller.canon(form.category) || (form.kind === "pay" ? posById.get(to ?? "")?.name ?? "" : form.kind === "trustIn" || form.kind === "trustOut" ? "Titipan" : loanIn ? "Pinjaman" : form.kind === "transfer" ? "Transfer" : "");
     const journal = { qty: base.qty, invoice: base.invoice, platform: base.platform, account: cash ? opt(cash.name) : undefined, jagoPocket: isJago ? opt(cash.sub) : undefined, bsiAccount: isBsi ? opt(cash.sub) : undefined };
     const tx: FinanceTx =
       form.kind === "pay"
         ? // bayar utang: pokok mengurangi utang; bunga + denda = pengeluaran "Biaya utang"
           makePayment({ id, ts, date, from: from!, to: to!, principal: pPrincipal, interest: pInterest, fee: pFee, planTx: form.planTx || undefined, category, note: base.note, extra: journal })
-        : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" ? "transfer" : "out", from, to, category, amount };
+        : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount };
     setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]);
-    setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : form.to, from: bNewLiab ? fromPid : form.from, source: bNewLiab ? "" : form.source, ...done });
+    setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : form.to, from: bNewLiab || tNewTrust ? fromPid : form.from, source: bNewLiab || tNewTrust ? "" : form.source, ...done });
   };
   /** UBAH transaksi biasa (bukan belanja dengan utang): dimuat ke form Buku Kas → aturan & validasi sama dengan mencatat baru */
   const editInForm = (x: FinanceTx) => {
-    const k = kindOf(x, liabSet);
+    const k = kindOf(x, liabSet, trustSet);
     const sp = x.split;
     setForm({
       ...form, kind: k, editing: x.id, date: x.date, from: x.from ?? "", to: x.to ?? "", category: x.category, note: x.note,
@@ -973,7 +1008,7 @@ export default function FinancePage() {
       t: tt,
       monthName: (m) => mName.format(ymDate(m)),
       money: (n) => money.format(n),
-      kindLabel: (x) => tt[KIND_LABEL[kindOf(x, liabSet)]],
+      kindLabel: (x) => tt[KIND_LABEL[kindOf(x, liabSet, trustSet)]],
       flowText,
       stamp: stampWib,
       groupLabel: (g) => tt[G_LABEL[g]],
@@ -1455,6 +1490,7 @@ export default function FinancePage() {
           const p = posNow.find((x) => x.pid === c.pid);
           return <DetailRow key={c.pid} label={p ? posLabel(p) : pidName.get(c.pid) ?? "?"} value={M(c.usable)} note={c.locked ? t["fin.safe.tipCashRow"].replace("{a}", M(c.amount)).replace("{b}", M(c.locked)) : undefined} />;
         })}
+        {outlook.trustHeld > 0 && <DetailRow label={t["fin.t.heldRow"]} value={`−${M(outlook.trustHeld)}`} />}
         <DetailRow strong label={t["fin.total"]} value={M(cashNow)} />
       </>
     ) : none;
@@ -1942,7 +1978,7 @@ export default function FinancePage() {
             prevLabel={ymLabel(prevMonth)}
             money={(v) => fmt.money.format(v)}
             t={t}
-            kindLabel={(x) => t[KIND_LABEL[kindOf(x, liabSet)]]}
+            kindLabel={(x) => t[KIND_LABEL[kindOf(x, liabSet, trustSet)]]}
             nameOf={(pid) => mine.find((p) => p.pid === pid)?.name || posById.get(pid)?.name || pidName.get(pid) || "—"}
             onOpenTx={(x) => (isPurchase(x) ? openEdit(x) : editInForm(x))}
             onClose={() => toggleLedger(b.pid)}
@@ -2113,7 +2149,8 @@ export default function FinancePage() {
       ].filter(Boolean);
     };
     // ── tab Kewajiban: proyeksi cicilan (lib/finance-debt.ts) dipakai grafik, kolom Progres & Lunas ──
-    const liabRows = LIABILITY_GROUPS.flatMap((g) => inGroup(g));
+    // dana titipan BUKAN utang: tidak ikut proyeksi cicilan, grafik, dan ringkasan utang (tabelnya tetap tampil)
+    const liabRows = LIABILITY_GROUPS.filter((g) => g !== "trust").flatMap((g) => inGroup(g));
     const forecast = debtForecast({ positions: liabRows, txs: txUpTo, dues, fromYm: month });
     const lineOf = new Map(forecast.lines.map((l) => [l.pid, l]));
     const monthLabel = (m: string) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(0, 4)}`;
@@ -2140,23 +2177,27 @@ export default function FinancePage() {
     const liabTable = (g: LiabilityGroup) => {
       const rows = inGroup(g);
       const tot = (f: (b: Position) => number) => rows.reduce((s, b) => s + f(b), 0);
+      // Dana titipan: kolom Total/Terbayar/Sisa dibaca Diterima/Terpakai/Sisa titipan + ringkasan uang titipan vs uang pribadi
+      const trust = g === "trust";
+      const held = sum(rows);
       return (
         <div key={g} className="mt-6">
-          {groupHead(g, sum(rows), "text-red-800")}
+          {groupHead(g, held, "text-red-800")}
+          {trust && rows.length > 0 && cashNow != null && <p className="mb-2 text-sm">{t["fin.t.summary"].replace("{x}", fmt.money.format(held)).replace("{y}", fmt.money.format(cashNow - held))}</p>}
           <div className="overflow-x-auto">
             <table className="w-full text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[56rem]">
               <thead className="max-md:hidden">
                 <tr className="bg-fog/30 text-left text-xs">
                   <th className={`${th} w-8`}>{t["fin.cf.no"]}</th>
-                  <th className={`${th} min-w-[8rem]`}>{t["fin.w.creditor"]}</th>
+                  <th className={`${th} min-w-[8rem]`}>{t[trust ? "fin.k.trustOwner" : "fin.w.creditor"]}</th>
                   <th className={`${th} min-w-[6rem]`}>{t["fin.cf.sub"]}</th>
-                  <th className={`${th} text-right`}>{t["fin.w.totalDebt"]}</th>
-                  <th className={`${th} text-right`}>{t["fin.w.paid"]}</th>
+                  <th className={`${th} text-right`}>{t[trust ? "fin.t.received" : "fin.w.totalDebt"]}</th>
+                  <th className={`${th} text-right`}>{t[trust ? "fin.t.used" : "fin.w.paid"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.flow"]}</th>
-                  <th className={`${th} text-right`}>{t["fin.w.remaining"]}</th>
+                  <th className={`${th} text-right`}>{t[trust ? "fin.t.left" : "fin.w.remaining"]}</th>
                   <th className={`${th} min-w-[8rem]`}>{t["fin.w.prog"]}</th>
-                  <th className={th}>{t["fin.w.payoff"]}</th>
-                  <th className={`${th} min-w-[12rem]`}>{t["fin.w.planDetail"]}</th>
+                  <th className={th}>{trust ? "" : t["fin.w.payoff"]}</th>
+                  <th className={`${th} min-w-[12rem]`}>{trust ? "" : t["fin.w.planDetail"]}</th>
                   <th className="w-6" />
                 </tr>
               </thead>
@@ -2180,18 +2221,18 @@ export default function FinancePage() {
                     {nameCell(b, child, "max-md:border-0 max-md:p-0")}
                     <td className="px-1 max-md:border-0 max-md:p-0 md:hidden"><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 tabular-nums text-red-800" onClick={() => toggleRow(b.pid)}><span>{fmt.money.format(b.amount)}</span><span aria-hidden className="text-umber">{mo ? "▾" : "▸"}</span></button></td>
                     <td data-label={t["fin.cf.sub"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{textIn(b.sub, (s) => patchPos(b, { sub: s }))}</td>
-                    <td data-label={t["fin.w.totalDebt"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{moneyIn(b.total, (n) => patchPos(b, { total: n - b.totalFlow }))}</td>
-                    <td data-label={t["fin.w.paid"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{moneyIn(b.paid, (n) => patchPos(b, { paid: n - b.paidFlow }))}</td>
+                    <td data-label={t[trust ? "fin.t.received" : "fin.w.totalDebt"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{moneyIn(b.total, (n) => patchPos(b, { total: n - b.totalFlow }))}</td>
+                    <td data-label={t[trust ? "fin.t.used" : "fin.w.paid"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{moneyIn(b.paid, (n) => patchPos(b, { paid: n - b.paidFlow }))}</td>
                     <td data-label={t["fin.w.flow"]} className={`px-2 py-1 text-right max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm} ${b.flow < 0 ? "text-olive" : b.flow > 0 ? "text-red-800" : "text-umber"}`}>
                       {signed(b.flow)}
                       {b.adjust !== 0 && <span className="block text-[0.68rem] text-umber" title={t["fin.w.adjustNote"]}>{t["fin.w.adjust"]} {signed(b.adjust)}</span>}
                     </td>
                     <td data-label={t["fin.w.remaining"]} className={`px-2 py-1 text-right font-bold text-red-800 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{fmt.money.format(b.amount)}</td>
                     <td data-label={t["fin.w.prog"]} className={`px-2 py-1 text-xs max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-1 ${dm}`}>{progressCell(b)}</td>
-                    <td data-label={t["fin.w.payoff"]} className={`px-2 py-1 text-xs whitespace-nowrap max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{payoffCell(b)}</td>
+                    <td data-label={t["fin.w.payoff"]} className={`px-2 py-1 text-xs whitespace-nowrap max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{trust ? "" : payoffCell(b)}</td>
                     <td data-label={t["fin.w.planDetail"]} className={`px-2 py-1 text-xs leading-snug text-umber max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-2 ${dm}`}>
-                      {planCells(b.pid).map((v, k) => <span key={k} className={`block ${k === 0 ? "text-ink" : ""}`}>{v}</span>)}
-                      {planCells(b.pid).length === 0 && (() => {
+                      {!trust && planCells(b.pid).map((v, k) => <span key={k} className={`block ${k === 0 ? "text-ink" : ""}`}>{v}</span>)}
+                      {!trust && planCells(b.pid).length === 0 && (() => {
                         // pos tanpa jadwal belanja kredit: tenggat manual lewat pop-up Rencana Pelunasan
                         const own = dues.filter((d) => d.pid === b.pid);
                         if (!own.length && b.amount <= 0) return "—";
@@ -2378,7 +2419,7 @@ export default function FinancePage() {
           {rows.length === 0 && <p className="py-6 text-center text-sm text-umber/70">{t["fin.noTx"]}</p>}
           <ul className="space-y-2">
             {(jrAll ? rows : rows.slice(0, 5)).map((x) => {
-              const kind = kindOf(x, liabSet);
+              const kind = kindOf(x, liabSet, trustSet);
               const tab = TAB_OF[kind];
               const tone = tab === "in" ? "text-olive" : tab === "transfer" ? "text-link" : "text-red-800";
               const sign = x.type === "in" ? "+" : x.type === "out" ? "−" : "";
@@ -2441,7 +2482,7 @@ export default function FinancePage() {
                   <td className="px-2 py-1.5">
                     {/* Ubah & × menempel di kanan sel supaya sejajar di semua baris */}
                     <div className="flex items-baseline gap-2">
-                      <span className="whitespace-nowrap">{t[KIND_LABEL[kindOf(x, liabSet)]]}</span>
+                      <span className="whitespace-nowrap">{t[KIND_LABEL[kindOf(x, liabSet, trustSet)]]}</span>
                       <span className="ml-auto flex shrink-0 items-baseline gap-2">
                         <button type="button" className="text-btn !py-0" onClick={() => (isPurchase(x) ? openEdit(x) : editInForm(x))}>{t["fin.j.edit"]}</button>
                         <button type="button" aria-label={t["fin.delete"]} title={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => { if (x.id === form.editing) cancelEdit(); deleteTx(x); }}>×</button>
@@ -2471,7 +2512,8 @@ export default function FinancePage() {
     const { actual } = allocateActuals(lines, cfBudgetTxs(all), thisMonth, spelling);
     const o = monthOutlook({ ym: thisMonth, today, txs: all, dues, lines, actual, positions: pos });
     const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
-    return { usable: usableIn("current"), bills: o.billsLeft, budget: o.budgetLeft, inv: usableIn("investment") };
+    // uang titipan (mis. uang sekolah) bukan tabungan Anda: dikurangkan dari kas bebas Tujuan
+    return { usable: usableIn("current") - o.trustHeld, bills: o.billsLeft, budget: o.budgetLeft, inv: usableIn("investment") };
   };
   const goalsView = () => {
     if (!todayIso) return null;
@@ -3019,7 +3061,7 @@ export default function FinancePage() {
     const bills = o.bills.filter((b) => b.date <= d7).map((b) => ({ key: b.key, name: billName(b, thisMonth), date: b.date, left: b.left }));
     // tujuan #1: kas bebas sama dengan tab Tujuan (ikutkan Investasi mengikuti pilihan di tab itu)
     const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
-    const kas = usableIn("current") - o.billsLeft - o.budgetLeft + (goalsInv ? usableIn("investment") : 0);
+    const kas = usableIn("current") - o.trustHeld - o.billsLeft - o.budgetLeft + (goalsInv ? usableIn("investment") : 0);
     const goal = planGoals(goals, kas, avgSurplus(all, thisMonth).avg, thisMonth).find((r) => r.status !== "done") ?? null;
     return {
       day: Number(todayIso.slice(8, 10)),
@@ -3033,6 +3075,8 @@ export default function FinancePage() {
       bills,
       cats,
       goal,
+      trustHeld: o.trustHeld,
+      cashOwn: o.cashOwn,
     };
   })();
   const nowData = tipsOpen ? nowCore : null;
@@ -3099,13 +3143,14 @@ export default function FinancePage() {
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className={compact ? "" : "flex flex-1 flex-col"}>
             <div className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-3"}`}>
               {/* pilihan di dalam tab: Pengeluaran → Bayar pakai Tunai / Utang · Utang → Bayar utang / Pinjam uang */}
-              {(TAB_OF[form.kind] === "out" || TAB_OF[form.kind] === "debt") && (
+              {/* Transfer → Antar pos / Terima titipan / Pakai titipan (Dana titipan: uang orang lain di kas Anda) */}
+              {(TAB_OF[form.kind] === "out" || TAB_OF[form.kind] === "debt" || TAB_OF[form.kind] === "transfer") && (
                 <div className="sm:col-span-6">
-                  <span className={lbl}>{t[TAB_OF[form.kind] === "out" ? "fin.m.method" : "fin.m.debtAction"]}</span>
-                  <div role="radiogroup" className="grid grid-cols-2 border border-fog">
-                    {(TAB_OF[form.kind] === "out" ? (["out", "credit"] as const) : (["pay", "borrow"] as const)).map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} onClick={() => { if (form.kind !== k) setKind(k); }} className={`py-1.5 text-sm ${form.kind === k ? "bg-brass text-paper" : "hover:bg-fog/40"}`}>
-                        {t[({ out: "fin.m.cash", credit: "fin.m.debt", pay: "fin.k.pay", borrow: "fin.k.borrow" } as const)[k]]}
+                  <span className={lbl}>{t[TAB_OF[form.kind] === "out" ? "fin.m.method" : TAB_OF[form.kind] === "transfer" ? "fin.m.transferAction" : "fin.m.debtAction"]}</span>
+                  <div role="radiogroup" className={`grid ${TAB_OF[form.kind] === "transfer" ? "grid-cols-3" : "grid-cols-2"} border border-fog`}>
+                    {(TAB_OF[form.kind] === "out" ? (["out", "credit"] as const) : TAB_OF[form.kind] === "transfer" ? (["transfer", "trustIn", "trustOut"] as const) : (["pay", "borrow"] as const)).map((k) => (
+                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} onClick={() => { if (form.kind !== k) setKind(k); }} className={`px-1 py-1.5 text-sm leading-tight ${form.kind === k ? "bg-brass text-paper" : "hover:bg-fog/40"}`}>
+                        {t[({ out: "fin.m.cash", credit: "fin.m.debt", pay: "fin.k.pay", borrow: "fin.k.borrow", transfer: "fin.k.between", trustIn: "fin.k.trustIn", trustOut: "fin.k.trustOut" } as const)[k]]}
                       </button>
                     ))}
                   </div>
@@ -3114,15 +3159,16 @@ export default function FinancePage() {
               <div className={`${row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t["fin.date"]}</label><input id={fid("date")} type="date" className={fld} value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
               {form.kind !== "in" && form.kind !== "credit" && (
                 <div className={row3}>
-                  <label className={lbl} htmlFor={fid("from")}>{t[form.kind === "borrow" ? "fin.k.lender" : "fin.from"]}</label>
-                  <select id={fid("from")} className={fld} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, ...(e.target.value === "new" ? { liabGroup: "debt" as LiabilityGroup } : {}) })}>
+                  <label className={lbl} htmlFor={fid("from")}>{t[form.kind === "borrow" ? "fin.k.lender" : form.kind === "trustIn" ? "fin.k.trustOwner" : "fin.from"]}</label>
+                  <select id={fid("from")} className={fld} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, ...(e.target.value === "new" ? { liabGroup: (form.kind === "trustIn" ? "trust" : "debt") as LiabilityGroup } : {}) })}>
                     <option value="">{t["fin.pickPos"]}</option>
                     {posOptions(fromOpts)}
                     {form.kind === "borrow" && <option value="new">{t["fin.c.newPos"]}</option>}
+                    {form.kind === "trustIn" && <option value="new">{t["fin.k.trustNew"]}</option>}
                   </select>
                 </div>
               )}
-              {form.kind !== "out" && form.kind !== "credit" && (
+              {form.kind !== "out" && form.kind !== "credit" && !tAlready && (
                 <div className={row3}>
                   <label className={lbl} htmlFor={fid("to")}>{t["fin.to"]}</label>
                   <select id={fid("to")} className={fld} value={form.to} onChange={(e) => (form.kind === "pay" ? pickPayTarget(e.target.value) : setForm({ ...form, to: e.target.value }))}>
@@ -3132,6 +3178,16 @@ export default function FinancePage() {
                 </div>
               )}
               {bNewLiab && newLiabFields()}
+              {tNewTrust && (
+                <div className="sm:col-span-6"><label className={lbl} htmlFor={fid("nt")}>{t["fin.k.trustName"]}</label><input id={fid("nt")} className={fld} maxLength={40} value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></div>
+              )}
+              {form.kind === "trustIn" && !form.editing && (
+                <label className="sm:col-span-6 flex items-start gap-2 text-sm">
+                  <input type="checkbox" className="mt-1" checked={form.already} onChange={(e) => setForm({ ...form, already: e.target.checked })} />
+                  <span>{t["fin.k.trustAlready"]}{form.already && <span className="block text-xs text-umber">{t["fin.k.trustAlreadyNote"]}</span>}</span>
+                </label>
+              )}
+              {trustOver && trustTarget && <p role="alert" className="sm:col-span-6 text-xs font-bold text-red-800">{t["fin.k.trustOver"].replace("{d}", fmt.money.format(trustTarget.amount + trustBack))}</p>}
               {form.kind === "credit" && (
                 <>
                   <div className="sm:col-span-3">
@@ -3223,7 +3279,7 @@ export default function FinancePage() {
                   <p className="sm:col-span-6 -mt-1 text-xs tabular-nums">{t["fin.p.total"]}: <b>{fmt.money.format(formAmount)}</b></p>
                 </>
               )}
-              {(form.kind === "pay" || form.kind === "out" || form.kind === "transfer") && fromPosCash != null && formAmount > fromPosCash && (
+              {(form.kind === "pay" || form.kind === "out" || form.kind === "transfer" || form.kind === "trustOut") && fromPosCash != null && formAmount > fromPosCash && (
                 <p role="alert" className="sm:col-span-6 -mt-2 text-xs font-bold text-red-800">{t["fin.k.lowCash"].replace("{d}", fmt.money.format(fromPosCash))}</p>
               )}
               {form.kind !== "credit" && ((missingPos && touched) || overpay) && (
@@ -3407,7 +3463,7 @@ export default function FinancePage() {
             const spendK = isSpend;
             const sign = (x: FinanceTx) => (x.type === "in" ? "+" : spendK(x) ? "−" : "⇄");
             const tone = (x: FinanceTx) => (x.type === "in" ? "text-olive" : spendK(x) ? "text-red-800" : "text-umber");
-            const name = (x: FinanceTx) => [x.category, x.note].filter(Boolean).join(" · ") || flowText(x) || t[KIND_LABEL[kindOf(x, liabSet)]];
+            const name = (x: FinanceTx) => [x.category, x.note].filter(Boolean).join(" · ") || flowText(x) || t[KIND_LABEL[kindOf(x, liabSet, trustSet)]];
             const dayFmt = new Intl.DateTimeFormat(loc, { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
             const L = (v: Record<typeof lang, string>) => v[lang];
             return (

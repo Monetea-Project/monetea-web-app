@@ -9,7 +9,7 @@ import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
 import { debtCostYear, debtForecast, monthDebtBills } from "../src/lib/finance-debt.ts";
 import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
-import { type Position, allocateActuals, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
+import { type Position, allocateActuals, groupOf, isTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
 
 // Uji 0–12 menguji cara hitung LAMA ("buy" = utang dihitung saat belanja). Cara "pay" (saat bayar) diuji di Uji 13.
 configureDebt("buy", [], new Set());
@@ -578,6 +578,49 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   const over = wealthSeries(items, [...nwTx, { id: "p2", date: "2026-12-05", type: "debt", from: "bca", to: "kdv", category: "Kredivo", amount: 500_000, note: "" }], "2026-11", "2026-12");
   const overL = accountLedger(over.get("2026-12")!.find((x) => x.pid === "kdv")!, false, nwTx.concat({ id: "p2", date: "2026-12-05", type: "debt", from: "bca", to: "kdv", category: "Kredivo", amount: 500_000, note: "" }), "2026-12");
   eq("Buku besar: lebih bayar dipotong ke sisa 0 lewat baris selisih", [overL.lines.at(-1)!.kind, overL.lines.at(-1)!.balance, overL.end], ["rest", 0, 0]);
+}
+
+// ── Uji DANA TITIPAN (mis. uang sekolah di rekening sendiri): kewajiban "trust", bukan utang, bukan pemasukan/pengeluaran ──
+{
+  configureDebt("pay", [], new Set()); // cara "pay": titipan tetap bukan pengeluaran karena dicatat sebagai transfer
+  const sekolah: BalanceItem = { id: "skl", pid: "skl", ym: "2026-11", kind: "liability", group: "trust", name: "Uang sekolah", sub: "", category: "", total: 0, paid: 0 };
+  const b0: Books = { ...start(), balances: [...start().balances, sekolah] };
+  const s0 = snap(b0, "2026-11");
+  const terima: FinanceTx = { id: "ti", date: "2026-11-05", type: "transfer", from: "skl", to: "bca", category: "Titipan", amount: 1_000_000, note: "" };
+  const b1: Books = { ...b0, txs: [...b0.txs, terima] };
+  const s1 = snap(b1, "2026-11");
+  eq("Titipan diterima: kas +1 jt, titipan 1 jt, kekayaan bersih tetap", [s1.cash.bca - s0.cash.bca, s1.liab, s1.nw - s0.nw], [1_000_000, 1_000_000, 0]);
+  eq("Titipan diterima: bukan pemasukan", incomeOf(terima), 0);
+  const pakai: FinanceTx = { id: "to", date: "2026-11-10", type: "transfer", from: "bca", to: "skl", category: "Titipan", amount: 400_000, note: "" };
+  const b2: Books = { ...b1, txs: [...b1.txs, pakai] };
+  const s2 = snap(b2, "2026-11");
+  eq("Titipan dipakai: kas −400 rb, sisa titipan 600 rb, pengeluaran tetap", [s2.cash.bca - s1.cash.bca, s2.liab, s2.expense - s1.expense, s2.nw - s1.nw], [-400_000, 600_000, 0, 0]);
+  eq("Titipan dipakai: bukan pengeluaran", expenseParts(pakai), []);
+  const pos2 = wealthSeries(b2.balances, b2.txs, "2026-11", "2026-11").get("2026-11")!;
+  const pos0 = wealthSeries(b0.balances, b0.txs, "2026-11", "2026-11").get("2026-11")!;
+  const oo = (positions: Position[]) => monthOutlook({ ym: "2026-11", today: "2026-11-12", txs: [], dues: [], lines: [], actual: new Map(), positions });
+  const o0 = oo(pos0), o2 = oo(pos2);
+  eq("Sisa aman: kas naik 600 rb tapi titipan 600 rb dikurangkan → sisa aman sama", [o2.cashOwn - o0.cashOwn, o2.trustHeld, o2.safe - o0.safe, o2.cash], [600_000, 600_000, 0, o2.cashOwn - 600_000]);
+  eq("Rincian Sisa Aman: pos kas − titipan = kas", o2.cashItems.reduce((s, c) => s + c.usable, 0) - o2.trustHeld, o2.cash);
+  // sudah ada di rekening: pos titipan dengan saldo awal 500 rb, tanpa transaksi
+  const lama: Books = { ...start(), balances: [...start().balances, { ...sekolah, total: 500_000 }] };
+  const sl = snap(lama, "2026-11"), sb = snap(start(), "2026-11");
+  const posL = wealthSeries(lama.balances, lama.txs, "2026-11", "2026-11").get("2026-11")!;
+  const posB = wealthSeries(start().balances, start().txs, "2026-11", "2026-11").get("2026-11")!;
+  eq("Sudah di rekening: kas tetap, kekayaan bersih −500 rb, sisa aman −500 rb", [sl.cash.bca - sb.cash.bca, sl.nw - sb.nw, oo(posL).safe - oo(posB).safe], [0, -500_000, -500_000]);
+  const lama2: Books = { ...lama, txs: [...lama.txs, { ...pakai, id: "to2", amount: 200_000 }] };
+  const sl2 = snap(lama2, "2026-11");
+  eq("Sudah di rekening, pakai 200 rb: pengeluaran 0, sisa titipan 300 rb", [sl2.expense - sl.expense, sl2.liab], [0, 300_000]);
+  // tidak dihitung sebagai utang bila memakai himpunan kewajiban tanpa titipan (seperti FinancePage)
+  const liabNoTrust = new Set(b2.balances.filter((x) => x.kind === "liability" && !isTrust(x)).map((x) => x.pid));
+  eq("Titipan bukan gerak utang", debtFlow(b2.txs, "2026-11", liabNoTrust), { added: 0, paid: 0 });
+  eq("Titipan bukan Pemindahan Dana utang", monthMoves(b2.txs, "2026-11", liabNoTrust).debt, 0);
+  eq("Golongan kewajiban: trust dikenali, tak dikenal → debt", [groupOf(sekolah), groupOf({ kind: "liability", group: "xyz" as never }), isTrust({ kind: "liability", group: "xyz" as never })], ["trust", "debt", false]);
+  // saran: titipan lebih besar dari kas → peringatan
+  const bigTrust = posL.map((p) => (p.pid === "skl" ? { ...p, amount: 50_000_000 } : p));
+  const tipsT = buildTips({ lang: "id", today: "2026-11-12", txs: [], dues: [], budget: [], dict: [], positions: bigTrust, money: (n) => `Rp${n}`, dayMonth: (d) => d.slice(8), monthName: (m) => m, billName: (b) => b.pid ?? "?" });
+  check("Saran: titipan melebihi kas", tipsT.some((t) => t.id.startsWith("trust:")));
+  configureDebt("buy", [], new Set());
 }
 
 console.log(`\n${pass} lulus, ${fail} gagal`);

@@ -119,6 +119,23 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         ],
         points: [{ en: "Both balances move in Wealth System; income and expense reports stay the same.", id: "Kedua saldo bergeser di Sistem Kekayaan; laporan pemasukan dan pengeluaran tidak berubah." }],
       },
+      {
+        id: "tx-trust",
+        title: { en: "Money held for others (e.g. school funds)", id: "Uang titipan (mis. uang sekolah)" },
+        intro: { en: "Money that sits in your account but belongs to someone else — a school, a class, an organisation, family. It is not your asset, not income and not a dividend: it is held in trust (recorded under Liabilities → Held for others).", id: "Uang yang ada di rekening Anda tetapi milik orang lain — sekolah, kelas, organisasi, keluarga. Bukan aset Anda, bukan pemasukan, bukan dividen: itu titipan (dicatat di Kewajiban → Dana Titipan)." },
+        steps: [
+          { en: "Receive: Transfer → Receive held money. Held for = an existing held-for account or + New held-for account…, To = the account where the money landed.", id: "Terima: Transfer → Terima titipan. Titipan dari = pos titipan yang ada atau + Pos titipan baru…, Ke = rekening tempat uang masuk." },
+          { en: "Spend it for them or hand it back: Transfer → Use / return held money. From = your cash account, To = the held-funds account.", id: "Dipakai untuk keperluan mereka atau diserahkan kembali: Transfer → Pakai / kembalikan titipan. Dari = rekening kas, Ke = pos titipan." },
+          { en: "Money already in your account but never recorded: Transfer → Receive held money, tick “The money is already in this account”. Only the held-funds account is created; your cash balance stays.", id: "Uangnya sudah lama ada di rekening tapi belum pernah dicatat: Transfer → Terima titipan, centang “Uangnya sudah ada di rekening”. Yang dibuat hanya pos titipan; saldo kas tidak berubah." },
+          { en: "Recorded it earlier as Income? Edit that transaction and change it to Transfer → Receive held money — the false income disappears from your reports.", id: "Dulu tercatat sebagai Pemasukan? Ubah transaksi itu menjadi Transfer → Terima titipan — pemasukan palsunya hilang dari laporan." },
+        ],
+        points: [
+          { en: "Never income or expense; net worth does not change when you receive or use it.", id: "Tidak pernah menjadi pemasukan atau pengeluaran; kekayaan bersih tidak berubah saat diterima atau dipakai." },
+          { en: "Not counted as debt (debt summary, forecast and tips), and Safe to spend leaves it out, so you never plan to spend money that is not yours.", id: "Tidak dihitung sebagai utang (ringkasan, ramalan, saran), dan Sisa aman tidak menghitungnya, jadi uang yang bukan milik Anda tidak ikut direncanakan untuk dibelanjakan." },
+          { en: "Wealth shows “Held for others in your cash · Your own money”. If held funds exceed your cash, “For you” warns that some of it was spent.", id: "Kekayaan menampilkan “Uang titipan di kas · Uang pribadi”. Bila titipan lebih besar dari kas, “Saran untukmu” memberi tahu bahwa sebagian sudah terpakai." },
+        ],
+        example: { en: "You hold the class fund: receive Rp1,000,000 into BCA (Transfer · Receive held money · Held for = Class 7A · To = BCA), then buy Rp400,000 of supplies for the class (Transfer · Use / return held money · From = BCA · To = Class 7A). Held funds left: Rp600,000; your expenses stay Rp0.", id: "Anda memegang uang kas kelas: terima Rp1.000.000 ke BCA (Transfer · Terima titipan · Titipan dari = Kas Kelas 7A · Ke = BCA), lalu belanja perlengkapan kelas Rp400.000 (Transfer · Pakai / kembalikan titipan · Dari = BCA · Ke = Kas Kelas 7A). Sisa titipan: Rp600.000; pengeluaran Anda tetap Rp0." },
+      },
     ],
   },
   {
@@ -458,6 +475,7 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
   {
     group: { en: "Debt", id: "Utang" },
     terms: [
+      { term: { en: "Held for others", id: "Dana titipan" }, meaning: { en: "Someone else's money kept in your account (school, class, organisation funds).", id: "Uang milik orang lain yang Anda pegang di rekening sendiri (uang sekolah, kas kelas, organisasi)." }, use: { en: "A liability, not debt and not income; Transfer → Receive / Use / return held money. Left out of Safe to spend.", id: "Kewajiban, bukan utang dan bukan pemasukan; Transfer → Terima / Pakai titipan. Tidak ikut Sisa aman." } },
       { term: { en: "Debt source", id: "Sumber utang" }, meaning: { en: "Who lends the money (Bank, Kredivo, SPayLater…).", id: "Siapa yang meminjamkan uang (Bank, Kredivo, SPayLater…)." }, use: { en: "Decides the debt group: Bank → Debts & Arrears, others → Paylater.", id: "Menentukan golongan utang: Bank → Utang & Tunggakan, lainnya → Paylater." } },
       { term: { en: "Principal", id: "Pokok" }, meaning: { en: "The borrowed amount (the item price).", id: "Jumlah yang dipinjam (harga barang)." }, use: { en: "Becomes debt; only principal payments lower it.", id: "Menjadi utang; hanya pembayaran pokok yang menguranginya." } },
       { term: { en: "Interest", id: "Bunga" }, meaning: { en: "Extra paid on top of the principal.", id: "Tambahan yang dibayar di atas pokok." }, use: { en: "Recorded as an expense (“Biaya utang”) when each instalment is paid.", id: "Dicatat sebagai pengeluaran (“Biaya utang”) saat tiap cicilan dibayar." } },

@@ -22,6 +22,9 @@ export type NowData = {
   /** 3 kategori Pengeluaran dengan persentase terpakai tertinggi */
   cats: { name: string; used: number; budget: number }[];
   goal: GoalRow | null;
+  /** sisa dana titipan (uang orang lain di kas, mis. uang sekolah) & uang pribadi = kas − titipan */
+  trustHeld?: number;
+  cashOwn?: number;
 };
 
 type Props = {
@@ -116,6 +119,12 @@ export function NowPanel({ lang, today, data: d, money, monthShort, monthLabel, 
         <Row label={L({ en: "In", id: "Masuk" })} value={`+${money(d.income)}`} tone="text-olive" />
         <Row label={L({ en: "Out", id: "Keluar" })} value={`−${money(d.expense)}`} tone="text-red-800" />
         <Row label={L({ en: "Safe to spend / day", id: "Sisa aman / hari" })} value={signed(perDay)} tone={perDay < 0 ? "text-red-800" : ""} />
+        {!!d.trustHeld && d.trustHeld > 0 && (
+          <>
+            <Row small label={L({ en: "Held for others (not yours)", id: "Dana titipan (bukan milik Anda)" })} value={money(d.trustHeld)} tone="text-umber" />
+            {d.cashOwn != null && <Row small label={L({ en: "Your own money in cash", id: "Uang pribadi di kas" })} value={signed(d.cashOwn - d.trustHeld)} tone={d.cashOwn - d.trustHeld < 0 ? "text-red-800" : ""} />}
+          </>
+        )}
         <p className="mb-0.5 mt-2 text-[10px] uppercase tracking-wider text-umber">{L({ en: "Days passed vs budget used", id: "Hari berjalan vs anggaran terpakai" })}</p>
         <Row small label={L({ en: `Day ${d.day}/${d.daysInMonth}`, id: `Hari ${d.day}/${d.daysInMonth}` })} value={`${dayPct}%`} />
         <Bar pct={dayPct} color="bg-umber" />

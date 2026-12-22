@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.5.2",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "🤝",
+        title: { en: "Money held for others", id: "Dana titipan" },
+        text: {
+          en: "Keep school, class or organisation money that sits in your own account apart from your money: Transfer → Receive held money / Use / return held money. It is never income or expense, not counted as debt, and Safe to spend leaves it out. Already in your account? Tick “The money is already in this account”.",
+          id: "Pisahkan uang sekolah, kas kelas, atau organisasi yang ada di rekening sendiri dari uang pribadi: Transfer → Terima titipan / Pakai / kembalikan titipan. Tidak pernah jadi pemasukan atau pengeluaran, tidak dihitung utang, dan tidak ikut Sisa aman. Uangnya sudah ada di rekening? Centang “Uangnya sudah ada di rekening”.",
+        },
+      },
+      {
+        icon: "🛠",
+        title: { en: "How to fix Drive errors", id: "Cara memperbaiki galat Drive" },
+        text: {
+          en: "Every Google Drive error now has a “How to fix” button with step-by-step instructions. On the web version, the read-only permission note is shown as information, not a warning.",
+          id: "Setiap galat Google Drive kini punya tombol “Cara memperbaiki” berisi langkah-langkah penyelesaian. Di versi web, catatan izin baca kini tampil sebagai info, bukan peringatan.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.5.1",
     date: "2026-12-22",
     items: [

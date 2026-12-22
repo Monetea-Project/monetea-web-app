@@ -1,5 +1,5 @@
 import {
-  allocateActuals, budgetAt, cfBudgetTxs, cfType, expenseOf, incomeOf, isCashGroup, isPurchase, monthOutlook, shiftYm,
+  allocateActuals, budgetAt, cfBudgetTxs, cfType, expenseOf, incomeOf, isCashGroup, isPurchase, isTrust, monthOutlook, shiftYm,
   type BudgetLine, type DebtDue, type FinanceTx, type OutlookBill, type Position, type SpellEntry,
 } from "./finance";
 
@@ -92,6 +92,15 @@ export function buildTips(x: TipInput): Tip[] {
     });
   }
 
+  // 1b) DANA TITIPAN lebih besar dari kas → sebagian uang titipan (mis. uang sekolah) sudah terpakai untuk keperluan pribadi
+  if (o.trustHeld > 0 && o.cashOwn < o.trustHeld) {
+    tips.push({
+      id: `trust:${ym}`, level: "warn",
+      text: L(`Money held for others (${money(o.trustHeld)}) is more than your cash (${money(o.cashOwn)}). ${money(o.trustHeld - o.cashOwn)} of it has been used for personal needs — set it aside again before it is due back.`, `Dana titipan (${money(o.trustHeld)}) lebih besar dari kas (${money(o.cashOwn)}). Sebanyak ${money(o.trustHeld - o.cashOwn)} sudah terpakai untuk keperluan pribadi — sisihkan lagi sebelum harus diserahkan.`),
+      action: { tab: "wealth" }, actionLabel: L("Open Wealth", "Buka Kekayaan"),
+    });
+  }
+
   // 2) SISA AMAN minus / mepet
   if (o.safe < 0) {
     tips.push({
@@ -122,7 +131,7 @@ export function buildTips(x: TipInput): Tip[] {
   }
 
   // 4) BELANJA PAYLATER baru bulan ini padahal masih punya utang
-  const debtTotal = x.positions.filter((p) => p.kind === "liability").reduce((s, p) => s + p.amount, 0);
+  const debtTotal = x.positions.filter((p) => p.kind === "liability" && !isTrust(p)).reduce((s, p) => s + p.amount, 0);
   for (const t of txs) {
     if (!t.date.startsWith(ym) || !isPurchase(t) || debtTotal <= 0) continue;
     tips.push({
