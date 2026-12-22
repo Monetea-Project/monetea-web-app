@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.6.1",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "☁",
+        title: { en: "Get a vault from Google Drive on desktop", id: "Ambil vault dari Google Drive di desktop" },
+        text: {
+          en: "The home screen on desktop now has Get from Google Drive: pick a synced vault, choose its name and folder, and it opens already linked and in sync. An existing, non-empty folder is never overwritten.",
+          id: "Halaman awal versi desktop kini punya Ambil dari Google Drive: pilih vault yang tersinkron, atur nama dan foldernya, lalu vault langsung terbuka dalam keadaan tertaut dan sinkron. Folder yang sudah berisi tidak pernah ditimpa.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.6.0",
     date: "2026-12-22",
     items: [

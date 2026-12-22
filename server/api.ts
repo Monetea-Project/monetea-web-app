@@ -9,7 +9,7 @@ import { getMarket } from "./market.ts";
 import { getMarketWatch } from "./market-watch.ts";
 import { getMarketHistory } from "./market-history.ts";
 
-import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot, gdrivePullPreview, gdriveBackups, gdriveBackupDownload, gdriveBackupRestore, gdriveBackupDelete, gdriveCompare, gdriveTest } from "./gdrive.ts";
+import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot, gdrivePullPreview, gdriveBackups, gdriveBackupDownload, gdriveBackupRestore, gdriveBackupDelete, gdriveCompare, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "./gdrive.ts";
 import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
@@ -164,6 +164,12 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
     }
     if (p === "/gdrive/backups/restore" && req.method === "POST") return send(res, 200, { ok: true, ...(await gdriveBackupRestore(String(((await readJson(req)) as { id?: unknown } | null)?.id ?? ""))) });
     if (p === "/gdrive/backups/delete" && req.method === "POST") return send(res, 200, { ok: true, name: await gdriveBackupDelete(String(((await readJson(req)) as { id?: unknown } | null)?.id ?? "")) });
+    // ── halaman awal: ambil vault dari Drive ke folder di komputer ini ──
+    if (p === "/gdrive/remote/list" && req.method === "GET") return send(res, 200, { ok: true, vaults: await gdriveRemoteVaults() });
+    if (p === "/gdrive/remote/import" && req.method === "POST") {
+      const b = (await readJson(req)) as { folder?: unknown; name?: unknown; parent?: unknown } | null;
+      return send(res, 200, { ok: true, current: await gdriveImportRemote(String(b?.folder ?? ""), b?.name, b?.parent) });
+    }
     if (p === "/gdrive/compare" && req.method === "GET") return send(res, 200, { ok: true, compare: await gdriveCompare() });
     if (p === "/gdrive/test" && req.method === "POST") return send(res, 200, { ok: true, checks: await gdriveTest() });
     // ── berkas invoice (form transaksi): unggah base64 → nama berkas · buka ?f=<nama> ──

@@ -89,13 +89,14 @@ export const gdriveApi = {
   },
   applyChanges: (items: { fileId: string; indexes: number[] }[], dismiss: string[]) =>
     post<{ applied: number; sync: SyncResult | null; syncError?: string }>("/gdrive/changes/apply", { items, dismiss }),
-  /** Versi web: folder sinkron di Drive yang bisa diambil jadi vault di perangkat ini. */
+  /** Folder sinkron di Drive yang bisa diambil jadi vault di perangkat ini (web: cache browser · desktop: folder pilihan). */
   remoteVaults: async (): Promise<RemoteVault[]> => {
     const j = (await (await fetch("/api/gdrive/remote/list")).json()) as Res<{ vaults: RemoteVault[] }>;
     if (!j.ok) throw new Error(j.message);
     return j.vaults;
   },
-  importRemote: (folder: string, name: string) => post<{ current: Vault }>("/gdrive/remote/import", { folder, name }),
+  /** `parent` hanya desktop: folder induk tempat vault baru dibuat (web mengabaikannya). */
+  importRemote: (folder: string, name: string, parent?: string) => post<{ current: Vault }>("/gdrive/remote/import", { folder, name, parent }),
   setSnapshot: (on: boolean) => post<object>("/gdrive/snapshot", { on }),
   sync: async (choice?: SyncChoice, mode?: "push" | "pull") => (await post<{ result: SyncResult }>("/gdrive/sync", { choice, mode })).result,
   // ── halaman Google Drive ──

@@ -10,7 +10,7 @@ import { applyOps, checkOps, CHANGE_FILE_PREFIX, describeOp, parseChangeFile, po
 import type { FinanceTx } from "../src/lib/finance.ts";
 import { compareVault, decideSync, diffFinance, vaultBackups, type BackupFile, type ConnCheck, type FinanceDiff, type RemoteInfo, type SyncChoice, type SyncLink, type SyncResult, type SyncStatus, type VaultCompare } from "../src/lib/sync.ts";
 import { cleanFinance } from "./finance-clean.ts";
-import { applyZipInPlace, backupPrefix, backupZip, dataRev, INVOICES, readGDrive, SETTINGS, vaultDir, writeGDrive, type GDriveConfig } from "./vault.ts";
+import { applyZipInPlace, backupPrefix, backupZip, dataRev, INVOICES, readGDrive, restoreZip, SETTINGS, vaultDir, writeGDrive, type GDriveConfig, type VaultInfo } from "./vault.ts";
 
 // Backup vault ke Google Drive pengguna. OAuth 2.0 "Desktop app" + PKCE, redirect loopback ke server lokal ini.
 // Scope drive.file: aplikasi hanya bisa menyentuh berkas/folder buatannya sendiri. Token disimpan di config aplikasi.
@@ -262,6 +262,35 @@ async function pullFolder(tok: string, folder: string): Promise<Buffer> {
     else if (k.name === "invoices") for (const i of await children(tok, k.id)) if (i.mimeType !== FOLDER_MIME) zip.file(`invoices/${i.name ?? i.id}`, await download(tok, i.id, `invoices/${i.name ?? ""}`));
   }
   return zip.generateAsync({ type: "nodebuffer" });
+}
+
+// ── Halaman awal: ambil vault dari Drive (sama dengan versi web, tapi tujuannya folder di komputer ini) ──
+export type RemoteVault = { folderId: string; name: string; modifiedTime: string; device: string };
+/** Folder sinkron "Monetea/Sync/<vault> Sync" yang berisi finance.json, terbaru dulu. Tidak butuh vault yang terbuka. */
+export async function gdriveRemoteVaults(): Promise<RemoteVault[]> {
+  const tok = await session();
+  const out: RemoteVault[] = [];
+  for (const f of await children(tok, await folderId(tok, SYNC_FOLDER))) {
+    if (f.mimeType !== FOLDER_MIME || !f.name?.endsWith(" Sync")) continue;
+    const fin = (await children(tok, f.id)).find((k) => k.name === DATA_FILE);
+    if (fin) out.push({ folderId: f.id, name: f.name.slice(0, -" Sync".length), modifiedTime: fin.modifiedTime ?? "", device: fin.appProperties?.device ?? "" });
+  }
+  return out.sort((a, b) => b.modifiedTime.localeCompare(a.modifiedTime));
+}
+/**
+ * Buat vault baru di `parent/<name>` dari folder sinkron Drive `folder` (validasi sama dengan Pulihkan dari backup: folder tujuan
+ * harus belum ada / kosong), buka, lalu tautkan ke folder Drive itu supaya Sinkronisasi berikutnya langsung "sudah sinkron".
+ */
+export async function gdriveImportRemote(folder: string, rawName: unknown, parent: unknown): Promise<VaultInfo> {
+  if (!folder) throw new Error("Vault Drive belum dipilih.");
+  const tok = await session();
+  const remote = (await children(tok, folder)).find((k) => k.name === DATA_FILE);
+  if (!remote) throw new Error("Folder itu tidak berisi finance.json.");
+  const buf = await pullFolder(tok, folder);
+  const v = await restoreZip(buf.toString("base64"), parent, rawName);
+  const rev = dataRev();
+  writeLink({ fileId: folder, localRev: rev, remoteRev: remote.appProperties?.dataRev ?? rev, at: new Date().toISOString() });
+  return v;
 }
 
 /** Pratinjau Pull: unduh finance.json dari Drive (tanpa mengubah apa pun) lalu bandingkan dengan data lokal. */

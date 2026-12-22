@@ -3,7 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest } from "../server/gdrive.ts";
+import { gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "../server/gdrive.ts";
 import { createVault, vaultDir as realVaultDir, vaultState, writeGDrive } from "../server/vault.ts";
 import { runConnTest } from "../src/lib/drive-checks.ts";
 import { explainDriveError, networkError } from "../src/lib/drive-error.ts";
@@ -317,6 +317,20 @@ check("web Client ID bawaan tanpa izin baca → info, bukan peringatan", cc.find
 cc = await runConnTest({ ...okDeps, scopes: async () => ({ write: true, read: false }), syncFiles: async () => [{ name: "settings.json", canEdit: false }], about: async () => ({ email: "a@b", usage: 15 * 1024 ** 3, limit: 15 * 1024 ** 3 }) });
 const unfixed = cc.filter((c) => (c.status === "fail" || c.status === "warn") && !driveFix(c.detail, envD));
 check("setiap peringatan/gagal Tes koneksi punya tombol Cara memperbaiki", cc.some((c) => c.status === "fail") && !unfixed.length, unfixed.map((c) => c.id).join(", "));
+
+// 15) halaman awal desktop: ambil vault dari Drive ke folder baru di komputer ini
+await gdriveSync(undefined, "push");
+const remotes = await gdriveRemoteVaults();
+const tv = remotes.find((v) => v.name === "Testing");
+check("daftar vault Drive: vault yang di-Push muncul", !!tv, JSON.stringify(remotes));
+const pushedTx = driveTx();
+const got = await gdriveImportRemote(tv!.folderId, "Testing", path.join(tmp, "laptop2"));
+check("ambil vault: folder baru dibuat & dibuka", path.resolve(got.path) === path.resolve(path.join(tmp, "laptop2", "Testing")) && path.resolve(vaultDir()) === path.resolve(got.path), got.path);
+check("ambil vault: isi transaksi sama dengan Drive", localTx() === pushedTx, `${localTx()} vs ${pushedTx}`);
+check("ambil vault: langsung tertaut (sudah sinkron)", (await gdriveSyncStatus()).state === "synced");
+let dupErr = "";
+try { await gdriveImportRemote(tv!.folderId, "Testing", path.join(tmp, "laptop2")); } catch (e) { dupErr = e instanceof Error ? e.message : String(e); }
+check("ambil vault ke folder yang sudah berisi → ditolak (tidak menimpa)", dupErr.includes("tidak kosong"), dupErr);
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

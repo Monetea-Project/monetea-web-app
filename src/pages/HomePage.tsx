@@ -135,7 +135,8 @@ export default function HomePage() {
               <Action icon="+" title={L(UI.create)} hint={L(UI.createHint)} active={panel === "create"} onClick={() => show(panel === "create" ? null : "create")} />
               <Action icon="▸" title={L(UI.open)} hint={L(UI.openHint)} active={panel === "open"} onClick={() => { setErr(""); void openVault(); }} />
               <Action icon="↺" title={L(UI.restore)} hint={L(UI.restoreHint)} active={panel === "restore"} onClick={() => show(panel === "restore" ? null : "restore")} />
-              {isWeb && <DriveImport lang={lang} busy={busy} onError={setErr} onDone={() => navigate("/finance")} />}
+              {/* web: ke cache browser · desktop: ke folder pilihan (nama & lokasi di dalam panelnya) */}
+              <DriveImport lang={lang} busy={busy} onError={setErr} onDone={() => navigate("/finance")} defaultParent={st?.defaultParent} sep={sep} />
             </div>
 
             {/* formulir (muncul halus di bawah tombol) */}
