@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.5.1",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "☁",
+        title: { en: "Google Drive page", id: "Halaman Google Drive" },
+        text: {
+          en: "Backup, Sync, Pull and Push now live on their own page (cloud icon), with backup history (download, restore, delete) and a side-by-side check of what differs between this device and Drive.",
+          id: "Backup, Sinkronisasi, Pull, dan Push kini punya halaman sendiri (ikon awan), lengkap dengan riwayat backup (unduh, pulihkan, hapus) dan perbandingan apa saja yang berbeda antara perangkat ini dan Drive.",
+        },
+      },
+      {
+        icon: "✓",
+        title: { en: "Connection test & clear results", id: "Tes koneksi & hasil yang jelas" },
+        text: {
+          en: "Test your Google connection (session, permissions, storage, folders, write access) before syncing. Every Backup, Sync, Pull and Push now ends with a pop-up that says what happened, or exactly what went wrong and how to fix it.",
+          id: "Uji koneksi Google (sesi, izin, ruang, folder, hak tulis) sebelum sinkron. Setiap Backup, Sinkronisasi, Pull, dan Push kini diakhiri pop-up yang menjelaskan hasilnya, atau apa yang salah dan cara memperbaikinya.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.5.0",
     date: "2026-12-18",
     items: [
