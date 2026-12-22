@@ -1,6 +1,7 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { LangProvider } from "@/components/i18n/LangProvider";
 import { RenameNotice } from "@/components/RenameNotice";
+import { UpdatePopup } from "@/components/UpdatePopup";
 import FinancePage from "@/pages/FinancePage";
 import HomePage from "@/pages/HomePage";
 
@@ -18,6 +19,8 @@ export function App() {
         </Routes>
         {/* sambutan sekali setelah update dari Kasbook */}
         <RenameNotice />
+        {/* versi baru: desktop dari GitHub Releases, web dari version.json situs */}
+        <UpdatePopup />
       </BrowserRouter>
     </LangProvider>
   );

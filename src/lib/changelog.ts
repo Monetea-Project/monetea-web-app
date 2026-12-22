@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.6.0",
+    date: "2026-12-22",
+    items: [
+      {
+        icon: "⬆",
+        title: { en: "Automatic updates", id: "Pembaruan otomatis" },
+        text: {
+          en: "When a new version is out, a pop-up tells you what's new. On desktop, choose Download & install, then Restart now (your data is saved first) — or let it install when you close the app. On the web, choose Reload now.",
+          id: "Saat ada versi baru, pop-up memberi tahu apa yang baru. Di desktop, pilih Unduh & pasang lalu Mulai ulang sekarang (data disimpan dulu) — atau biarkan terpasang saat aplikasi ditutup. Di web, pilih Muat ulang sekarang.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.5.5",
     date: "2026-12-22",
     items: [

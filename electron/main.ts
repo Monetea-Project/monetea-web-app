@@ -3,6 +3,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import path from "node:path";
 import { BRAND } from "../src/lib/brand.ts";
 import { startServer } from "./server.ts";
+import { setupUpdater } from "./updater.ts";
 
 // KOMPATIBILITAS: folder userData DIKUNCI ke "Finance" (nama paling awal). productName sudah berganti dua kali (Kasbook,
 // lalu Monetea); tanpa baris ini Electron memakai %APPDATA%\Monetea → daftar vault terakhir, pengaturan, dan localStorage
@@ -70,6 +71,8 @@ app.whenReady().then(async () => {
   win.webContents.setWindowOpenHandler(({ url }) => { void shell.openExternal(url); return { action: "deny" }; });
   // halaman utama (pilih / buat vault); bila vault terakhir terbuka otomatis, halaman itu langsung pindah ke Dasbor
   await win.loadURL(`http://127.0.0.1:${port}/`);
+  // cek update dari GitHub Releases (lihat electron/updater.ts); sebelum memasang, data yang belum tertulis disimpan dulu
+  setupUpdater(() => win, () => win && !win.isDestroyed() ? win.webContents.executeJavaScript("window.__moneteaFlush ? window.__moneteaFlush() : null", true) : Promise.resolve());
 });
 
 app.on("window-all-closed", () => app.quit());
