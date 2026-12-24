@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.9.1",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "⏳",
+        title: { en: "Buttons that show they're working", id: "Tombol yang memperlihatkan prosesnya" },
+        text: {
+          en: "On the Google Drive page, buttons such as Sync, Pull, Push, and Test connection shrink into a loading circle while they work, then grow back when done.",
+          id: "Di halaman Google Drive, tombol seperti Sinkronisasi, Pull, Push, dan Tes koneksi menyusut jadi lingkaran loading saat bekerja, lalu melebar lagi setelah selesai.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.9.0",
     date: "2026-12-24",
     items: [

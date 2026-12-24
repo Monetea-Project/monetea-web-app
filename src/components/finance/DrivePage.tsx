@@ -1,3 +1,4 @@
+import { BusyButton } from "../BusyButton";
 import { Pop } from "../Pop";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
@@ -236,8 +237,8 @@ export function DrivePage({ lang }: { lang: Lang }) {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={primary} disabled={testing || busy} onClick={() => void runTest()}>{testing ? (id ? "Menguji…" : "Testing…") : id ? "Tes koneksi" : "Test connection"}</button>
-                <button type="button" className={big} disabled={busy} onClick={() => run(async () => { await gdriveApi.disconnect(); setChecks(null); setCmp(null); setBackups(null); })}>{id ? "Putuskan" : "Disconnect"}</button>
+                <BusyButton className={primary} disabled={testing || busy} onRun={runTest}>{id ? "Tes koneksi" : "Test connection"}</BusyButton>
+                <BusyButton className={big} disabled={busy} onRun={() => run(async () => { await Promise.all([gdriveApi.disconnect(), new Promise((r) => setTimeout(r, 700))]); setChecks(null); setCmp(null); setBackups(null); })}>{id ? "Putuskan" : "Disconnect"}</BusyButton>
               </div>
               {checks && (
                 <ul className="space-y-2">
@@ -261,7 +262,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
               {isWeb && st.hasClient && st.email && <p className={note}>{id ? `Sesi Google untuk ${st.email} sudah berakhir.` : `Your Google session for ${st.email} has ended.`}</p>}
               {!(isWeb && st.builtin) && <input className={field} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} />}
               {!isWeb && <input className={field} type="password" placeholder="Client secret" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />}
-              <button type="button" className={primary} disabled={busy || (!st.hasClient && (!clientId.trim() || (!isWeb && !secret.trim())))} onClick={connect}>{isWeb ? (id ? "Masuk dengan Google" : "Sign in with Google") : id ? "Hubungkan" : "Connect"}</button>
+              <BusyButton className={primary} disabled={busy || (!st.hasClient && (!clientId.trim() || (!isWeb && !secret.trim())))} onRun={connect}>{isWeb ? (id ? "Masuk dengan Google" : "Sign in with Google") : id ? "Hubungkan" : "Connect"}</BusyButton>
             </>
           )}
           {msg && <p className="text-sm text-umber" role="status">{msg}</p>}
@@ -275,9 +276,9 @@ export function DrivePage({ lang }: { lang: Lang }) {
               {syncText && <p className="text-sm">{syncText}{sync?.lastSyncAt ? ` ${id ? "Sinkron terakhir" : "Last sync"}: ${fmt(sync.lastSyncAt)}.` : ""}</p>}
               {(conflict || sync?.state === "conflict") && <p className={note}>{id ? "Perangkat dan Drive sama-sama berubah. Pilih Push (pakai versi perangkat ini) atau Pull (pakai versi Drive); versi yang tidak dipilih tertimpa." : "Both changed. Choose Push (keep this device) or Pull (use Drive); the version you don't pick is overwritten."}</p>}
               <div className="grid grid-cols-3 gap-2 max-md:grid-cols-1">
-                <button type="button" className={primary} disabled={busy || conflict || sync?.state === "conflict"} onClick={() => doSync()}>{id ? "Sinkronisasi" : "Sync"}</button>
-                <button type="button" className={big} disabled={busy} onClick={() => doSync("pull")}>Pull</button>
-                <button type="button" className={big} disabled={busy} onClick={() => doSync("push")}>Push</button>
+                <BusyButton className={primary} disabled={busy || conflict || sync?.state === "conflict"} onRun={() => doSync()}>{id ? "Sinkronisasi" : "Sync"}</BusyButton>
+                <BusyButton className={big} disabled={busy} onRun={() => doSync("pull")}>Pull</BusyButton>
+                <BusyButton className={big} disabled={busy} onRun={() => doSync("push")}>Push</BusyButton>
               </div>
               <dl className="space-y-1 text-sm text-umber">
                 <div><dt className="inline font-semibold text-ink">{id ? "Sinkronisasi" : "Sync"}:</dt> <dd className="inline">{id ? "memilih arah yang tepat secara otomatis (kirim atau ambil)." : "picks the right direction automatically (send or fetch)."}</dd></div>
@@ -293,7 +294,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
         <section className={`${card} lg:col-span-2`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className={h2}>{id ? "Perbandingan Drive vs perangkat ini" : "Drive vs this device"}</h2>
-            {connected && <button type="button" className={big} disabled={cmpBusy} onClick={() => void loadCompare()}>{cmpBusy ? (id ? "Membandingkan…" : "Comparing…") : id ? "Bandingkan ulang" : "Compare again"}</button>}
+            {connected && <BusyButton className={big} disabled={cmpBusy} onRun={loadCompare}>{id ? "Bandingkan ulang" : "Compare again"}</BusyButton>}
           </div>
           {!connected ? needConnect : cmpErr ? errBox(cmpErr) : !cmp ? <p className={note}>{id ? "Membandingkan…" : "Comparing…"}</p> : (
             <>
@@ -346,7 +347,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
           {!connected ? needConnect : (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <button type="button" className={primary} disabled={busy} onClick={() => act(id ? "Backup gagal" : "Backup failed", async () => { step(id ? "Mengemas data dan mengunggah ke Monetea/Backup…" : "Packing data and uploading to Monetea/Backup…"); const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</button>
+                <BusyButton className={primary} disabled={busy} onRun={() => act(id ? "Backup gagal" : "Backup failed", async () => { step(id ? "Mengemas data dan mengunggah ke Monetea/Backup…" : "Packing data and uploading to Monetea/Backup…"); const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</BusyButton>
                 <span className={note}>{last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</span>
               </div>
               <h3 className="pt-2 font-display text-lg font-bold">{id ? "Riwayat backup" : "Backup history"}</h3>
@@ -362,9 +363,9 @@ export function DrivePage({ lang }: { lang: Lang }) {
                       </div>
                       <p className="mt-0.5 break-all text-xs text-umber">{b.device ? `${b.device} · ` : ""}{b.name}</p>
                       <div className="mt-2 grid grid-cols-3 gap-2">
-                        <button type="button" className={mBtn} disabled={busy} onClick={() => downloadB(b)}>{id ? "Unduh" : "Download"}</button>
-                        <button type="button" className={mBtn} disabled={busy} onClick={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</button>
-                        <button type="button" className={`${mBtn} text-red-700`} disabled={busy} onClick={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</button>
+                        <BusyButton className={mBtn} disabled={busy} onRun={() => downloadB(b)}>{id ? "Unduh" : "Download"}</BusyButton>
+                        <BusyButton className={mBtn} disabled={busy} onRun={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</BusyButton>
+                        <BusyButton className={`${mBtn} text-red-700`} disabled={busy} onRun={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</BusyButton>
                       </div>
                     </li>
                   ))}
