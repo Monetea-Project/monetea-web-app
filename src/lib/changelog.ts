@@ -7,6 +7,36 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.7.0",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "📱",
+        title: { en: "Install it, use it offline", id: "Bisa dipasang dan dipakai tanpa internet" },
+        text: {
+          en: "The web version can now be added to your home screen. After the first visit it opens and records transactions without internet; Google Drive and market prices still need a connection.",
+          id: "Versi web kini bisa ditambahkan ke layar utama. Setelah kunjungan pertama, aplikasi bisa dibuka dan dipakai mencatat tanpa internet; Google Drive dan harga pasar tetap perlu koneksi.",
+        },
+      },
+      {
+        icon: "🌐",
+        title: { en: "Starts in your language", id: "Langsung dalam bahasamu" },
+        text: {
+          en: "The first time you open Monetea it follows your browser or Windows language. A language you already chose stays as it is.",
+          id: "Saat pertama dibuka, Monetea mengikuti bahasa browser atau Windows. Bahasa yang sudah kamu pilih tidak berubah.",
+        },
+      },
+      {
+        icon: "🛠",
+        title: { en: "Reloading keeps your place", id: "Muat ulang tidak lagi terlempar" },
+        text: {
+          en: "Reloading the web version no longer sends you back to the home screen before your vault has opened. Storage hints on phones now match how phones store data.",
+          id: "Memuat ulang versi web tidak lagi mengembalikanmu ke halaman awal sebelum vault terbuka. Petunjuk penyimpanan di HP juga sudah sesuai dengan cara HP menyimpan data.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.6.2",
     date: "2026-12-22",
     items: [
