@@ -23,10 +23,13 @@ const yml = dry ? "" : readFileSync(files[2], "utf8");
 if (!dry && (!yml.includes(`version: ${version}`) || !yml.includes(`url: ${exe}`))) throw new Error(`latest.yml tidak cocok dengan ${exe}`);
 
 // catatan rilis dari changelog.ts (ambil blok versi ini; teks Indonesia)
-const cl = readFileSync(path.join(root, "src/lib/changelog.ts"), "utf8");
+const cl = readFileSync(path.join(root, "src/lib/changelog.ts"), "utf8").replace(/\r\n/g, "\n");
 const start = cl.indexOf(`version: "${version}"`);
 if (start < 0) throw new Error(`Versi ${version} belum ada di src/lib/changelog.ts`);
-const next = cl.indexOf("version: \"", start + 10);
+// --since X.Y.Z = versi desktop terakhir yang terbit: versi web di antaranya ikut dirangkum
+const since = process.argv.includes("--since") ? process.argv[process.argv.indexOf("--since") + 1] : "";
+const next = cl.indexOf(since ? `version: "${since}"` : "version: \"", start + 10);
+if (since && next < 0) throw new Error(`Versi ${since} tidak ada di src/lib/changelog.ts`);
 const block = cl.slice(start, next < 0 ? undefined : next);
 const titles = [...block.matchAll(/title: \{ en: "[^"]*", id: "([^"]*)" \}/g)].map((m) => m[1]);
 const texts = [...block.matchAll(/\n\s*id: "((?:[^"\\]|\\.)*)",\n\s*\},/g)].map((m) => m[1].replace(/\\"/g, '"'));
