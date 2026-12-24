@@ -1,6 +1,6 @@
 // Uji murni usulan perubahan dari Claude (src/lib/changes.ts). Jalankan: npm run test:changes
 import { cleanFinance } from "../server/finance-clean.ts";
-import { applyOps, checkOps, describeOp, parseChangeFile, posNames, type ChangeOp } from "../src/lib/changes.ts";
+import { addId, readChangeText, applyOps, checkOps, describeOp, parseChangeFile, posNames, type ChangeOp } from "../src/lib/changes.ts";
 import type { FinanceTx } from "../src/lib/finance.ts";
 
 let pass = 0, fail = 0;
@@ -69,6 +69,19 @@ check("pratinjau memuat nama pos (pemasukan → ke BCA)", describeOp({ op: "addT
 check("pratinjau memuat nama pos (pengeluaran ← dari Jago)", describeOp({ op: "addTx", tx: { date: "2026-12-15", type: "out", amount: 500000, category: "Jajan", note: "", from: "P2" } }, txs, "id", names).includes("dari Jago"));
 check("pratinjau menandai pemasukan/pengeluaran tanpa pos", describeOp({ op: "addTx", tx: { date: "2026-12-15", type: "in", amount: 1, category: "Gaji", note: "" } }, txs, "id", names).includes("tanpa pos"));
 check("pratinjau tanpa peta pos memakai pid apa adanya", describeOp({ op: "addTx", tx: { date: "2026-12-15", type: "out", amount: 1, category: "X", note: "", from: "P2" } }, txs, "id").includes("dari P2"));
+
+// usulan yang sama tidak tercatat dua kali (id transaksi dihitung dari usulannya)
+const twice = [{ op: "addTx", tx: { date: "2026-12-14", type: "out", amount: 15000, category: "Kopi", note: "" } }, { op: "addTx", tx: { date: "2026-12-14", type: "out", amount: 15000, category: "Kopi", note: "" } }];
+const run = (list: FinanceTx[], changeId: string) => applyOps(list, checkOps(twice, list, { pids, changeId }).flatMap((c) => (c.op ? [c.op] : [])), { newId: () => "acak", now: () => "2026-12-15T00:00:00.000Z" });
+const once = run(txs, "usulan-1");
+check("dua transaksi kembar dalam satu usulan tetap dua", once.length === txs.length + 2 && new Set(once.map((t) => t.id)).size === once.length);
+check("usulan yang sama diterapkan lagi: ditolak semua", checkOps(twice, once, { pids, changeId: "usulan-1" }).every((c) => c.error?.startsWith("Sudah pernah")) && run(once, "usulan-1").length === once.length);
+check("usulan lain dengan isi sama tetap diterima", run(once, "usulan-2").length === once.length + 2);
+check("id dikenali setelah cleanFinance", cleanFinance({ transactions: once }).transactions.some((t) => t.id === addId("usulan-1", 0, twice[0].tx as never)));
+check("teks berpagar kode dan berkalimat terbaca", (readChangeText('Ini usulannya:\n```json\n{"app":"monetea"}\n```\nSemoga cocok.') as { app: string }).app === "monetea");
+const fails = (s: string) => { try { readChangeText(s); return false; } catch { return true; } };
+check("tanggal tidak nyata (bulan 13) ditolak tanpa menggagalkan yang lain", !!one({ op: "addTx", tx: { date: "2026-13-40", type: "out", amount: 1, category: "X" } }).error);
+check("teks kosong / terpotong ditolak", fails("") && fails("halo") && fails('{"app":"monetea","ops":[{"op"'));
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 if (fail) process.exit(1);

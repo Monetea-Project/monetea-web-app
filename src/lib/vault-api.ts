@@ -89,6 +89,9 @@ export const gdriveApi = {
   },
   applyChanges: (items: { fileId: string; indexes: number[] }[], dismiss: string[]) =>
     post<{ applied: number; sync: SyncResult | null; syncError?: string }>("/gdrive/changes/apply", { items, dismiss }),
+  /** Versi web: usulan Claude yang ditempel / dipilih sendiri (tanpa izin baca Drive). */
+  previewText: async (text: string, lang: string) => (await post<{ change: PendingChange }>("/gdrive/changes/text", { text, lang })).change,
+  applyText: (text: string, indexes: number[]) => post<{ applied: number; sync: SyncResult | null; syncError?: string }>("/gdrive/changes/text/apply", { text, indexes }),
   /** Folder sinkron di Drive yang bisa diambil jadi vault di perangkat ini (web: cache browser · desktop: folder pilihan). */
   remoteVaults: async (): Promise<RemoteVault[]> => {
     const j = (await (await fetch("/api/gdrive/remote/list")).json()) as Res<{ vaults: RemoteVault[] }>;

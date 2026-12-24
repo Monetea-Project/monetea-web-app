@@ -422,7 +422,7 @@ export async function gdriveChanges(lang: "id" | "en" = "id", base?: Record<stri
     const pf = parseChangeFile(raw);
     if (typeof pf === "string") { out.push({ fileId: f.id, name: f.name, id: "", note: "", createdAt: "", error: pf, items: [] }); continue; }
     if (pf.vault.toLowerCase() !== vaultName) continue; // untuk vault lain
-    const checks = checkOps(pf.ops, txs, { pids: posIds(data) });
+    const checks = checkOps(pf.ops, txs, { pids: posIds(data), changeId: pf.id });
     out.push({
       fileId: f.id, name: f.name, id: pf.id, note: pf.note, createdAt: pf.createdAt,
       items: checks.map((c) => ({ index: c.index, text: c.op ? describeOp(c.op, txs, lang, posNames(data.balances)) : `#${c.index + 1}`, ...(c.error ? { error: c.error } : {}) })),
@@ -448,7 +448,7 @@ export async function gdriveApplyChanges(approved: { fileId: string; indexes: nu
     if (typeof pf === "string") throw new Error(pf);
     if (pf.vault.toLowerCase() !== path.basename(vaultDir()).toLowerCase()) throw new Error("Berkas perubahan ini untuk vault lain.");
     const pick = new Set(a.indexes);
-    for (const c of checkOps(pf.ops, txs, { pids })) if (pick.has(c.index) && c.op) ops.push(c.op);
+    for (const c of checkOps(pf.ops, txs, { pids, changeId: pf.id })) if (pick.has(c.index) && c.op) ops.push(c.op);
     processed.push(a.fileId);
   }
   if (ops.length) {

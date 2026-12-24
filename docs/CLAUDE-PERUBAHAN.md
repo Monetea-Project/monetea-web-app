@@ -14,7 +14,7 @@ Claude **tidak mengedit data langsung** (konektor Drive menolak mengedit berkas 
 
 ## Menyiapkan (sekali)
 1. Monetea → **Backup ke Google Drive** → **Hubungkan**, dan setujui SEMUA izin (termasuk "lihat dan unduh berkas Google Drive"; dipakai hanya untuk menemukan `monetea-perubahan-*.json`). Bila sebelumnya sudah terhubung tanpa izin itu: **Putuskan**, lalu **Hubungkan** lagi.
-   - **Versi web:** hanya bisa bila memakai Client ID Google milik sendiri (build bawaan tidak meminta izin baca Drive). Login web berlaku ±1 jam.
+   - **Versi web:** tidak meminta izin baca Drive, jadi Pull tidak menemukan berkas usulan. Minta Claude menampilkan JSON-nya di chat, lalu tempel di halaman Google Drive → **Usulan dari Claude** (atau pilih berkasnya di sana).
 2. Tekan **Push** (atau **Sinkronisasi**) supaya data terbaru ada di `Monetea/Sync/<nama vault> Sync/finance.json`.
 3. Hubungkan konektor Google Drive di Claude (claude.ai atau Claude Code), lalu tempel instruksi di bawah ke Project/instruksi kustom Claude.
 
@@ -64,11 +64,12 @@ ATURAN
 - Kalau permintaan ambigu (tanggal, jumlah, atau pos tidak jelas), tanya dulu. Jangan menebak.
 
 SETELAH MEMBUAT BERKAS
+Tampilkan juga isi JSON yang sama di chat dalam satu blok kode, supaya pengguna versi web bisa menyalinnya.
 Sebutkan nama berkas dan ringkasan usulan ke pengguna, lalu katakan: "Buka Monetea → File → Backup ke Google Drive → Pull untuk menarik dan menyetujuinya."
 ```
 
 ## Batasan saat ini
 - Hanya transaksi (tambah/ubah/hapus). Anggaran, tagihan, kekayaan, dan tujuan belum bisa diusulkan.
-- Setiap berkas usulan hanya diproses sekali (dicatat per vault di perangkat ini).
+- Usulan yang sama tidak tercatat dua kali, walau diterapkan di perangkat lain: id transaksi baru dihitung dari `id` usulan dan isinya. Karena itu tiap usulan harus punya `id` sendiri.
 - Usulan yang tidak sah ditampilkan dengan alasannya dan tidak bisa diterapkan; yang lain tetap bisa.
 - Alternatif yang ditunda (Claude mengedit lewat Google Sheets): lihat RENCANA-CLAUDE-SHEETS.md.

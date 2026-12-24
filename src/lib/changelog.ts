@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.11.0",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "✦",
+        title: { en: "Claude's suggestions on the web", id: "Usulan Claude di versi web" },
+        text: {
+          en: "Paste Claude's suggested transactions, or choose the file, on the Google Drive page. You review the list first, and the same suggestion is never recorded twice.",
+          id: "Tempel usulan transaksi dari Claude, atau pilih berkasnya, di halaman Google Drive. Kamu periksa daftarnya dulu, dan usulan yang sama tidak tercatat dua kali.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.10.2",
     date: "2026-12-24",
     items: [

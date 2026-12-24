@@ -44,7 +44,7 @@ export async function runConnTest(d: ConnDeps): Promise<ConnCheck[]> {
   try {
     const s = await d.scopes();
     if (!s.write) out.push({ id: "scope", status: "fail", title: "Izin Google Drive", detail: "Izin menulis ke Drive (drive.file) belum disetujui, jadi Backup dan Push tidak bisa jalan. Putuskan sambungan, hubungkan lagi, lalu centang semua izin Google Drive." });
-    else if (!s.read && s.builtin) out.push({ id: "scope", status: "info", title: "Izin Google Drive", detail: "Izin menulis ada. Versi web memakai Client ID bawaan yang memang tidak meminta izin baca seluruh Drive, jadi usulan perubahan dari Claude hanya bisa dibaca di aplikasi desktop. Backup, Pull, dan Push tetap jalan." });
+    else if (!s.read && s.builtin) out.push({ id: "scope", status: "info", title: "Izin Google Drive", detail: "Izin menulis ada. Versi web memakai Client ID bawaan yang memang tidak meminta izin baca seluruh Drive, jadi usulan perubahan dari Claude tidak terbaca otomatis saat Pull. Tempel usulannya di kartu “Usulan dari Claude” di halaman ini. Backup, Pull, dan Push tetap jalan." });
     else if (!s.read) out.push({ id: "scope", status: "warn", title: "Izin Google Drive", detail: "Izin menulis ada. Izin membaca seluruh Drive (drive.readonly) belum disetujui, jadi usulan perubahan dari Claude tidak bisa dibaca. Backup, Pull, dan Push tetap jalan." });
     else out.push({ id: "scope", status: "ok", title: "Izin Google Drive", detail: "Izin menulis (drive.file) dan membaca (drive.readonly) sudah disetujui." });
   } catch (e) { out.push({ id: "scope", status: "warn", title: "Izin Google Drive", detail: `Izin tidak bisa diperiksa. ${msg(e)}` }); }

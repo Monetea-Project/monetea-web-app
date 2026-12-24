@@ -1,7 +1,7 @@
 import JSZip from "jszip";
 import { BRAND } from "@/lib/brand";
 import { explainDriveError, networkError, type DriveErrorBody } from "@/lib/drive-error";
-import { applyOps, checkOps, CHANGE_FILE_PREFIX, describeOp, parseChangeFile, posNames, type ChangeOp } from "@/lib/changes";
+import { applyOps, checkOps, CHANGE_FILE_PREFIX, describeOp, parseChangeFile, posNames, readChangeText, type ChangeOp } from "@/lib/changes";
 import type { FinanceTx } from "@/lib/finance";
 import { compareVault, decideSync, diffFinance, vaultBackups, type BackupFile, type ConnCheck, type FinanceDiff, type RemoteInfo, type SyncChoice, type SyncLink, type SyncResult, type SyncStatus, type VaultCompare } from "@/lib/sync";
 import { CAPS, runConnTest, writeCaps, type WriteCaps } from "@/lib/drive-checks";
@@ -395,6 +395,8 @@ export async function gdriveRoute(p: string, method: string, body: any): Promise
     const dismiss = ((body?.dismiss ?? []) as unknown[]).filter((x): x is string => typeof x === "string");
     return { ok: true, ...(await applyChanges(items, dismiss)) };
   }
+  if (p === "/gdrive/changes/text" && method === "POST") return { ok: true, change: await previewText(String(body?.text ?? ""), body?.lang === "en" ? "en" : "id") };
+  if (p === "/gdrive/changes/text/apply" && method === "POST") return { ok: true, ...(await applyText(String(body?.text ?? ""), ((body?.indexes ?? []) as unknown[]).filter((n): n is number => Number.isInteger(n)))) };
   if (p === "/gdrive/snapshot" && method === "POST") { await setSnapshot(body?.on === true); return { ok: true }; }
   if (p === "/gdrive/disconnect" && method === "POST") { await disconnect(); return { ok: true }; }
   if (p === "/gdrive/backups" && method === "GET") return { ok: true, backups: await backups() };
@@ -458,7 +460,7 @@ export async function listChanges(lang: "id" | "en" = "id", base?: Record<string
     const pf = parseChangeFile(raw);
     if (typeof pf === "string") { out.push({ fileId: f.id, name: f.name, id: "", note: "", createdAt: "", error: pf, items: [] }); continue; }
     if (pf.vault.toLowerCase() !== currentVaultName().toLowerCase()) continue; // untuk vault lain
-    const checks = checkOps(pf.ops, txs, { pids: posIds(data) });
+    const checks = checkOps(pf.ops, txs, { pids: posIds(data), changeId: pf.id });
     out.push({ fileId: f.id, name: f.name, id: pf.id, note: pf.note, createdAt: pf.createdAt, items: checks.map((c) => ({ index: c.index, text: c.op ? describeOp(c.op, txs, lang, posNames(data.balances)) : `#${c.index + 1}`, ...(c.error ? { error: c.error } : {}) })) });
   }
   return out;
@@ -479,19 +481,47 @@ export async function applyChanges(approved: { fileId: string; indexes: number[]
     if (typeof pf === "string") throw new Error(pf);
     if (pf.vault.toLowerCase() !== currentVaultName().toLowerCase()) throw new Error("Berkas perubahan ini untuk vault lain.");
     const pick = new Set(a.indexes);
-    for (const c of checkOps(pf.ops, txs, { pids })) if (pick.has(c.index) && c.op) ops.push(c.op);
+    for (const c of checkOps(pf.ops, txs, { pids, changeId: pf.id })) if (pick.has(c.index) && c.op) ops.push(c.op);
     processed.push(a.fileId);
   }
-  if (ops.length) {
-    const bad = checkOps(ops, txs, { pids }).find((c) => c.error);
-    if (bad) throw new Error(`Usulan bertabrakan: ${bad.error}`);
-    await backupNow(); // pengaman: data lokal tersimpan di folder backup sebelum diubah
-    const next = applyOps(txs, ops, { newId: () => crypto.randomUUID().slice(0, 12), now: () => new Date().toISOString() });
-    await writeFinanceRaw({ ...data, transactions: next });
-  }
+  if (ops.length) await writeOps(data, txs, ops);
   await markApplied(processed);
-  if (!ops.length) return { applied: 0, sync: null };
-  try { return { applied: ops.length, sync: await sync() }; } catch (e) { return { applied: ops.length, sync: null, syncError: e instanceof Error ? e.message : String(e) }; }
+  return afterOps(ops.length);
+}
+
+async function writeOps(data: Record<string, unknown>, txs: FinanceTx[], ops: ChangeOp[]): Promise<void> {
+  const bad = checkOps(ops, txs, { pids: posIds(data) }).find((c) => c.error);
+  if (bad) throw new Error(`Usulan bertabrakan: ${bad.error}`);
+  await backupNow(); // pengaman: data lokal tersimpan di folder backup sebelum diubah
+  const next = applyOps(txs, ops, { newId: () => crypto.randomUUID().slice(0, 12), now: () => new Date().toISOString() });
+  await writeFinanceRaw({ ...data, transactions: next });
+}
+async function afterOps(n: number): Promise<{ applied: number; sync: SyncResult | null; syncError?: string }> {
+  if (!n) return { applied: 0, sync: null };
+  try { return { applied: n, sync: await sync() }; } catch (e) { return { applied: n, sync: null, syncError: e instanceof Error ? e.message : String(e) }; }
+}
+
+// ── Usulan yang DITEMPEL atau dipilih sendiri oleh pengguna: tidak butuh izin baca Drive, jadi jalan juga dengan Client ID bawaan ──
+async function openText(input: string) {
+  const st = (await guardDevice()) ?? (await syncStatus()); // data harus terbaru, supaya usulan diperiksa terhadap data yang benar
+  if (st.state === "remote" || st.state === "conflict") throw new Error("Drive punya data yang lebih baru atau berbeda. Lakukan Pull dulu, lalu periksa usulannya lagi.");
+  const pf = parseChangeFile(readChangeText(input));
+  if (typeof pf === "string") throw new Error(pf);
+  if (pf.vault.toLowerCase() !== currentVaultName().toLowerCase()) throw new Error(`Usulan ini untuk vault “${pf.vault}”, sedangkan yang terbuka “${currentVaultName()}”.`);
+  const data = await readFinanceRaw();
+  const txs = (Array.isArray(data.transactions) ? data.transactions : []) as FinanceTx[];
+  return { pf, data, txs, checks: checkOps(pf.ops, txs, { pids: posIds(data), changeId: pf.id }) };
+}
+export async function previewText(input: string, lang: "id" | "en"): Promise<PendingChange> {
+  const { pf, data, txs, checks } = await openText(input);
+  return { fileId: "", name: "", id: pf.id, note: pf.note, createdAt: pf.createdAt, items: checks.map((c) => ({ index: c.index, text: c.op ? describeOp(c.op, txs, lang, posNames(data.balances)) : `#${c.index + 1}`, ...(c.error ? { error: c.error } : {}) })) };
+}
+export async function applyText(input: string, indexes: number[]): Promise<{ applied: number; sync: SyncResult | null; syncError?: string }> {
+  const { data, txs, checks } = await openText(input);
+  const ops = checks.filter((c) => c.op && indexes.includes(c.index)).map((c) => c.op!);
+  if (ops.length !== indexes.length) throw new Error("Data berubah sejak usulan diperiksa. Periksa usulannya sekali lagi.");
+  if (ops.length) await writeOps(data, txs, ops);
+  return afterOps(ops.length);
 }
 
 /** Unggah/perbarui snapshot teks (untuk dibaca Claude). Tanpa token dan pengaturan. */

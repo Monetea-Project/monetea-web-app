@@ -10,7 +10,7 @@ export type TxDraft = { date: string; type: "in" | "out" | "transfer"; amount: n
 export type TxPatch = Partial<TxDraft>;
 
 export type ChangeOp =
-  | { op: "addTx"; tx: TxDraft }
+  | { op: "addTx"; tx: TxDraft; /** id transaksi tetap (addId) bila berasal dari berkas usulan */ id?: string }
   | { op: "updateTx"; id: string; set: TxPatch }
   | { op: "deleteTx"; id: string };
 
@@ -24,7 +24,7 @@ export const MAX_OPS = 200;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const TYPES = ["in", "out", "transfer"] as const;
-const validDay = (s: unknown): s is string => typeof s === "string" && DAY.test(s) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s;
+const validDay = (s: unknown): s is string => typeof s === "string" && DAY.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`)) && new Date(`${s}T00:00:00Z`).toISOString().slice(0, 10) === s; // bulan 13 → NaN, dan toISOString akan melempar galat
 const validAmount = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0 && n < 1e13;
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
@@ -45,7 +45,33 @@ export function parseChangeFile(raw: unknown): ChangeFile | string {
   };
 }
 
+/**
+ * Id transaksi baru dihitung dari usulannya sendiri, bukan acak: usulan yang sama yang diterapkan lagi (di perangkat lain, atau ditempel ulang)
+ * menghasilkan id yang sama, jadi dikenali dan tidak tercatat dua kali.
+ */
+export function addId(changeId: string, index: number, tx: TxDraft): string {
+  const s = JSON.stringify([changeId, index, tx.date, tx.type, tx.amount, tx.category, tx.note, tx.from ?? "", tx.to ?? ""]);
+  const hash = (seed: number) => {
+    let h = 0x811c9dc5 ^ seed;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
+    h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+    return ((h ^ (h >>> 13)) >>> 0).toString(16).padStart(8, "0");
+  };
+  return `cl${hash(1)}${hash(0x5bd1e995)}`.slice(0, 12);
+}
+
+/** Teks usulan yang ditempel atau dari berkas → JSON. Pagar kode dan kalimat di sekelilingnya diabaikan. */
+export function readChangeText(input: string): unknown {
+  if (input.length > 500_000) throw new Error("Usulan terlalu besar.");
+  const a = input.indexOf("{");
+  const b = input.lastIndexOf("}");
+  if (a < 0 || b < a) throw new Error("Teks ini bukan usulan Monetea: tidak ada JSON di dalamnya.");
+  try { return JSON.parse(input.slice(a, b + 1)); } catch { throw new Error("Usulan tidak terbaca. Kemungkinan ada bagian yang terpotong saat disalin; salin ulang seluruhnya."); }
+}
+
 export type CheckCtx = {
+  /** id berkas usulan; bila diberikan, addTx yang sudah pernah diterapkan ditolak */
+  changeId?: string;
   /** pid pos Wealth yang ada; bila diberikan, from/to harus salah satunya */
   pids?: ReadonlySet<string>;
 };
@@ -89,7 +115,12 @@ export function checkOps(rawOps: unknown[], txs: readonly FinanceTx[], ctx: Chec
         ...(text(raw.tx.to, 40) ? { to: text(raw.tx.to, 40) } : {}),
       };
       const p = txProblem(tx, ctx);
-      return p ? bad(p) : { index, raw, op: { op: "addTx", tx: { ...tx, amount: Math.round(tx.amount) } } };
+      if (p) return bad(p);
+      tx.amount = Math.round(tx.amount);
+      if (ctx.changeId === undefined) return { index, raw, op: { op: "addTx", tx } };
+      const id = addId(ctx.changeId, index, tx);
+      if (byId.has(id)) return bad(`Sudah pernah diterapkan: ${tx.category} ${tx.amount} (${tx.date}).`);
+      return { index, raw, op: { op: "addTx", tx, id } };
     }
     if (raw.op === "updateTx" || raw.op === "deleteTx") {
       const id = typeof raw.id === "string" ? raw.id : "";
@@ -127,7 +158,8 @@ export function applyOps(txs: readonly FinanceTx[], ops: readonly ChangeOp[], ct
   for (const o of ops) {
     if (o.op === "addTx") {
       const { from, to, ...rest } = o.tx;
-      out.push({ id: ctx.newId(), ts: ctx.now(), ...rest, ...(from ? { from } : {}), ...(to ? { to } : {}) });
+      if (o.id && out.some((t) => t.id === o.id)) continue; // usulan yang sama dari dua berkas
+      out.push({ id: o.id ?? ctx.newId(), ts: ctx.now(), ...rest, ...(from ? { from } : {}), ...(to ? { to } : {}) });
     } else if (o.op === "deleteTx") {
       out = out.filter((t) => t.id !== o.id);
     } else {

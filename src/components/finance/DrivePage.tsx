@@ -30,6 +30,8 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const [cmpErr, setCmpErr] = useState("");
   const [cmpBusy, setCmpBusy] = useState(false);
   const [txOpen, setTxOpen] = useState(false);
+  const [claudeText, setClaudeText] = useState("");
+  const claudeFile = useRef<HTMLInputElement>(null);
   const [fixOpen, setFixOpen] = useState<{ fix: Fix; detail: string } | null>(null);
   // proses yang sedang berjalan (Sinkronisasi/Pull/Push/Backup/…) → panel progres di kartu Sinkronisasi; done = hasil terakhir saat diam
   const [job, setJob] = useState<{ label: string; step: string; t0: number } | null>(null);
@@ -168,6 +170,27 @@ export function DrivePage({ lang }: { lang: Lang }) {
     }
     return { kind: "ok", title: id ? "Sudah sinkron" : "Already in sync", body: id ? "Data di perangkat ini dan di Google Drive sudah sama. Tidak ada yang perlu dikirim atau diambil." : "This device and Google Drive already match. Nothing to send or fetch." };
   });
+  // Usulan Claude di versi web: ditempel atau dipilih sendiri, karena client bawaan tidak bisa mencari berkasnya di Drive
+  const checkClaude = (text: string) => act(id ? "Usulan gagal" : "Suggestions failed", async (): Promise<Result | void> => {
+    step(id ? "Memeriksa usulan…" : "Checking the suggestions…");
+    const c = await gdriveApi.previewText(text, lang);
+    const good = c.items.filter((i) => !i.error);
+    const lines = (a: string[]) => a.map((x) => `• ${x}`).join("\n");
+    const bad = c.items.filter((i) => i.error).map((i) => `${i.text}: ${i.error}`);
+    const badText = bad.length ? `\n\n${id ? `Tidak bisa diterapkan (${bad.length})` : `Can't be applied (${bad.length})`}:\n${lines(bad)}` : "";
+    if (!good.length) return { kind: "warn", title: id ? "Tidak ada yang diterapkan" : "Nothing applied", body: badText.trim() };
+    asking();
+    if (!(await ask({ title: id ? `Terapkan ${good.length} usulan?` : `Apply ${good.length} suggestion${good.length > 1 ? "s" : ""}?`, body: `${c.note ? `${c.note}\n\n` : ""}${lines(good.map((i) => i.text))}${badText}\n\n${id ? "Data sekarang dibackup dulu ke Drive." : "Current data is backed up to Drive first."}`, yes: id ? "Terapkan" : "Apply" }))) return;
+    step(id ? "Membackup data, lalu menerapkan usulan…" : "Backing up, then applying…");
+    const r = await gdriveApi.applyText(text, good.map((i) => i.index));
+    setClaudeText("");
+    const problem = !!r.syncError || r.sync?.action === "conflict";
+    return {
+      kind: problem ? "warn" : "ok", reload: true,
+      title: problem ? (id ? "Diterapkan, belum terkirim" : "Applied, not sent yet") : id ? "Usulan diterapkan" : "Suggestions applied",
+      body: `${id ? `${r.applied} usulan Claude diterapkan di perangkat ini` : `${r.applied} Claude suggestion${r.applied > 1 ? "s" : ""} applied on this device`}${problem ? (id ? ", tetapi belum terkirim ke Drive. Lakukan Push nanti." : ", but not sent to Drive yet. Push later.") : id ? " dan dikirim ke Drive." : " and sent to Drive."}${r.syncError ? `\n\n${id ? "Penyebab" : "Cause"}: ${r.syncError}` : ""}${reloadNote}`,
+    };
+  });
   const syncText = !sync ? "" : {
     unlinked: id ? "Belum ada data vault ini di Drive. Sinkronkan untuk mengunggah." : "This vault isn't on Drive yet. Sync to upload it.",
     synced: id ? "Sudah sinkron dengan Drive." : "In sync with Drive.",
@@ -292,6 +315,20 @@ export function DrivePage({ lang }: { lang: Lang }) {
             </>
           )}
         </section>
+
+        {/* 2b. Usulan Claude (web) */}
+        {isWeb && connected && (
+          <section className={`${card} lg:col-span-2`}>
+            <h2 className={h2}>{id ? "Usulan dari Claude" : "Suggestions from Claude"}</h2>
+            <p className={note}>{id ? "Minta Claude menampilkan usulannya sebagai JSON di chat, salin, lalu tempel di sini. Bisa juga memilih berkas monetea-perubahan-….json. Kamu melihat daftarnya dulu sebelum ada yang diubah." : "Ask Claude to show its suggestions as JSON in the chat, copy, then paste here. You can also choose the monetea-perubahan-….json file. You see the list before anything changes."}</p>
+            <textarea aria-label={id ? "Teks usulan" : "Suggestion text"} rows={4} spellCheck={false} autoCapitalize="off" autoCorrect="off" className="block w-full border border-fog bg-paper px-3 py-2 font-mono text-sm max-md:text-base" placeholder='{ "app": "monetea", … }' value={claudeText} onChange={(e) => setClaudeText(e.target.value)} />
+            <input ref={claudeFile} type="file" accept=".json,.txt,application/json,text/plain" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void f.text().then((x) => { setClaudeText(x); return checkClaude(x); }); }} />
+            <div className="flex flex-wrap gap-2">
+              <BusyButton className={primary} disabled={busy || !claudeText.trim()} onRun={() => checkClaude(claudeText)}>{id ? "Periksa usulan" : "Check suggestions"}</BusyButton>
+              <button type="button" className={big} disabled={busy} onClick={() => claudeFile.current?.click()}>{id ? "Pilih berkas" : "Choose file"}</button>
+            </div>
+          </section>
+        )}
 
         {/* 3. Perbandingan */}
         <section className={`${card} lg:col-span-2`}>
