@@ -113,7 +113,7 @@ async function writeMarker(dir: Dir, name: string) {
 
 // ── vault aktif ──
 let current: (VaultInfo & { dir: Dir }) | null = null;
-let booted = false;
+let boot: Promise<void> | null = null;
 const vault = (): Dir => { if (!current) throw fail("Belum ada vault yang dibuka.", true); return current.dir; };
 
 async function remember(v: VaultInfo) {
@@ -169,16 +169,19 @@ async function deviceVaults(): Promise<{ path: string; name: string }[]> {
   return out;
 }
 
+/** Buka vault terakhir, sekali per muat halaman. Semua panggilan API menunggunya: tanpa itu, muat ulang di Dasbor meminta
+ *  data sebelum vault terbuka dan pengguna terlempar ke halaman awal. */
+export const autoOpen = () => (boot ??= (async () => {
+  const c = await readConfig();
+  // buka otomatis hanya bila izin folder masih berlaku (tanpa jendela izin; yang belum → klik di daftar terakhir)
+  // ?home=1 / ?device=1 di alamat: lewati buka-otomatis supaya selalu berhenti di halaman awal (memudahkan memilih vault saat uji)
+  const skip = typeof location !== "undefined" && ["home", "device"].some((k) => new URLSearchParams(location.search).has(k));
+  const h = c.autoOpenLast && !skip && c.recent[0] ? await getHandle(c.recent[0].path) : null;
+  if (h && (await permit(h, false))) await openVault(c.recent[0].path, false);
+})().catch(() => {}));
+
 async function state() {
   const c = await readConfig();
-  if (!booted) {
-    booted = true;
-    // buka otomatis hanya bila izin folder masih berlaku (tanpa jendela izin; yang belum → klik di daftar terakhir)
-    // ?home=1 / ?device=1 di alamat: lewati buka-otomatis supaya selalu berhenti di halaman awal (memudahkan memilih vault saat uji)
-    const skip = typeof location !== "undefined" && ["home", "device"].some((k) => new URLSearchParams(location.search).has(k));
-    const h = c.autoOpenLast && !skip && c.recent[0] ? await getHandle(c.recent[0].path) : null;
-    if (h && (await permit(h, false))) await openVault(c.recent[0].path, false).catch(() => {});
-  }
   return {
     current: current ? { id: current.id, name: current.name, path: current.path } : null,
     autoOpenLast: c.autoOpenLast, renameNotice: false,

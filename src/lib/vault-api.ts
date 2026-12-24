@@ -123,6 +123,8 @@ export const gdriveApi = {
 
 /** Versi web (`vite --mode web`): server lokal diganti src/web/api.ts, vault dibaca lewat File System Access API. */
 export const isWeb = import.meta.env.MODE === "web";
+/** Browser tanpa pemilih folder (HP): vault disimpan di dalam browser, bukan di folder. */
+export const isBrowserStorage = isWeb && !("showDirectoryPicker" in window);
 
 // ── jembatan desktop: hanya ada di aplikasi Electron ──
 type Bridge = { pickFolder: (title?: string) => Promise<string | null>; revealFolder: (dir: string) => Promise<void>; setTitleBar?: (theme: "light" | "dark") => Promise<void> };

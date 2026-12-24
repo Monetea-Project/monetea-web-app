@@ -7,7 +7,7 @@ import { LANG_NAMES, UI_LANGS } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/meta";
 import { useTheme } from "@/lib/theme";
 import { DriveImport } from "@/components/DriveImport";
-import { desktop, isWeb, vaultApi, type VaultState } from "@/lib/vault-api";
+import { desktop, isBrowserStorage, isWeb, vaultApi, type VaultState } from "@/lib/vault-api";
 
 // Halaman UTAMA (sebelum Dasbor): pilih / buat / pulihkan VAULT. Satu vault = satu folder berisi semua data satu buku
 // keuangan (lihat server/vault.ts) → backup cukup menyalin folder itu. Vault terakhir bisa dibuka otomatis.
@@ -19,10 +19,12 @@ const UI = {
   start: { en: "Start", id: "Mulai" },
   create: { en: "Create new vault", id: "Buat vault baru" },
   createHint: { en: "An empty book in a new folder", id: "Buku kosong di folder baru" },
+  createHintDevice: { en: "An empty book on this device", id: "Buku kosong di perangkat ini" },
   open: { en: "Open vault", id: "Buka vault" },
-  openHint: { en: "A vault folder already on this computer", id: "Folder vault yang sudah ada di komputer ini" },
+  openHint: { en: "A vault folder already on this device", id: "Folder vault yang sudah ada di perangkat ini" },
+  openHintDevice: { en: "Pick one under Recent", id: "Pilih dari daftar Terakhir dibuka" },
   restore: { en: "Restore from backup", id: "Pulihkan dari backup" },
-  restoreHint: { en: "From a .zip made with File → Back up vault", id: "Dari .zip hasil File → Backup vault" },
+  restoreHint: { en: "From a vault backup file (.zip)", id: "Dari berkas backup vault (.zip)" },
   recent: { en: "Recent", id: "Terakhir dibuka" },
   noRecent: { en: "No vault yet. Create one to start.", id: "Belum ada vault. Buat satu untuk mulai." },
   missing: { en: "folder not found", id: "folder tidak ditemukan" },
@@ -44,6 +46,10 @@ const UI = {
   backupTip: {
     en: "Back up: copy the vault folder, or use File → Back up vault (.zip). A vault inside Google Drive / OneDrive is backed up automatically — just don't open it on two computers at once.",
     id: "Backup: salin folder vault, atau pakai File → Backup vault (.zip). Vault di dalam Google Drive / OneDrive ikut ter-backup otomatis — asal tidak dibuka di dua komputer sekaligus.",
+  },
+  backupTipDevice: {
+    en: "This vault is stored inside your browser. Clearing browser data deletes it, so back it up regularly: Profile → Storage → Back up vault (.zip), or connect Google Drive.",
+    id: "Vault disimpan di dalam browser ini. Menghapus data browser ikut menghapusnya, jadi cadangkan berkala: Profil → Penyimpanan → Backup vault (.zip), atau hubungkan Google Drive.",
   },
   theme: { en: "Theme", id: "Tema" },
   whatsNew: { en: "What's new", id: "Yang baru" },
@@ -132,8 +138,8 @@ export default function HomePage() {
           <section>
             <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-umber">{L(UI.start)}</h2>
             <div className="space-y-1">
-              <Action icon="+" title={L(UI.create)} hint={L(UI.createHint)} active={panel === "create"} onClick={() => show(panel === "create" ? null : "create")} />
-              <Action icon="▸" title={L(UI.open)} hint={L(UI.openHint)} active={panel === "open"} onClick={() => { setErr(""); void openVault(); }} />
+              <Action icon="+" title={L(UI.create)} hint={L(isBrowserStorage ? UI.createHintDevice : UI.createHint)} active={panel === "create"} onClick={() => show(panel === "create" ? null : "create")} />
+              <Action icon="▸" title={L(UI.open)} hint={L(isBrowserStorage ? UI.openHintDevice : UI.openHint)} active={panel === "open"} onClick={() => { setErr(""); void openVault(); }} />
               <Action icon="↺" title={L(UI.restore)} hint={L(UI.restoreHint)} active={panel === "restore"} onClick={() => show(panel === "restore" ? null : "restore")} />
               {/* web: ke cache browser · desktop: ke folder pilihan (nama & lokasi di dalam panelnya) */}
               <DriveImport lang={lang} busy={busy} onError={setErr} onDone={() => navigate("/finance")} defaultParent={st?.defaultParent} sep={sep} />
@@ -265,7 +271,7 @@ export default function HomePage() {
           )}
         </section>
 
-        <p className="mt-10 border border-fog p-4 text-sm text-umber">{L(UI.backupTip)}</p>
+        <p className="mt-10 border border-fog p-4 text-sm text-umber">{L(isBrowserStorage ? UI.backupTipDevice : UI.backupTip)}</p>
       </main>
     </div>
   );

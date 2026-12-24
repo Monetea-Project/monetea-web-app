@@ -1,7 +1,9 @@
 import { fileURLToPath, URL } from "node:url";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { defineConfig, type Plugin } from "vite";
 import { financeApi } from "./server/api.ts";
 import { CHANGELOG } from "./src/lib/changelog.ts";
@@ -19,12 +21,53 @@ const versionFile = (): Plugin => ({
   },
 });
 
+/** Versi web: bisa dipasang ke layar utama (manifest) dan dibuka tanpa internet (sw.js, lihat src/web/sw.js). */
+const installable = (): Plugin => {
+  let base = "/";
+  return {
+    name: "monetea-installable",
+    apply: "build",
+    configResolved(c) { base = c.base; },
+    transformIndexHtml: () => [
+      { tag: "link", attrs: { rel: "manifest", href: `${base}manifest.webmanifest` }, injectTo: "head" },
+      { tag: "meta", attrs: { name: "theme-color", content: "#181818" }, injectTo: "head" },
+    ],
+    generateBundle() {
+      this.emitFile({
+        type: "asset",
+        fileName: "manifest.webmanifest",
+        source: JSON.stringify({
+          name: "Monetea", short_name: "Monetea", lang: "id",
+          description: "Catat keuangan pribadi, tersimpan di perangkatmu sendiri.",
+          id: "./", start_url: "./", scope: "./", display: "standalone",
+          background_color: "#181818", theme_color: "#181818",
+          icons: [
+            { src: "logo-512.png", sizes: "512x512", type: "image/png" },
+            { src: "logo-192.png", sizes: "192x192", type: "image/png" },
+            { src: "logo-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          ],
+        }),
+      });
+    },
+    // sesudah semua berkas tertulis: daftar yang disimpan untuk dipakai tanpa internet = kode, gaya, dan huruf Latin
+    writeBundle({ dir }) {
+      const out = dir ?? "dist-web";
+      const assets = readdirSync(join(out, "assets")).filter((f) => /\.(js|css)$/.test(f) || /^google-sans-latin-\d+-normal.*\.woff2$/.test(f));
+      const files = ["index.html", "manifest.webmanifest", "logo.svg", "favicon.ico", "logo-192.png", ...assets.map((f) => `assets/${f}`)];
+      const template = readFileSync(new URL("./src/web/sw.js", import.meta.url), "utf8");
+      const hash = createHash("sha256").update(template);
+      for (const f of files) hash.update(f).update(readFileSync(join(out, f)));
+      writeFileSync(join(out, "sw.js"), template.replace("__VERSI__", hash.digest("hex").slice(0, 12)).replace("= __BERKAS__", `= ${JSON.stringify(files)}`));
+    },
+  };
+};
+
 // API (baca/tulis data/finance.json + ekspor) dipasang sebagai plugin Vite di `npm run dev` DAN `npm start` (preview).
 // Server terkunci ke localhost: data keuangan tidak diekspos ke jaringan.
 // Mode "web" (`npm run dev:web` / `npm run build:web`): tanpa server lokal; semua panggilan /api dijawab di browser (src/web/).
 // Alamat dasar bisa diganti saat build, mis. VITE_BASE=/monetea-web-app/ untuk GitHub Pages di subfolder.
 export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), ...(mode === "web" ? [versionFile()] : [financeApi()])],
+  plugins: [react(), tailwindcss(), ...(mode === "web" ? [versionFile(), installable()] : [financeApi()])],
   // versi aplikasi yang sedang berjalan (pembanding pop-up update versi web)
   define: { __APP_VERSION__: JSON.stringify(VERSION) },
   ...(mode === "web" ? { base: process.env.VITE_BASE ?? "/", build: { outDir: "dist-web", target: "es2022" } } : {}),

@@ -8,7 +8,8 @@ import HomePage from "@/pages/HomePage";
 export function App() {
   return (
     <LangProvider>
-      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, "")}>
+      {/* garis miring di akhir BASE_URL dipertahankan: alamat halaman awal harus tetap di dalam cakupan sw.js & manifest */}
+      <BrowserRouter basename={import.meta.env.BASE_URL}>
         <Routes>
           {/* halaman utama: pilih / buat / pulihkan vault (langsung ke Dasbor bila vault terakhir sudah terbuka otomatis) */}
           <Route path="/" element={<HomePage />} />

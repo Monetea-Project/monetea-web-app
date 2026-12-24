@@ -3,12 +3,14 @@ import { DEFAULT_LANG, DICT, LANG_HTML, UI_LANGS, pick, type DictKey, type Lang,
 import { LangContext, useLang } from "./lang-context";
 
 const KEY = "finance-lang";
+const known = (v: string | null | undefined) => UI_LANGS.find((l) => l === v);
+/** Pertama kali dibuka: bahasa browser / Windows yang paling disukai dan tersedia di aplikasi. */
+const deviceLang = (): Lang => navigator.languages.map((l) => known(l.slice(0, 2).toLowerCase())).find(Boolean) ?? DEFAULT_LANG;
 const initial = (): Lang => {
   try {
-    const v = localStorage.getItem(KEY);
-    return (UI_LANGS as readonly string[]).includes(v ?? "") ? (v as Lang) : DEFAULT_LANG;
+    return known(localStorage.getItem(KEY)) ?? deviceLang();
   } catch {
-    return DEFAULT_LANG;
+    return deviceLang();
   }
 };
 

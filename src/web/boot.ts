@@ -1,4 +1,4 @@
-import { hooks, pickFolder, webApi } from "./api";
+import { autoOpen, hooks, pickFolder, webApi } from "./api";
 import { autoDaily, gdriveRoute } from "./gdrive";
 
 // Pasang "server" versi web: panggilan fetch("/api/…") dijawab di browser (src/web/api.ts), dan jembatan
@@ -11,6 +11,7 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   if (u.origin !== location.origin || !u.pathname.startsWith("/api/")) return orig(input, init);
   let body: unknown = null;
   if (typeof init?.body === "string") { try { body = JSON.parse(init.body); } catch { body = null; } }
+  await autoOpen();
   if (u.pathname.startsWith("/api/gdrive/")) {
     let r: unknown;
     try { r = await gdriveRoute(u.pathname.slice(4), (init?.method ?? "GET").toUpperCase(), body ?? Object.fromEntries(u.searchParams)); } catch (e) { r = { ok: false, message: e instanceof Error ? e.message : String(e) }; }
@@ -19,6 +20,11 @@ window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
   }
   return webApi(u.pathname.slice(4), (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase(), body, u.searchParams);
 };
+
+// Bisa dibuka tanpa internet (lihat src/web/sw.js). Gagal mendaftar tidak apa-apa: aplikasi tetap jalan saat online.
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {});
+}
 
 hooks.saved = () => void autoDaily();
 (globalThis as { monetea?: unknown }).monetea = { pickFolder, revealFolder: async () => {} };

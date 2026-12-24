@@ -16,6 +16,7 @@
     "test:changes": "rolldown scripts/test-changes.ts -p node -f esm -o node_modules/.cache/test-changes.mjs && node node_modules/.cache/test-changes.mjs",
     "test:idbfs": "rolldown scripts/test-idbfs.ts -p node -f esm -o node_modules/.cache/test-idbfs.mjs && node node_modules/.cache/test-idbfs.mjs",
     "test:gdrive": "rolldown scripts/test-gdrive-sync.ts -p node -f esm -o node_modules/.cache/test-gdrive-sync.mjs && node node_modules/.cache/test-gdrive-sync.mjs",
+    "e2e:web": "node scripts/e2e-web.mjs",
     "test:finance": "rolldown scripts/test-finance-credit.ts -p node -f esm -o node_modules/.cache/test-finance-credit.mjs && node node_modules/.cache/test-finance-credit.mjs",
     "build:electron": "rolldown electron/main.ts -p node -f cjs -o electron/dist/main.cjs --external electron --external exceljs --external pdfkit --external electron-updater && rolldown electron/preload.ts -p node -f cjs -o electron/dist/preload.cjs --external electron",
     "app": "npm run build && npm run build:electron && electron .",

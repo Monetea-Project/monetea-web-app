@@ -14,11 +14,12 @@ Vite + React 19 + TypeScript + Tailwind v4, dibungkus Electron untuk Windows.
 - `npm run build` lalu `npm start` — versi produksi, tetap lokal (API dilayani plugin Vite preview)
 - `npm run app` — jalankan versi desktop (Electron); `npm run dist` — buat installer `Monetea Setup x.y.z.exe`
 - `npm run typecheck`, `npm run test:finance`
+- `npm run e2e:web` — tes versi web di browser (buat vault, catat, tanpa internet, backup, pulihkan)
 
 ## Struktur
 - `src/pages/HomePage.tsx` — halaman utama (pilih / buat / pulihkan vault); `FinancePage.tsx` — antarmuka utama
 - `src/lib/brand.ts` — nama aplikasi dan tagline (satu tempat)
-- `src/lib/finance*.ts` — logika murni (hitungan, utang/cicilan, ekspor); `src/lib/i18n.ts` — kamus `fin.*` 5 bahasa
+- `src/lib/finance*.ts` — logika murni (hitungan, utang/cicilan, ekspor); `src/lib/i18n.ts` — kamus `fin.*` 2 bahasa (Inggris, Indonesia)
 - `server/vault.ts` — vault (folder data), backup .zip, konfigurasi aplikasi
 - `server/api.ts` — GET/PUT `/api/finance` (dengan pengaman `baseRev`) + POST `/api/finance/export` (XLSX/PDF)
 - `electron/` — jendela desktop, jembatan `window.monetea`
