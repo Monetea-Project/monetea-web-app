@@ -10,11 +10,14 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { demoData } from "./guide-demo-data.mjs";
 
-const DEMO_PORT = 4111;
+// node scripts/capture-guide.mjs id   → hanya satu bahasa (en dan id boleh jalan bersamaan)
+const ONLY = process.argv[2];
+const SHIFT = ONLY === "id" ? 1 : 0;
+const DEMO_PORT = 4111 + SHIFT;
 const BASE = `http://localhost:${DEMO_PORT}`;
 const CHROME = process.env.CHROME_PATH ?? "C:/Program Files/Google/Chrome/Application/chrome.exe";
 const OUT = path.resolve("public/guide");
-const PORT = 9333;
+const PORT = 9333 + SHIFT;
 const W = 1400, H = 900;
 
 // id = id bagian di GuideViews.tsx · tab = hash halaman · kind = tab Jenis di form Buku Kas · shot = [data-shot] yang difoto
@@ -29,20 +32,25 @@ const SHOTS = [
   { id: "cf-actual", tab: "cashflow", shot: "cf-summary" },
   { id: "cf-debt", tab: "cashflow", shot: "cf-debt", h: 360 },
   { id: "w-items", tab: "wealth", shot: "w-cards", h: 620 },
+  { id: "goals", tab: "goals", shot: "main", h: 640 },
+  { id: "invest", tab: "invest", shot: "main", h: 640 },
   { id: "journal", tab: "journal", shot: "journal", h: 520 },
   { id: "dict", tab: "dictionary", shot: "dict", h: 560 },
   { id: "dash", tab: "dashboard", shot: "main", h: 640 },
   { id: "ws", tab: "dashboard", full: true },
   { id: "settings", tab: "dashboard", shot: "settings", settings: "chart" },
 ];
-const VARIANTS = [["en", "dark"], ["en", "light"], ["id", "dark"], ["id", "light"]];
+const VARIANTS = [["en", "dark"], ["en", "light"], ["id", "dark"], ["id", "light"]].filter(([l]) => !ONLY || l === ONLY);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // server contoh: folder data sementara berisi data contoh
-const demoDir = path.join(tmpdir(), `monetea-demo-${Date.now()}`);
+const demoDir = path.join(tmpdir(), `monetea-demo-${DEMO_PORT}-${Date.now()}`);
 mkdirSync(demoDir, { recursive: true });
 writeFileSync(path.join(demoDir, "finance.json"), JSON.stringify(demoData, null, 2));
+// sambutan "Kasbook sekarang bernama Monetea" dianggap sudah dilihat; tanpa ini pop-up-nya menutupi semua gambar
+mkdirSync(path.join(demoDir, ".config"));
+writeFileSync(path.join(demoDir, ".config", "config.json"), JSON.stringify({ recent: [], autoOpenLast: true, renameNoticeSeen: true }));
 const vite = spawn(process.execPath, [path.resolve("node_modules/vite/bin/vite.js"), "--port", String(DEMO_PORT), "--strictPort"], {
   // MONETEA_CONFIG_DIR sementara: daftar vault terakhir milik Anda tidak tersentuh; folder demo otomatis jadi vault (migrasi)
   env: { ...process.env, FINANCE_DATA_DIR: demoDir, MONETEA_CONFIG_DIR: path.join(demoDir, ".config") },
@@ -54,7 +62,7 @@ for (let i = 0; ; i++) {
   await sleep(200);
 }
 
-const profile = path.join(tmpdir(), `monetea-shots-${Date.now()}`);
+const profile = path.join(tmpdir(), `monetea-shots-${DEMO_PORT}-${Date.now()}`);
 const chrome = spawn(CHROME, [`--remote-debugging-port=${PORT}`, "--headless=new", "--disable-gpu", "--hide-scrollbars", `--user-data-dir=${profile}`, `--window-size=${W},${H}`, "about:blank"], { stdio: "ignore" });
 
 async function connect() {

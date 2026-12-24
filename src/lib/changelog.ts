@@ -18,6 +18,14 @@ export const CHANGELOG: Release[] = [
           id: "Tempel usulan transaksi dari Claude, atau pilih berkasnya, di halaman Google Drive. Kamu periksa daftarnya dulu, dan usulan yang sama tidak tercatat dua kali.",
         },
       },
+      {
+        icon: "≡",
+        title: { en: "Guide brought up to date", id: "Panduan diperbarui" },
+        text: {
+          en: "New chapters on Google Drive, Claude's suggestions, investments, and using Monetea on a phone, with fresh screenshots. Pictures in the guide now also load on the web version.",
+          id: "Ada bab baru tentang Google Drive, usulan Claude, investasi, dan pemakaian di HP, dengan gambar terbaru. Gambar di Panduan kini juga tampil di versi web.",
+        },
+      },
     ],
   },
   {

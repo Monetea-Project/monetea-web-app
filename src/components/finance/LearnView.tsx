@@ -28,6 +28,11 @@ const ICONS = {
   chart: ico(<><path d="M7 4v16M17 6v12" /><rect x="5" y="8" width="4" height="7" rx="0.5" /><rect x="15" y="10" width="4" height="5" rx="0.5" /><path d="M3 20h18" /></>),
   vault: ico(<><rect x="3.5" y="4.5" width="17" height="15" rx="2" /><circle cx="12" cy="12" r="3.5" /><path d="M12 8.5V7M12 17v-1.5M15.5 12H17M7 12h1.5" /></>),
   settings: ico(<><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M4.2 6.2l2.1 2.1M17.7 15.7l2.1 2.1M2.5 12h3M18.5 12h3M4.2 17.8l2.1-2.1M17.7 8.3l2.1-2.1" /></>),
+  goal: ico(<><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="0.8" /></>),
+  invest: ico(<path d="M4 17l5.5-5.5 3.5 3.5L20 8M15 8h5v5" />),
+  cloud: ico(<path d="M7 18.5a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.5 1.02A4 4 0 0 1 17.5 18.5Z" />),
+  claude: ico(<><path d="M4 5h16v11H10l-4 3.5V16H4Z" /><path d="M8.5 9h7M8.5 12h4.5" /></>),
+  phone: ico(<><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M11 18h2" /></>),
 };
 type IconKey = keyof typeof ICONS;
 
@@ -37,7 +42,7 @@ const FEATURED: { target: DocTarget; icon: IconKey; kicker: Bi; title: Bi; body:
     icon: "book",
     kicker: { en: "Full guide", id: "Panduan lengkap" },
     title: { en: `${BRAND} Guide`, id: `Panduan ${BRAND}` },
-    body: { en: "How money flows through the app, and how to record with every feature: General Journal, Monthly Cash Flow, Wealth System, debts and more.", id: "Alur uang di aplikasi dan cara mencatat dengan setiap fitur: Jurnal Umum, Arus Kas Bulanan, Sistem Kekayaan, utang, dan lainnya." },
+    body: { en: "How money flows through the app, and how to record with every feature: General Journal, Monthly Cash Flow, Wealth System, debts, investments, Google Drive and more.", id: "Alur uang di aplikasi dan cara mencatat dengan setiap fitur: Jurnal Umum, Arus Kas Bulanan, Sistem Kekayaan, utang, investasi, Google Drive, dan lainnya." },
   },
   {
     target: "glossary",
@@ -60,9 +65,14 @@ const TOPICS: { section: string; icon: IconKey; title: Bi }[] = [
   { section: "cf-budget", icon: "cashflow", title: { en: "Monthly Cash Flow", id: "Arus Kas Bulanan" } },
   { section: "cf-debt", icon: "debt", title: { en: "Debt payments", id: "Pembayaran Utang" } },
   { section: "w-items", icon: "wealth", title: { en: "Wealth System", id: "Sistem Kekayaan" } },
+  { section: "goals", icon: "goal", title: { en: "Financial Goals", id: "Tujuan Keuangan" } },
+  { section: "invest", icon: "invest", title: { en: "Investments & market", id: "Investasi & pasar" } },
   { section: "journal", icon: "journal", title: { en: "Journal", id: "Jurnal" } },
   { section: "dict", icon: "dict", title: { en: "Spelling Dictionary", id: "Kamus Ejaan" } },
   { section: "dash", icon: "chart", title: { en: "Dashboard & charts", id: "Dasbor & diagram" } },
+  { section: "drive", icon: "cloud", title: { en: "Google Drive", id: "Google Drive" } },
+  { section: "claude", icon: "claude", title: { en: "Suggestions from Claude", id: "Usulan dari Claude" } },
+  { section: "phone", icon: "phone", title: { en: "On a phone", id: "Di HP" } },
   { section: "vault", icon: "vault", title: { en: "Vaults & backup", id: "Vault & backup" } },
   { section: "settings", icon: "settings", title: { en: "Settings", id: "Pengaturan" } },
 ];
@@ -76,7 +86,7 @@ const Arrow = () => (
 export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTarget, section?: string) => void }) {
   const L = (v: Bi) => (lang === "id" ? v.id : v.en);
   const [theme] = useTheme();
-  const shot = (id: string) => `/guide/${id}-${lang === "id" ? "id" : "en"}-${theme}.webp`;
+  const shot = (id: string) => `${import.meta.env.BASE_URL}guide/${id}-${lang === "id" ? "id" : "en"}-${theme}.webp`;
   const H2 = "font-display text-2xl font-semibold";
   const sub = "mt-1 text-sm text-umber";
   return (
