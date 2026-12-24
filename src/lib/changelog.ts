@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.11.1",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "▭",
+        title: { en: "Save stays at the bottom", id: "Simpan menempel di dasar layar" },
+        text: {
+          en: "On phones, the Save bar in the entry form no longer floats above the fields; it now sits at the very bottom of the screen.",
+          id: "Di HP, bilah Simpan di form catat tidak lagi mengambang di atas isian; sekarang menempel di dasar layar.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.11.0",
     date: "2026-12-24",
     items: [

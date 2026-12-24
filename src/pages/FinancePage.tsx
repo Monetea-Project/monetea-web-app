@@ -3192,7 +3192,7 @@ export default function FinancePage() {
             {/* tab hanya ikon (panel samping / kotak sempit) → nama jenis yang aktif ditulis di bawahnya */}
             {<p className={`${compact ? "mb-2" : "tx-tab-icon -mt-3 mb-3"} text-xs font-semibold ${TAB_OF[form.kind] === "in" ? "text-olive" : TAB_OF[form.kind] === "transfer" ? "text-link" : "text-red-800"}`}>{t[TX_TAB_LABEL[TAB_OF[form.kind]]]}</p>}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className={compact ? "" : "flex flex-1 flex-col"}>
-            <div className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-3"}`}>
+            <div className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-3 max-md:pb-4"}`}>
               {/* pilihan di dalam tab: Pengeluaran → Bayar pakai Tunai / Utang · Utang → Bayar utang / Pinjam uang */}
               {/* Transfer → Antar pos / Terima titipan / Pakai titipan (Dana titipan: uang orang lain di kas Anda) */}
               {(TAB_OF[form.kind] === "out" || TAB_OF[form.kind] === "debt" || TAB_OF[form.kind] === "transfer") && (
@@ -3380,7 +3380,7 @@ export default function FinancePage() {
               )}
             </div>
             {/* AKSI: form Jurnal Umum → menempel di dasar kotak (rata kanan, "Lengkapi dulu" di kirinya); panel samping → tombol selebar form */}
-            <div className={compact ? "mt-2" : "mt-auto flex items-center justify-end gap-4 pt-4 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:mt-auto max-md:border-t max-md:border-fog max-md:bg-paper max-md:px-4 max-md:py-3"}>
+            <div className={compact ? "mt-2" : "mt-auto flex items-center justify-end gap-4 pt-4 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:mt-auto max-md:border-t max-md:border-fog max-md:bg-paper max-md:px-4 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"}>
               {!formOk && !compact && (
                 <p className="text-right text-xs text-umber" data-missing>{t["fin.need.prefix"]} <b className="text-ink">{missing.map((k) => t[k]).join(" · ")}</b></p>
               )}
@@ -3752,7 +3752,7 @@ export default function FinancePage() {
           </div>
           </div>
 
-          <div ref={txBox} className={txSheet ? "app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-4 pb-8 md:static md:z-auto md:min-w-0 md:overflow-visible md:bg-transparent md:p-0" : "hidden min-w-0 flex-col md:flex"}>
+          <div ref={txBox} className={txSheet ? "app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-4 md:static md:z-auto md:min-w-0 md:overflow-visible md:bg-transparent md:p-0" : "hidden min-w-0 flex-col md:flex"}>
             <div data-tx-head className="mb-3 flex items-center gap-3 border-b-2 border-fog pb-1 max-md:h-14 max-md:border-b-0 max-md:pb-0">
               <button type="button" aria-label={lang === "id" ? "Tutup" : "Close"} onClick={closeTxSheet} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink md:hidden">
                 <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
