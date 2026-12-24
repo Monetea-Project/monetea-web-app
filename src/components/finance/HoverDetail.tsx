@@ -1,3 +1,4 @@
+import { Roll } from "../Roll";
 import type { ReactNode } from "react";
 
 /**
@@ -8,7 +9,7 @@ export function HoverDetail({ children, detail, className = "", align = "right",
   return (
     <span className={`group relative ${bare ? "block" : "inline-block"} ${className}`}>
       <span tabIndex={0} className={`outline-none focus-visible:ring-1 focus-visible:ring-brass ${bare ? "block cursor-default" : "cursor-help border-b border-dotted border-umber/60"}`}>
-        {children}
+        <Roll>{children}</Roll>
       </span>
       <span
         role="tooltip"

@@ -1,3 +1,5 @@
+import { Roll } from "../components/Roll";
+import { TabMark } from "../components/TabMark";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { BRAND } from "@/lib/brand";
@@ -1069,7 +1071,7 @@ export default function FinancePage() {
             <span key={k} className={`max-md:flex max-md:flex-col max-md:gap-0.5 ${i > 0 ? "max-md:border-l max-md:border-fog" : ""}`}>
               {i > 0 && <span aria-hidden className="mx-2 text-umber/60 max-md:hidden">·</span>}
               <span className="max-md:text-[11px] max-md:text-umber">{t[k]}<span className="md:hidden"> </span><span className="max-md:hidden">: </span></span>
-              <b className="tabular-nums max-md:text-base">{fmt.money.format(Math.round(v))}</b>
+              <b className="tabular-nums max-md:text-base"><Roll>{fmt.money.format(Math.round(v))}</Roll></b>
             </span>
           ))}
         </p>
@@ -1262,7 +1264,7 @@ export default function FinancePage() {
     <div className="relative border border-fog p-3 max-md:px-2.5 max-md:py-2">
       <p className="kicker !text-[0.62rem]">{t[k]}</p>
       {sub && <button type="button" aria-label={lang === "id" ? "Keterangan" : "Info"} onClick={() => setInfo({ title: t[k], body: sub })} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full text-xs text-umber hover:bg-hover md:hidden">ⓘ</button>}
-      <p className={`mt-1 font-display text-xl font-black tabular-nums max-md:mt-0.5 max-md:text-base sm:text-2xl ${tone}`}>{v}</p>
+      <p className={`mt-1 font-display text-xl font-black tabular-nums max-md:mt-0.5 max-md:text-base sm:text-2xl ${tone}`}><Roll>{v}</Roll></p>
       {sub && <p className="mt-0.5 text-xs text-umber max-md:hidden">{sub}</p>}
     </div>
   );
@@ -1955,7 +1957,7 @@ export default function FinancePage() {
           <h3 className="type-title-md font-display">{t[G_LABEL[g]]}</h3>
           <p className="text-xs text-umber">{t[G_DESC[g]]}</p>
         </div>
-        <b className={`tabular-nums ${tone}`}>{fmt.money.format(total)}</b>
+        <b className={`tabular-nums ${tone}`}><Roll>{fmt.money.format(total)}</Roll></b>
       </div>
     );
     const delBtn = (p: Position) => (
@@ -2325,10 +2327,11 @@ export default function FinancePage() {
                 role="tab"
                 aria-selected={on}
                 onClick={() => setWealthPart(id)}
-                className={`-mb-px flex min-w-0 flex-wrap items-baseline justify-center gap-x-2.5 border-b-2 px-2 py-2.5 sm:px-4 ${on ? `border-current ${tone}` : "border-transparent text-umber hover:text-ink"}`}
+                className={`-mb-px flex min-w-0 flex-wrap items-baseline justify-center gap-x-2.5 border-b-2 px-2 py-2.5 sm:px-4 ${on ? `relative border-transparent ${tone}` : "border-transparent text-umber hover:text-ink"}`}
               >
+                {on && <TabMark group="wealth" line tone="bg-current" />}
                 <span className={`text-base ${on ? "font-bold text-ink" : ""}`}>{t[k]}</span>
-                <span className="text-sm tabular-nums">{fmt.money.format(v)}</span>
+                <span className="text-sm tabular-nums"><Roll>{fmt.money.format(v)}</Roll></span>
               </button>
             );
           })}
@@ -2672,8 +2675,9 @@ export default function FinancePage() {
                 role="tab"
                 aria-selected={dictTab === tab}
                 onClick={() => setDictTab(tab)}
-                className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm ${dictTab === tab ? "border-brass font-semibold text-link" : "border-transparent text-umber hover:text-ink"}`}
+                className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-1.5 text-sm ${dictTab === tab ? "relative border-transparent font-semibold text-link" : "border-transparent text-umber hover:text-ink"}`}
               >
+                {dictTab === tab && <TabMark group="dictionary" line />}
                 {t[DICT_TAB_LABEL[tab]]} <span className="text-xs tabular-nums">({spelling.filter((e) => inTab(e, tab)).length})</span>
               </button>
             ))}
@@ -3538,7 +3542,7 @@ export default function FinancePage() {
               <div className="border border-fog p-4">
                 <p className="kicker !text-[0.62rem]">{t["fin.status"]}</p>
                 <p className={`mt-1 font-display text-2xl font-black ${sNet > 0 ? "text-olive" : sNet < 0 ? "text-red-800" : ""}`}>
-                  {t[sNet > 0 ? "fin.surplus" : sNet < 0 ? "fin.deficit" : "fin.balanced"]} · <span className="tabular-nums">{fmt.money.format(sNet)}</span>
+                  {t[sNet > 0 ? "fin.surplus" : sNet < 0 ? "fin.deficit" : "fin.balanced"]} · <span className="tabular-nums"><Roll>{fmt.money.format(sNet)}</Roll></span>
                 </p>
                 <p className="mt-1 text-xs text-umber">{t["fin.vsPrev"].replace("{d}", (sNet - prevNet >= 0 ? "+" : "−") + fmt.money.format(Math.abs(sNet - prevNet)))}</p>
               </div>
@@ -3669,28 +3673,28 @@ export default function FinancePage() {
             {cashNow != null ? (
               <div className="col-span-2 border border-fog px-2.5 py-2">
                 <p className="kicker !text-[0.6rem]">{t["fin.cashNow"]}</p>
-                <p className={`font-display font-bold text-xl tabular-nums ${cashNow < 0 ? "text-red-800" : ""}`}>{fmt.money.format(cashNow)}</p>
+                <p className={`font-display font-bold text-xl tabular-nums ${cashNow < 0 ? "text-red-800" : ""}`}><Roll>{fmt.money.format(cashNow)}</Roll></p>
                 <p className="text-[11px] text-umber">{t["fin.cashNowNote"]}</p>
               </div>
             ) : (
-              <div className="col-span-2 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.balanceAll"]}</p><p className={`font-display font-bold text-xl tabular-nums ${balance < 0 ? "text-red-800" : ""}`}>{fmt.money.format(balance)}</p></div>
+              <div className="col-span-2 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.balanceAll"]}</p><p className={`font-display font-bold text-xl tabular-nums ${balance < 0 ? "text-red-800" : ""}`}><Roll>{fmt.money.format(balance)}</Roll></p></div>
             )}
-            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.incomeMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-olive">{fmt.money.format(inc)}</p></div>
-            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.expenseMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-red-800">{fmt.money.format(out)}</p></div>
+            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.incomeMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-olive"><Roll>{fmt.money.format(inc)}</Roll></p></div>
+            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.expenseMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-red-800"><Roll>{fmt.money.format(out)}</Roll></p></div>
             {debtMode === "pay" ? (
               // SAAT BAYAR: kartu = indikator utang (sisa akhir bulan, utang baru, pokok dibayar) + transfer kekayaan
               <div className="col-span-2 border border-fog px-2.5 py-2 text-xs text-umber">
                 <p className="kicker !text-[0.6rem]">{t["fin.moveDebt"]}</p>
-                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.dm.left"]}</span><span className="font-semibold tabular-nums text-red-800">{fmt.money.format(debtLeft)}</span></p>
-                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.added"]}</span><span className="tabular-nums text-ink">+{fmt.money.format(dFlow.added)}</span></p>
-                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.paid"]}</span><span className="tabular-nums text-ink">−{fmt.money.format(dFlow.paid)}</span></p>
-                <p className="mt-0.5 flex items-baseline justify-between gap-2 border-t border-fog pt-0.5"><span>{t["fin.moveWealth"]}</span><span className="tabular-nums text-ink">{fmt.money.format(moves.transfer)}</span></p>
+                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.dm.left"]}</span><span className="font-semibold tabular-nums text-red-800"><Roll>{fmt.money.format(debtLeft)}</Roll></span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.added"]}</span><span className="tabular-nums text-ink">+<Roll>{fmt.money.format(dFlow.added)}</Roll></span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.paid"]}</span><span className="tabular-nums text-ink">−<Roll>{fmt.money.format(dFlow.paid)}</Roll></span></p>
+                <p className="mt-0.5 flex items-baseline justify-between gap-2 border-t border-fog pt-0.5"><span>{t["fin.moveWealth"]}</span><span className="tabular-nums text-ink"><Roll>{fmt.money.format(moves.transfer)}</Roll></span></p>
               </div>
             ) : (
               <div className="col-span-2 border border-fog px-2.5 py-2 text-xs text-umber">
                 <p className="kicker !text-[0.6rem]">{t["fin.moveMonth"]}</p>
-                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.moveDebt"]}</span><span className="font-semibold tabular-nums text-ink">{fmt.money.format(moves.debt)}</span></p>
-                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.moveWealth"]}</span><span className="font-semibold tabular-nums text-ink">{fmt.money.format(moves.transfer)}</span></p>
+                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.moveDebt"]}</span><span className="font-semibold tabular-nums text-ink"><Roll>{fmt.money.format(moves.debt)}</Roll></span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.moveWealth"]}</span><span className="font-semibold tabular-nums text-ink"><Roll>{fmt.money.format(moves.transfer)}</Roll></span></p>
               </div>
             )}
           </div>

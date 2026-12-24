@@ -1,3 +1,5 @@
+import { Roll } from "../Roll";
+import { TabMark } from "../TabMark";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
@@ -228,8 +230,8 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
       <div className={`mb-3 flex flex-wrap items-center gap-x-6 gap-y-2 max-md:contents ${style === "candle" ? "justify-center" : "justify-between"}`}>
       {style !== "candle" && (
         <figcaption className="flex flex-wrap gap-x-5 gap-y-1 text-[13px] max-md:order-1 max-md:w-full max-md:justify-between max-md:gap-x-3 max-md:text-xs">
-          <span className="flex items-center gap-2"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: INCOME }} /><T k="home.finance.income" /> <b className="font-semibold tabular-nums" style={{ color: INCOME }}>{money.format(tIn)}</b></span>
-          <span className="flex items-center gap-2 text-umber"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: EXPENSE }} /><T k="home.finance.expense" /> <b className="font-semibold tabular-nums" style={{ color: EXPENSE }}>{money.format(tOut)}</b></span>
+          <span className="flex items-center gap-2"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: INCOME }} /><T k="home.finance.income" /> <b className="font-semibold tabular-nums" style={{ color: INCOME }}><Roll>{money.format(tIn)}</Roll></b></span>
+          <span className="flex items-center gap-2 text-umber"><i aria-hidden className="inline-block size-[7px] rounded-full" style={{ background: EXPENSE }} /><T k="home.finance.expense" /> <b className="font-semibold tabular-nums" style={{ color: EXPENSE }}><Roll>{money.format(tOut)}</Roll></b></span>
         </figcaption>
       )}
       <div role="tablist" aria-label={lang === "id" ? "Rentang diagram" : "Chart range"} className="flex items-center justify-center gap-0.5 max-md:order-3 max-md:mt-3 max-md:w-full max-md:justify-between max-md:border-t max-md:border-fog max-md:pt-2 md:flex-wrap md:gap-1">
@@ -242,8 +244,9 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
               aria-selected={r.id === rangeId}
               title={L(r.full)}
               onClick={() => pick(r.id)}
-              className={`rounded px-3 py-1 text-[13px] max-md:px-1.5 max-md:py-1 max-md:text-xs transition-colors duration-150 ${r.id === rangeId ? "bg-brass font-semibold text-on-brass max-md:rounded-none max-md:border-b-2 max-md:border-brass max-md:bg-transparent max-md:text-ink" : "text-umber hover:bg-hover hover:text-ink max-md:rounded-none max-md:border-b-2 max-md:border-transparent"}`}
+              className={`rounded px-3 py-1 text-[13px] max-md:px-1.5 max-md:py-1 max-md:text-xs transition-colors duration-150 ${r.id === rangeId ? "relative isolate font-semibold text-on-brass max-md:rounded-none max-md:border-b-2 max-md:border-transparent max-md:text-ink" : "text-umber hover:bg-hover hover:text-ink max-md:rounded-none max-md:border-b-2 max-md:border-transparent"}`}
             >
+              {r.id === rangeId && <TabMark group="chart-range" lineOnPhone />}
               {L(r.short)}
             </button>
           </span>
@@ -255,8 +258,9 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
           aria-selected={isCustom}
           title={L({ en: "Pick your own start and end month", id: "Pilih sendiri bulan awal dan akhir" })}
           onClick={() => pick(CUSTOM)}
-          className={`rounded px-3 py-1 text-[13px] max-md:px-1.5 max-md:py-1 max-md:text-xs transition-colors duration-150 ${isCustom ? "bg-brass font-semibold text-on-brass max-md:rounded-none max-md:border-b-2 max-md:border-brass max-md:bg-transparent max-md:text-ink" : "text-umber hover:bg-hover hover:text-ink max-md:rounded-none max-md:border-b-2 max-md:border-transparent"}`}
+          className={`rounded px-3 py-1 text-[13px] max-md:px-1.5 max-md:py-1 max-md:text-xs transition-colors duration-150 ${isCustom ? "relative isolate font-semibold text-on-brass max-md:rounded-none max-md:border-b-2 max-md:border-transparent max-md:text-ink" : "text-umber hover:bg-hover hover:text-ink max-md:rounded-none max-md:border-b-2 max-md:border-transparent"}`}
         >
+          {isCustom && <TabMark group="chart-range" lineOnPhone />}
           <span className="md:hidden">{L({ en: "Custom", id: "Kustom" })}</span><span className="max-md:hidden">{L({ en: "Custom", id: "Rentang sendiri" })}</span>
         </button>
       </div>

@@ -1,3 +1,5 @@
+import { Roll } from "../Roll";
+import { TabMark } from "../TabMark";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { LANG_HTML } from "@/lib/i18n";
@@ -127,8 +129,9 @@ export function MarketWatch() {
               role="tab"
               aria-selected={view === id}
               onClick={() => setView(id)}
-              className={`shrink-0 rounded px-3 py-1 text-[13px] transition-colors duration-150 max-md:py-1.5 ${view === id ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
+              className={`shrink-0 rounded px-3 py-1 text-[13px] transition-colors duration-150 max-md:py-1.5 ${view === id ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
             >
+              {view === id && <TabMark group="market" />}
               {L(lab)}
               {id !== "all" && data && <span className={`ml-1 text-[11px] ${view === id ? "" : "text-umber/70"}`}>{count(id)}</span>}
             </button>
@@ -198,7 +201,7 @@ function Tile({ x }: { x: WatchItem }) {
         </div>
         <span className="max-md:hidden"><Speed x={x} /></span>
       </div>
-      <p className="mt-2 truncate text-2xl font-bold tabular-nums max-md:mt-1 max-md:text-base">{price(x)}</p>
+      <p className="mt-2 truncate text-2xl font-bold tabular-nums max-md:mt-1 max-md:text-base"><Roll>{price(x)}</Roll></p>
       <div className="flex items-end justify-between gap-2">
         <p className={`text-xs tabular-nums ${tone(c.v)}`}>{c.text}</p>
         {x.spark && <Spark data={x.spark} up={(c.v ?? 0) >= 0} w={84} h={24} />}
@@ -466,8 +469,9 @@ function HistoryChart({ x, onClose }: { x: WatchItem; onClose: () => void }) {
               aria-selected={r.id === range}
               title={L(r.full)}
               onClick={() => pick(r.id)}
-              className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${r.id === range ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
+              className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${r.id === range ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
             >
+              {r.id === range && <TabMark group="market-range" />}
               {L(r.short)}
             </button>
           </span>

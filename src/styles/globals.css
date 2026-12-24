@@ -436,3 +436,63 @@ main .border:has(> table) { border: 0; align-self: start; }
 }
 .gd-indet { animation: gd-indet 1.3s ease-in-out infinite; }
 html[data-motion="reduce"] .gd-indet { left: 0; width: 100%; animation: none !important; opacity: 0.7; }
+
+/* Angka bergulir (components/Roll.tsx) */
+.roll-cell { position: relative; display: inline-block; }
+.roll-window { position: absolute; inset: 0; overflow: hidden; }
+.roll-col, .roll-col > span { display: block; }
+.roll-up { animation: roll-up 550ms cubic-bezier(0.2, 0, 0, 1) both; }
+.roll-down { animation: roll-down 550ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes roll-up { from { transform: none; } to { transform: translateY(var(--roll)); } }
+@keyframes roll-down { from { transform: translateY(var(--roll)); } to { transform: none; } }
+
+/* Isi tab di dalam satu halaman: muncul halus saat berganti */
+.panel-in { animation: panel-in 150ms ease-out; }
+@keyframes panel-in { from { opacity: 0; } }
+
+/* HP: navigasi bawah mengambang dari kaca. Digulir ke bawah = merapat & mengecil (data-compact); tab aktif melebar.
+   --n = jumlah tombol, --i = urutan tombol aktif, --w = lebar tombol aktif dibanding yang lain. */
+@media (max-width: 767px) {
+  .dock {
+    --w: 1.7;
+    position: absolute;
+    bottom: calc(14px + env(safe-area-inset-bottom));
+    left: 50%;
+    z-index: 30;
+    display: flex;
+    width: min(100% - 32px, 25rem);
+    height: 60px;
+    padding: 6px;
+    transform: translateX(-50%);
+    border: 1px solid color-mix(in srgb, var(--color-ink) 14%, transparent);
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-chrome) 58%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.8);
+    backdrop-filter: blur(20px) saturate(1.8);
+    box-shadow: 0 10px 30px rgb(0 0 0 / 0.28), inset 0 1px 0 rgb(255 255 255 / 0.12);
+    transition: width 400ms cubic-bezier(0.2, 0, 0, 1), height 400ms cubic-bezier(0.2, 0, 0, 1), padding 400ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  .dock[data-compact] { width: min(100% - 80px, 18.5rem); height: 46px; padding: 4px; }
+  .dock:has(button:active) { width: min(100% - 20px, 26rem); }
+  .dock-list { position: relative; display: flex; flex: 1; min-width: 0; height: 100%; }
+  .dock-list > button { flex: 1 1 0; width: auto; min-width: 0; height: 100%; transition: flex-grow 400ms cubic-bezier(0.2, 0, 0, 1); }
+  .dock-list > button[data-on] { flex-grow: var(--w); }
+  .dock-icon { display: grid; place-items: center; transition: scale 300ms cubic-bezier(0.2, 0, 0, 1); }
+  .dock-badge { transition: opacity 150ms ease-out; }
+  .dock[data-compact] .dock-badge { opacity: 0; }
+  .dock[data-compact] .dock-icon { scale: 0.86; }
+  .dock-list > button:active .dock-icon { scale: 0.96; }
+  .dock-pill {
+    position: absolute;
+    inset-block: 0;
+    left: 0;
+    width: calc(100% * var(--w) / (var(--n) - 1 + var(--w)));
+    transform: translateX(calc(100% * var(--i) / var(--w)));
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+    transition: transform 400ms cubic-bezier(0.2, 0, 0, 1);
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .dock { background: var(--color-chrome); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  }
+}

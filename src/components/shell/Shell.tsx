@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { staggerIn } from "../../lib/stagger";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { LANG_NAMES, LANG_SHORT, UI_LANGS } from "@/lib/i18n";
 import { BRAND } from "@/lib/brand";
@@ -122,6 +123,29 @@ export function Shell({
   const [gAcc, setGAcc] = useState<GDriveStatus | null>(null);
   useEffect(() => { if (profileOpen) void gdriveApi.status().then(setGAcc).catch(() => {}); }, [profileOpen]);
   const inDocs = docs.some((d) => d.id === active);
+  // HP: navigasi bawah mengecil saat digulir ke bawah, kembali saat digulir ke atas / pindah halaman
+  const [compact, setCompact] = useState(false);
+  const lastY = useRef(0);
+  const onScroll = (e: UIEvent<HTMLElement>) => {
+    const el = e.currentTarget;
+    const y = Math.max(0, Math.min(el.scrollTop, el.scrollHeight - el.clientHeight)); // abaikan pantulan iOS di ujung
+    if (y < 24) setCompact(false);
+    else if (Math.abs(y - lastY.current) < 6) return;
+    else setCompact(y > lastY.current);
+    lastY.current = y;
+  };
+  const pageRef = useRef<HTMLDivElement>(null);
+  const shownTab = useRef(active);
+  useLayoutEffect(() => {
+    if (shownTab.current === active) return;
+    shownTab.current = active;
+    setCompact(false);
+    staggerIn(pageRef.current);
+  }, [active]);
+  const profileRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (profileOpen) staggerIn(profileRef.current); }, [profileOpen, storagePage]);
+  const dockTabs = tabs.filter((tb) => !tb.mobileHidden);
+  const dockAt = dockTabs.findIndex((tb) => tb.id === active); // -1 = halaman yang dibuka lewat Profil
   const activeTab = [...tabs, ...tools, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
@@ -168,30 +192,32 @@ export function Shell({
 
       <div className="flex min-h-0 flex-1 flex-col md:flex-row">
         {/* activity bar: tab di atas, Settings ⚙ di paling bawah */}
-        <nav className="order-last flex h-12 shrink-0 flex-row items-center overflow-x-auto border-t border-fog bg-chrome px-1 md:order-none md:h-auto md:w-12 md:flex-col md:overflow-visible md:border-r md:border-t-0 md:px-0 md:py-1">
-          <div role="tablist" aria-orientation="vertical" className="flex flex-1 flex-row justify-around md:flex-none md:flex-col md:justify-start">
+        <nav data-compact={compact || undefined} className="dock md:flex md:w-12 md:shrink-0 md:flex-col md:items-center md:border-r md:border-fog md:bg-chrome md:py-1">
+          <div role="tablist" aria-orientation="vertical" className="dock-list md:flex md:flex-col" style={{ "--n": dockTabs.length + 1, "--i": dockAt < 0 ? dockTabs.length : dockAt } as CSSProperties}>
+            <span aria-hidden className="dock-pill md:hidden" />
             {tabs.map((tb) => (
               <button
                 key={tb.id}
                 type="button"
                 role="tab"
                 aria-selected={active === tb.id}
+                data-on={active === tb.id || undefined}
                 title={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 aria-label={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 onClick={() => onTab(tb.id)}
                 className={`relative grid h-12 w-12 shrink-0 place-items-center text-xl ${tb.mobileHidden ? "max-md:hidden" : ""} ${active === tb.id ? "text-ink" : "text-umber hover:text-ink"}`}
               >
-                {active === tb.id && <span aria-hidden className="absolute left-2 right-2 top-0 h-0.5 bg-brass md:bottom-2 md:left-0 md:right-auto md:top-2 md:h-auto md:w-0.5" />}
-                {tb.icon}
+                {active === tb.id && <span aria-hidden className="absolute left-2 right-2 top-0 max-md:hidden h-0.5 bg-brass md:bottom-2 md:left-0 md:right-auto md:top-2 md:h-auto md:w-0.5" />}
+                <span className="dock-icon">{tb.icon}</span>
                 {tb.badge && (
-                  <span aria-hidden className="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-sm bg-brass px-1 text-[8px] font-bold uppercase leading-[11px] tracking-wide text-on-brass">
+                  <span aria-hidden className="dock-badge absolute bottom-1 left-1/2 -translate-x-1/2 rounded-sm bg-brass px-1 text-[8px] font-bold uppercase leading-[11px] tracking-wide text-on-brass">
                     {tb.badge}
                   </span>
                 )}
               </button>
             ))}
-            <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} className="grid h-12 w-12 shrink-0 place-items-center text-umber hover:text-ink md:hidden">
-              <ProfileIcon />
+            <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} data-on={dockAt < 0 || undefined} className={`relative grid h-12 w-12 shrink-0 place-items-center hover:text-ink md:hidden ${dockAt < 0 ? "text-ink" : "text-umber"}`}>
+              <span className="dock-icon"><ProfileIcon /></span>
             </button>
           </div>
           {/* alat (Kamus ejaan): menempel di bawah, bersama Belajar & Pengaturan */}
@@ -259,8 +285,8 @@ export function Shell({
             <span>{root}</span><span aria-hidden>›</span><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
             {crumb && <><span aria-hidden>›</span><span className="text-ink">{crumb}</span></>}
           </div>
-          <main className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-10 pt-2 md:px-6 lg:px-10">
-            <div className="mx-auto max-w-[88rem]">{children}</div>
+          <main onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-10 max-md:pb-28 pt-2 md:px-6 lg:px-10">
+            <div ref={pageRef} className="mx-auto max-w-[88rem]">{children}</div>
           </main>
         </div>
 
@@ -278,7 +304,7 @@ export function Shell({
 
 
       {profileOpen && (
-        <div role="dialog" aria-modal="true" aria-label={PROFILE_TITLE[lang]} className="app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper md:hidden">
+        <div ref={profileRef} role="dialog" aria-modal="true" aria-label={PROFILE_TITLE[lang]} className="app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper md:hidden">
           <header className="flex h-14 shrink-0 items-center gap-3 px-3">
             <button type="button" aria-label={storagePage ? (lang === "id" ? "Kembali" : "Back") : (lang === "id" ? "Tutup" : "Close")} onClick={() => (storagePage ? setStoragePage(false) : setProfileOpen(false))} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
               <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>

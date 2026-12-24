@@ -1,3 +1,4 @@
+import { Roll } from "../Roll";
 import { useState } from "react";
 
 // Kekayaan → Aset: KOMPOSISI ASET. Kiri = diagram donat per golongan aset (nilai jual); kanan = ringkasan tiap golongan
@@ -56,7 +57,7 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
           </svg>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-10 text-center max-md:px-8">
             <span className="text-base leading-tight text-umber max-md:text-xs">{hot ? hot.label : totalLabel}</span>
-            <span className="mt-1 text-2xl font-bold tabular-nums max-md:text-base">{money(hot ? hot.value : total)}</span>
+            <span className="mt-1 text-2xl font-bold tabular-nums max-md:text-base">{hot ? money(hot.value) : <Roll>{money(total)}</Roll>}</span>
             {hot && <span className="text-base tabular-nums text-umber">{pct(total > 0 ? hot.value / total : 0)}</span>}
           </div>
         </div>

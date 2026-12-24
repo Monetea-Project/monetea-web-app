@@ -1,3 +1,5 @@
+import { Roll } from "../Roll";
+import { TabMark } from "../TabMark";
 import { Fragment, useId, useState, type PointerEvent, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { seriesColor } from "@/components/finance/DebtOverview";
@@ -78,14 +80,15 @@ export function InvestView(p: Props) {
             role="tab"
             aria-selected={sub === id}
             onClick={() => setSub(id)}
-            className={`-mb-px border-b-2 pb-3 pt-2 text-sm max-md:flex-1 max-md:px-1 ${sub === id ? "border-brass font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}
+            className={`-mb-px border-b-2 pb-3 pt-2 text-sm max-md:flex-1 max-md:px-1 ${sub === id ? "relative border-transparent font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}
           >
+            {sub === id && <TabMark group="invest" line />}
             {L(label)}
           </button>
         ))}
       </div>
 
-      {sub === "market" ? <MarketWatch /> : !r.rows.length ? <Empty onOpenWealth={p.onOpenWealth} /> : sub === "overview" ? <Overview {...p} onAll={() => setSub("holdings")} /> : <Holdings {...p} />}
+      <div key={sub} className="panel-in">{sub === "market" ? <MarketWatch /> : !r.rows.length ? <Empty onOpenWealth={p.onOpenWealth} /> : sub === "overview" ? <Overview {...p} onAll={() => setSub("holdings")} /> : <Holdings {...p} />}</div>
     </section>
   );
 }
@@ -158,7 +161,7 @@ function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: P
         {kpis.map((k, i) => (
           <div key={k.label.en} className={`flex min-w-0 flex-col gap-0.5 bg-paper px-4 py-3 ${i === kpis.length - 1 ? "col-span-2 xl:col-span-1" : ""}`}>
             <p className="truncate text-[11px] font-semibold text-umber">{L(k.label)}</p>
-            <p className="truncate text-xl font-bold tabular-nums" title={k.value}>{k.value}</p>
+            <p className="truncate text-xl font-bold tabular-nums" title={k.value}><Roll>{k.value}</Roll></p>
             <p className="truncate text-[11px] text-umber">{k.note}</p>
           </div>
         ))}
@@ -189,7 +192,7 @@ function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: P
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <p className="text-2xl font-bold leading-tight tabular-nums">{money(head.value)}</p>
+            <p className="text-2xl font-bold leading-tight tabular-nums"><Roll>{money(head.value)}</Roll></p>
             <p className={`text-xs ${tone(head.mGain)}`}>
               <Arrow n={head.mGain} /> {head.mPct == null ? "" : `${pctFmt.format(head.mPct)} `}({signed(head.mGain)}) {L({ en: "this month", id: "bulan ini" })}
             </p>
@@ -288,7 +291,8 @@ function ValueChart({ points, money, monthLabel }: { points: InvestPoint[]; mone
         </p>
         <div role="group" aria-label={L({ en: "Range", id: "Rentang" })} className="flex gap-1">
           {ranges.map(([k, lab]) => (
-            <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)} className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${range === k ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+            <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)} className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${range === k ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+              {range === k && <TabMark group="invest-range" />}
               {L(lab)}
             </button>
           ))}
@@ -319,7 +323,8 @@ function Activity({ r, pick, money, monthLabel, dateLabel, posName, onAll }: { r
       />
       <div role="tablist" className="mb-1 grid grid-cols-2 border-b border-fog">
         {([["moves", { en: "Deposits & withdrawals", id: "Setor & Cair" }], ["value", { en: "Value changes", id: "Perubahan Nilai" }]] as const).map(([k, lab]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 pb-2 pt-1 text-[13px] ${tab === k ? "border-brass font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 pb-2 pt-1 text-[13px] ${tab === k ? "relative border-transparent font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}>
+            {tab === k && <TabMark group="invest-activity" line />}
             {L(lab)}
           </button>
         ))}
@@ -502,7 +507,8 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
       {cats.length > 1 && (
         <div role="group" aria-label={L({ en: "Type", id: "Jenis" })} className="flex flex-wrap gap-1">
           {["", ...cats].map((c) => (
-            <button key={c || "all"} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={`rounded px-2.5 py-1 text-[13px] transition-colors duration-150 ${cat === c ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+            <button key={c || "all"} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={`rounded px-2.5 py-1 text-[13px] transition-colors duration-150 ${cat === c ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+              {cat === c && <TabMark group="invest-cat" />}
               {c || L({ en: "All types", id: "Semua jenis" })}
             </button>
           ))}
@@ -780,7 +786,8 @@ function HoldingsChart({ r, money, monthLabel, focus, setFocus, hidden, toggleHi
         right={
           <div role="group" aria-label={L({ en: "Range", id: "Rentang" })} className="flex gap-1">
             {ranges.map(([k, lab]) => (
-              <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)} className={`rounded px-2.5 py-0.5 text-[13px] transition-colors duration-150 ${range === k ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+              <button key={k} type="button" aria-pressed={range === k} onClick={() => setRange(k)} className={`rounded px-2.5 py-0.5 text-[13px] transition-colors duration-150 ${range === k ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+                {range === k && <TabMark group="invest-range" />}
                 {L(lab)}
               </button>
             ))}

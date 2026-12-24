@@ -1,3 +1,4 @@
+import { Roll } from "../Roll";
 import { useMemo, useState } from "react";
 import type { DictKey } from "@/lib/i18n";
 import type { FinanceTx, SpellEntry } from "@/lib/finance";
@@ -88,7 +89,7 @@ function Panel({ type, data, t, money, pct, monthLabel }: { type: "in" | "out"; 
   return (
     <div className="border border-fog p-4">
       <p className="kicker !text-[0.62rem]">{t[type === "in" ? "fin.ie.income" : "fin.ie.expense"]}</p>
-      <p className={`mt-1 font-display text-2xl font-black tabular-nums ${tone}`}>{money(data.total)}</p>
+      <p className={`mt-1 font-display text-2xl font-black tabular-nums ${tone}`}><Roll>{money(data.total)}</Roll></p>
       {hasHist && data.avgTotal > 0 && (
         <p className="mt-0.5 text-xs text-umber">
           {t["fin.ie.vsAvgTotal"].replace("{x}", money(Math.round(data.avgTotal)))} ·{" "}

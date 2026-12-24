@@ -1,3 +1,5 @@
+import { Roll } from "../Roll";
+import { TabMark } from "../TabMark";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { DictKey } from "@/lib/i18n";
 import { parseRupiah } from "@/lib/finance";
@@ -130,7 +132,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       <div className="mb-10 grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
         <div className={tile}>
           <p className={tileHead}>{t["fin.g.kas"]}</p>
-          <p className={`text-2xl font-bold tabular-nums ${kas < 0 ? "text-red-800" : ""}`}>{kas < 0 ? "−" : ""}{money(Math.abs(kas))}</p>
+          <p className={`text-2xl font-bold tabular-nums ${kas < 0 ? "text-red-800" : ""}`}>{kas < 0 ? "−" : ""}<Roll>{money(Math.abs(kas))}</Roll></p>
           <p className="text-xs leading-relaxed text-umber">
             {t["fin.g.kasNote"].replace("{a}", money(cash.usable)).replace("{b}", money(cash.bills)).replace("{c}", money(cash.budget))}
             {useInv && ` ${t["fin.g.kasInv"].replace("{x}", money(cash.inv))}`}
@@ -138,20 +140,20 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
         </div>
         <div className={tile}>
           <p className={tileHead}>{t["fin.g.surplus"]}</p>
-          <p className={`text-2xl font-bold tabular-nums ${surplus.avg > 0 ? "text-olive" : surplus.avg < 0 ? "text-red-800" : ""}`}>{surplus.avg < 0 ? "−" : ""}{money(Math.abs(surplus.avg))}</p>
+          <p className={`text-2xl font-bold tabular-nums ${surplus.avg > 0 ? "text-olive" : surplus.avg < 0 ? "text-red-800" : ""}`}>{surplus.avg < 0 ? "−" : ""}<Roll>{money(Math.abs(surplus.avg))}</Roll></p>
           <p className="text-xs leading-relaxed text-umber">
             {surplus.months.length ? t["fin.g.surplusNote"].replace("{n}", String(surplus.months.length)).replace("{r}", surplusRange) : t["fin.g.surplusNone"]}
           </p>
         </div>
         <div className={tile}>
           <p className={tileHead}>{t["fin.g.total"]}</p>
-          <p className="text-2xl font-bold tabular-nums">{money(totalTarget)}</p>
+          <p className="text-2xl font-bold tabular-nums"><Roll>{money(totalTarget)}</Roll></p>
           <div className="h-1.5 overflow-hidden rounded-full bg-fog"><div className="h-full bg-olive" style={{ width: `${totalPct}%` }} /></div>
           <p className="text-xs text-umber">{t["fin.g.allocated"].replace("{x}", money(totalAlloc)).replace("{p}", String(totalPct))}</p>
         </div>
         <div className={tile}>
           <p className={tileHead}>{t["fin.g.coveredNow"]}</p>
-          <p className="text-2xl font-bold tabular-nums">{covered} <span className="text-base font-medium text-umber">{t["fin.g.ofN"].replace("{n}", String(active.length))}</span></p>
+          <p className="text-2xl font-bold tabular-nums"><Roll>{covered}</Roll> <span className="text-base font-medium text-umber">{t["fin.g.ofN"].replace("{n}", String(active.length))}</span></p>
           <p className={`text-xs ${off ? "text-red-800" : "text-umber"}`}>{off ? t["fin.g.offN"].replace("{n}", String(off)) : t["fin.g.allOk"]}</p>
         </div>
       </div>
@@ -171,8 +173,9 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
               role="tab"
               aria-selected={tab === id}
               onClick={() => setTab(id)}
-              className={`-mb-px border-b-2 pb-3 pt-2 text-sm ${tab === id ? "border-brass font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}
+              className={`-mb-px border-b-2 pb-3 pt-2 text-sm ${tab === id ? "relative border-transparent font-semibold text-ink" : "border-transparent text-umber hover:text-ink"}`}
             >
+              {tab === id && <TabMark group="goals" line />}
               {t[key]} <span className="text-xs font-medium text-umber">{n}</span>
             </button>
           ))}

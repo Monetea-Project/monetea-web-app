@@ -1,3 +1,4 @@
+import { Roll } from "../Roll";
 import type { ReactNode } from "react";
 import type { DictKey } from "@/lib/i18n";
 import type { DebtForecast } from "@/lib/finance-debt";
@@ -52,7 +53,7 @@ export function DebtOverview(p: {
   const kpi = (label: string, value: ReactNode, note: ReactNode, tone = "") => (
     <div className="border border-fog p-3">
       <p className="kicker !text-[0.62rem]">{label}</p>
-      <p className={`mt-1 font-display text-xl font-black tabular-nums ${tone}`}>{value}</p>
+      <p className={`mt-1 font-display text-xl font-black tabular-nums ${tone}`}><Roll>{value}</Roll></p>
       <div className="mt-0.5 text-xs text-umber">{note}</div>
     </div>
   );

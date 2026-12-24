@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.8.0",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "🫧",
+        title: { en: "Floating navigation on phones", id: "Navigasi mengambang di HP" },
+        text: {
+          en: "The bottom bar now floats like glass over the page. It tucks in and shrinks as you scroll down, and opens again when you scroll up or change pages.",
+          id: "Bilah bawah kini mengambang seperti kaca di atas halaman. Saat digulir ke bawah ia merapat dan mengecil, lalu melebar lagi saat digulir ke atas atau pindah halaman.",
+        },
+      },
+      {
+        icon: "🔢",
+        title: { en: "Livelier numbers and tabs", id: "Angka dan tab lebih hidup" },
+        text: {
+          en: "Headline figures roll to their new value, tab markers slide between tabs, and pages on phones appear step by step. Turn it off in Settings → Animations.",
+          id: "Angka utama bergulir ke nilai barunya, penanda tab bergeser antar tab, dan isi halaman di HP muncul berurutan. Bisa dikurangi di Pengaturan → Animasi.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.7.1",
     date: "2026-12-24",
     items: [

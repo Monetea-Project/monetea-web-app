@@ -1,3 +1,4 @@
+import { Roll } from "../Roll";
 import { useState, type ReactNode } from "react";
 import type { GoalRow } from "@/lib/finance-goals";
 
@@ -86,7 +87,7 @@ function Bar({ pct, color }: { pct: number; color: string }) {
 const Row = ({ label, value, tone = "", small = false }: { label: ReactNode; value: ReactNode; tone?: string; small?: boolean }) => (
   <div className={`flex items-baseline justify-between gap-3 ${small ? "text-[11px]" : "py-px"}`}>
     <span className={`min-w-0 truncate ${small ? "text-umber" : ""}`}>{label}</span>
-    <span className={`shrink-0 font-semibold tabular-nums ${tone}`}>{value}</span>
+    <span className={`shrink-0 font-semibold tabular-nums ${tone}`}><Roll>{value}</Roll></span>
   </div>
 );
 
