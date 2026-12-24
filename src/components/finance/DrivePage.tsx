@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { BusyButton } from "../BusyButton";
 import { Pop } from "../Pop";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -404,8 +405,8 @@ export function DrivePage({ lang }: { lang: Lang }) {
 }
 
 function StatusDot({ status }: { status: CheckStatus }) {
-  const s = { ok: ["✓", "bg-emerald-500"], warn: ["!", "bg-amber-500"], fail: ["×", "bg-red-600"], info: ["i", "bg-sky-600"] }[status];
-  return <span aria-hidden className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold text-white ${s[1]}`}>{s[0]}</span>;
+  const s = ({ ok: ["check", "bg-emerald-500"], warn: ["bang", "bg-amber-500"], fail: ["close", "bg-red-600"], info: ["letterI", "bg-sky-600"] } as const)[status];
+  return <span aria-hidden className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full text-xs font-bold text-white ${s[1]}`}><LineIcon name={s[0]} stroke={3} /></span>;
 }
 
 type Result = { kind: "ok" | "warn" | "fail"; title: string; body: string; reload?: boolean };
@@ -438,13 +439,13 @@ function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Resul
   const ok = useRef<HTMLButtonElement>(null);
   useEffect(() => { ok.current?.focus(); }, []);
   const tone = result.kind === "ok" ? "border-emerald-500" : result.kind === "warn" ? "border-amber-500" : "border-red-600";
-  const icon = result.kind === "ok" ? "✓" : result.kind === "warn" ? "!" : "×";
+  const icon = result.kind === "ok" ? "check" : result.kind === "warn" ? "bang" : "close";
   const iconTone = result.kind === "ok" ? "bg-emerald-500" : result.kind === "warn" ? "bg-amber-500" : "bg-red-600";
   return (
     <Pop className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="gdrive-result-title" className={`max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto border-t-4 ${tone} bg-paper p-4 text-left shadow-xl`}>
         <div className="mb-2 flex items-center gap-2">
-          <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${iconTone}`}>{icon}</span>
+          <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${iconTone}`}><LineIcon name={icon} stroke={3} /></span>
           <h3 id="gdrive-result-title" className="type-title-md font-display">{result.title}</h3>
         </div>
         <div className="max-h-[60vh] overflow-y-auto">
@@ -466,7 +467,7 @@ function FixSteps({ fix }: { fix: Fix }) {
     <div className="space-y-2 text-sm">
       <p className="font-semibold">{fix.title}</p>
       <ol className="ml-5 list-decimal space-y-1.5">{fix.steps.map((x, i) => <li key={i} className="break-words pl-1">{x}</li>)}</ol>
-      {fix.link && <a href={fix.link.url} target="_blank" rel="noreferrer" className="inline-block text-link underline">{fix.link.label} ↗</a>}
+      {fix.link && <a href={fix.link.url} target="_blank" rel="noreferrer" className="inline-block text-link underline">{fix.link.label} <LineIcon name="external" /></a>}
     </div>
   );
 }

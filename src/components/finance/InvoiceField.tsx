@@ -1,4 +1,5 @@
 // Isian "Upload Invoice" di form transaksi: ketik/tempel TAUTAN, atau pilih BERKAS (PDF/gambar) → disimpan di vault.
+import { LineIcon } from "@/components/LineIcon";
 import { useRef, useState } from "react";
 import { INVOICE_ACCEPT, invoiceFileName, invoiceHref, isInvoiceFile, uploadInvoice } from "@/lib/invoice";
 import type { DICT, Lang } from "@/lib/i18n";
@@ -30,7 +31,7 @@ export function InvoiceField({ id, value, onChange, className, t }: {
         {file ? (
           // berkas terpilih: nama (klik = buka) + × untuk melepas
           <div className={`${className} flex min-w-0 items-center gap-1.5`}>
-            <span aria-hidden>📎</span>
+            <LineIcon name="clip" />
             <a id={id} href={href ?? undefined} target="_blank" rel="noreferrer" className="min-w-0 flex-1 truncate text-link hover:underline" title={t["fin.inv.open"]}>{invoiceFileName(value)}</a>
             <button type="button" aria-label={t["fin.inv.remove"]} title={t["fin.inv.remove"]} className="shrink-0 text-umber hover:text-red-800" onClick={() => onChange("")}>×</button>
           </div>

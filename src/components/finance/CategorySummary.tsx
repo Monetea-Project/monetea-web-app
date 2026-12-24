@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Roll } from "../Roll";
 import { useMemo, useState } from "react";
 import type { DictKey } from "@/lib/i18n";
@@ -143,7 +144,7 @@ function Delta({ r, good, t, money, pct }: { r: CatRow; good: (d: number) => boo
   if (Math.abs(r.deltaPct) < 0.01) return <span title={tip} className="text-xs text-umber">≈ {pct.format(0)}</span>;
   return (
     <span title={tip} className={`text-xs font-semibold tabular-nums ${good(r.delta) ? "text-olive" : "text-red-800"}`}>
-      {r.delta > 0 ? "▲" : "▼"} {pct.format(Math.abs(r.deltaPct))}
+      <LineIcon name={r.delta > 0 ? "up" : "down"} size="0.75em" className="align-baseline!" /> {pct.format(Math.abs(r.deltaPct))}
     </span>
   );
 }

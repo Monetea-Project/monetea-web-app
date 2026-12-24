@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Caret } from "../Fold";
 import { unfoldRows } from "../../lib/unfold";
 import { Roll } from "../Roll";
@@ -149,7 +150,7 @@ export function MarketWatch() {
             className="h-9 w-48 border border-fog bg-paper px-2.5 text-sm max-md:min-w-0 max-md:flex-1"
           />
           <button type="button" onClick={() => void load(true)} disabled={busy} className="btn shrink-0" aria-label={L({ en: "Refresh", id: "Perbarui" })}>
-            <span aria-hidden className={busy ? "animate-spin" : ""}>↻</span> <span className="max-md:hidden">{L({ en: "Refresh", id: "Perbarui" })}</span>
+            <LineIcon name="refresh" className={busy ? "animate-spin" : ""} /> <span className="max-md:hidden">{L({ en: "Refresh", id: "Perbarui" })}</span>
           </button>
         </div>
       </div>
@@ -291,7 +292,7 @@ function Speed({ x }: { x: WatchItem }) {
   if (x.stale) return <span className="shrink-0 rounded-md bg-red-800/10 px-1.5 py-px text-[10px] font-semibold text-red-800">{L({ en: "Last known", id: "Angka terakhir" })}</span>;
   return (
     <span className={`shrink-0 rounded-md px-1.5 py-px text-[10px] font-semibold ${x.speed === "live" ? "bg-olive/10 text-olive" : "bg-fog/50 text-umber"}`} title={new Date(x.at).toLocaleString()}>
-      {x.speed === "live" && <span aria-hidden>● </span>}
+      {x.speed === "live" && <><LineIcon name="dot" /> </>}
       {L(SPEED[x.speed])}
     </span>
   );

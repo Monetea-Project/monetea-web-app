@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { useLang } from "@/components/i18n/lang-context";
@@ -123,7 +124,7 @@ export function Combo({
                   onClick={() => pick(o)}
                   className={`group flex cursor-pointer items-center gap-2 px-3 py-1.5 ${i === hi ? "bg-hover" : ""}`}
                 >
-                  <span aria-hidden className="w-3 text-brass">{sel ? "✓" : ""}</span>
+                  <span aria-hidden className="w-3 text-brass">{sel && <LineIcon name="check" stroke={2.2} />}</span>
                   <span className="min-w-0 flex-1 truncate">{o}</span>
                   {onRemove && (
                     <button
@@ -154,7 +155,7 @@ export function DefaultCatsFooter({ count, hidden, onConfirm }: { count: number;
   const { lang } = useLang();
   const [ask, setAsk] = useState(false);
   const id = lang === "id";
-  if (hidden) return <p className="text-xs text-umber">{id ? "Kategori bawaan disembunyikan · tampilkan lagi lewat ⚙ Pengaturan" : "Default categories hidden · show them again in ⚙ Settings"}</p>;
+  if (hidden) return <p className="text-xs text-umber">{id ? "Kategori bawaan disembunyikan · tampilkan lagi lewat Pengaturan" : "Default categories hidden · show them again in Settings"}</p>;
   if (!ask) {
     return (
       <button type="button" className="text-xs text-link hover:underline" onClick={() => setAsk(true)}>
@@ -167,8 +168,8 @@ export function DefaultCatsFooter({ count, hidden, onConfirm }: { count: number;
       <p className="font-semibold text-red-800">{id ? `${count} kategori bawaan akan dihilangkan dari saran.` : `${count} default categories will be removed from suggestions.`}</p>
       <p className="mt-1 text-umber">
         {id
-          ? "Transaksi, anggaran, Kamus Ejaan, dan Glosarium tidak berubah. Kategori yang sudah dipakai tetap muncul. Bisa dikembalikan lewat ⚙ Pengaturan."
-          : "Transactions, budget, Spelling Dictionary and Glossary are not changed. Categories already in use still appear. Undo any time in ⚙ Settings."}
+          ? "Transaksi, anggaran, Kamus Ejaan, dan Glosarium tidak berubah. Kategori yang sudah dipakai tetap muncul. Bisa dikembalikan lewat Pengaturan."
+          : "Transactions, budget, Spelling Dictionary and Glossary are not changed. Categories already in use still appear. Undo any time in Settings."}
       </p>
       <div className="mt-2 flex gap-3">
         <button type="button" className="rounded bg-red-800 px-2 py-1 font-semibold text-paper" onClick={() => { setAsk(false); onConfirm(); }}>

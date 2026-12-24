@@ -1,10 +1,11 @@
+import { LineIcon } from "@/components/LineIcon";
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { motionReduced } from "../lib/stagger";
 import { EASE } from "../lib/unfold";
 
 /** Panah buka-tutup yang berputar. */
 export const Caret = ({ open, className = "" }: { open: boolean; className?: string }) => (
-  <span aria-hidden className={`caret inline-block ${className}`} data-open={open || undefined}>▸</span>
+  <span aria-hidden className={`caret inline-grid place-items-center ${className}`} data-open={open || undefined}><LineIcon name="right" stroke={2.2} /></span>
 );
 
 /** Kelas kartu [data-card] saat memenuhi layar (HP saja). */

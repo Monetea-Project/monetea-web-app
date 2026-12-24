@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Caret } from "../Fold";
 import { unfoldRows } from "../../lib/unfold";
 import { Roll } from "../Roll";
@@ -489,7 +490,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
       <th className={`px-3 py-2 font-semibold ${right ? "text-right" : ""}`} aria-sort={on ? (sort.desc ? "descending" : "ascending") : "none"}>
         <button type="button" onClick={() => setSort(on ? { k, desc: !sort.desc } : { k, desc: k !== "name" && k !== "category" })} className={`inline-flex items-center gap-1 hover:text-ink ${on ? "text-ink" : ""}`}>
           {children}
-          <span aria-hidden className={`text-[10px] ${on ? "" : "opacity-0"}`}>{on && !sort.desc ? "▲" : "▼"}</span>
+          <span aria-hidden className={`text-[10px] ${on ? "" : "opacity-0"}`}><LineIcon name={on && !sort.desc ? "up" : "down"} /></span>
         </button>
       </th>
     );

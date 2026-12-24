@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { useMemo } from "react";
 
 /** Kalender bulan di sidebar. Panah ‹ › = ganti bulan, « » = ganti tahun. Klik tanggal = pilih tanggal (dipakai form Buku Kas). */
@@ -36,13 +37,13 @@ export function MiniCalendar({
     <div className="select-none px-3">
       <div className="mb-2 flex items-center justify-between">
         <div className="flex">
-          <button type="button" className={nav} aria-label={labels.prevYear} title={labels.prevYear} onClick={() => shift(-12)}>«</button>
-          <button type="button" className={nav} aria-label={labels.prevMonth} title={labels.prevMonth} onClick={() => shift(-1)}>‹</button>
+          <button type="button" className={nav} aria-label={labels.prevYear} title={labels.prevYear} onClick={() => shift(-12)}><LineIcon name="left2" /></button>
+          <button type="button" className={nav} aria-label={labels.prevMonth} title={labels.prevMonth} onClick={() => shift(-1)}><LineIcon name="left" /></button>
         </div>
         <span className="text-[13px] font-semibold capitalize">{title}</span>
         <div className="flex">
-          <button type="button" className={nav} aria-label={labels.nextMonth} title={labels.nextMonth} onClick={() => shift(1)}>›</button>
-          <button type="button" className={nav} aria-label={labels.nextYear} title={labels.nextYear} onClick={() => shift(12)}>»</button>
+          <button type="button" className={nav} aria-label={labels.nextMonth} title={labels.nextMonth} onClick={() => shift(1)}><LineIcon name="right" /></button>
+          <button type="button" className={nav} aria-label={labels.nextYear} title={labels.nextYear} onClick={() => shift(12)}><LineIcon name="right2" /></button>
         </div>
       </div>
       <div className="grid grid-cols-7 text-center text-[11px] text-umber">
@@ -70,7 +71,7 @@ export function MiniCalendar({
         )}
       </div>
       {month !== todayIso.slice(0, 7) && (
-        <button type="button" className="text-btn mt-2 w-full justify-center" onClick={() => onMonth(todayIso.slice(0, 7))}>●</button>
+        <button type="button" className="text-btn mt-2 w-full justify-center" onClick={() => onMonth(todayIso.slice(0, 7))}><LineIcon name="dot" /></button>
       )}
     </div>
   );

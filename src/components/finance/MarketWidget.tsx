@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Caret } from "../Fold";
 import { unfold } from "../../lib/unfold";
 import { useCallback, useEffect, useState } from "react";
@@ -76,7 +77,7 @@ export function MarketWidget({ lang }: { lang: Lang }) {
     const c = q.change ?? (q.prev ? ((q.price - q.prev) / q.prev) * 100 : undefined);
     if (c === undefined) return <span className="text-umber">—</span>;
     if (Math.abs(c) < 0.05) return <span className="text-umber">0{lang === "id" ? "," : "."}0%</span>;
-    return <span className={c > 0 ? "text-olive" : "text-red-800"}>{c > 0 ? "▲" : "▼"}{pct.format(c)}%</span>;
+    return <span className={c > 0 ? "text-olive" : "text-red-800"}><LineIcon name={c > 0 ? "up" : "down"} size="0.75em" className="mr-0.5 align-baseline!" />{pct.format(c)}%</span>;
   };
   const stale = (s: Section) => data?.stale?.includes(s);
   const juta = (n: number) => `${new Intl.NumberFormat(loc, { maximumFractionDigits: n >= 1e9 ? 1 : 2 }).format(n / 1e6)} ${L(T.mn)}`;
@@ -95,7 +96,7 @@ export function MarketWidget({ lang }: { lang: Lang }) {
       name: "BI-Rate",
       title: `BI-Rate ${num2.format(b.rate)}% · ${day.format(Date.parse(`${b.date}T00:00:00Z`))}`,
       value: `${num2.format(b.rate)}%`,
-      right: d ? <span className={d > 0 ? "text-red-800" : "text-olive"}>{d > 0 ? "▲" : "▼"}{num2.format(Math.abs(d))}</span> : <span className="text-umber">—</span>,
+      right: d ? <span className={d > 0 ? "text-red-800" : "text-olive"}><LineIcon name={d > 0 ? "up" : "down"} size="0.75em" className="mr-0.5 align-baseline!" />{num2.format(Math.abs(d))}</span> : <span className="text-umber">—</span>,
     });
   }
   if (idxRows.length) groups.push({ key: data?.ihsg ? "ihsg" : "bi", label: L(T.idx), rows: idxRows });
@@ -108,7 +109,7 @@ export function MarketWidget({ lang }: { lang: Lang }) {
           <Caret open={open} className="w-3" />
           <span className="truncate">{`${L(T.title)}${data ? ` · ${L(T.updated)} ${time.format(new Date(data.fetchedAt))}` : ""}`}</span>
         </button>
-        <button type="button" onClick={() => void load(true)} disabled={busy} title={L(T.refresh)} aria-label={L(T.refresh)} className={`text-sm font-normal normal-case hover:text-ink disabled:opacity-40 ${busy ? "animate-spin" : ""}`}>↻</button>
+        <button type="button" onClick={() => void load(true)} disabled={busy} title={L(T.refresh)} aria-label={L(T.refresh)} className={`text-sm font-normal normal-case hover:text-ink disabled:opacity-40 ${busy ? "animate-spin" : ""}`}><LineIcon name="refresh" /></button>
       </h2>
       <div className={`px-4 text-[13px] ${open ? "" : "hidden"}`} data-market>
         {!data && <p className="text-umber">{err ? L(T.offline) : L(T.loading)}</p>}

@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.10.0",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "✦",
+        title: { en: "One minimalist icon set", id: "Semua ikon jadi minimalis" },
+        text: {
+          en: "Menus, navigation, and buttons now use the same thin line icons, and they look the same on Android, iPhone, and desktop.",
+          id: "Menu, navigasi, dan tombol memakai ikon garis tipis yang seragam, dan tampilannya sama di Android, iPhone, maupun komputer.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.9.2",
     date: "2026-12-24",
     items: [

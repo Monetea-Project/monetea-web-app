@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
 import { staggerIn } from "../../lib/stagger";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from "react";
@@ -263,7 +264,7 @@ export function Shell({
             onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }}
             className={`hidden h-12 w-12 shrink-0 place-items-center text-xl md:grid ${settingsOpen ? "text-ink" : "text-umber hover:text-ink"}`}
           >
-            ⚙
+            <LineIcon name="settings" size={22} stroke={1.6} />
           </button>
         </nav>
         {settingsOpen && <SettingsDialog key={settingsSection ?? ""} onClose={closeSettings} section={settingsSection} />}
@@ -283,8 +284,8 @@ export function Shell({
         {/* editor */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="hidden h-6 shrink-0 items-center gap-1.5 px-3 text-xs text-umber md:flex md:px-4">
-            <span>{root}</span><span aria-hidden>›</span><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
-            {crumb && <><span aria-hidden>›</span><span className="text-ink">{crumb}</span></>}
+            <span>{root}</span><LineIcon name="right" className="self-center" /><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
+            {crumb && <><LineIcon name="right" className="self-center" /><span className="text-ink">{crumb}</span></>}
           </div>
           <main onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-10 max-md:pb-28 pt-2 md:px-6 lg:px-10">
             <div ref={pageRef} className="mx-auto max-w-[88rem]">{children}</div>
@@ -329,29 +330,29 @@ export function Shell({
             <div className="min-w-0">
               <p className="truncate text-lg font-semibold">{(gAcc?.connected && gAcc.name) || nick || root}</p>
               {gAcc?.connected && gAcc.name && nick && <p className="truncate text-sm text-umber">{lang === "id" ? "Dipanggil" : "Nickname"}: {nick}</p>}
-              <p className="truncate text-sm text-umber">▣ {vaultName ?? root}</p>
+              <p className="truncate text-sm text-umber"><LineIcon name="vault" /> {vaultName ?? root}</p>
             </div>
           </div>
           {menus[0] && (
             <>
               <div className="h-2 bg-chrome" />
-              <ProfileRow icon="🗄" label={STORAGE_TITLE[lang]} onClick={() => setStoragePage(true)} />
+              <ProfileRow icon={<LineIcon name="storage" />} label={STORAGE_TITLE[lang]} onClick={() => setStoragePage(true)} />
             </>
           )}
           <div className="h-2 bg-chrome" />
-          <ProfileRow icon="⚙" label={SETTINGS_TITLE[lang]} onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }} />
+          <ProfileRow icon={<LineIcon name="settings" />} label={SETTINGS_TITLE[lang]} onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }} />
           {[...tabs.filter((tb) => tb.mobileHidden), ...tools, ...docs].map((tb) => (
             <ProfileRow key={tb.id} icon={tb.icon} label={tb.label} current={active === tb.id} onClick={() => { setProfileOpen(false); onTab(tb.id); }} />
           ))}
           <div className="h-2 bg-chrome" />
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl">{theme === "dark" ? "☾" : "☀"}</span>{lang === "id" ? "Mode gelap" : "Dark mode"}</span>
+            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl"><LineIcon name={theme === "dark" ? "moon" : "sun"} /></span>{lang === "id" ? "Mode gelap" : "Dark mode"}</span>
             <button type="button" role="switch" aria-checked={theme === "dark"} aria-label={lang === "id" ? "Mode gelap" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={`relative h-6 w-11 rounded-full transition-colors ${theme === "dark" ? "bg-brass" : "bg-fog"}`}>
               <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${theme === "dark" ? "translate-x-5" : ""}`} />
             </button>
           </div>
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl">🌐</span>{lang === "id" ? "Bahasa" : "Language"}</span>
+            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl"><LineIcon name="globe" /></span>{lang === "id" ? "Bahasa" : "Language"}</span>
             <div className="flex gap-1">
               {UI_LANGS.map((l) => (
                 <button key={l} type="button" title={LANG_NAMES[l]} onClick={() => setLang(l)} className={`rounded px-3 py-1 text-sm ${lang === l ? "bg-brass font-semibold text-on-brass" : "border border-fog text-umber"}`}>{LANG_SHORT[l]}</button>
@@ -366,7 +367,7 @@ export function Shell({
       <footer className="flex h-6 shrink-0 max-md:hidden items-center justify-between gap-4 bg-brass px-3 text-xs text-on-brass">
         <div className="flex min-w-0 items-center gap-4 truncate">{status}</div>
         <button type="button" data-settings-toggle onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }} className="shrink-0 rounded px-1.5 hover:bg-white/20" title={SETTINGS_TITLE[lang]}>
-          {theme === "dark" ? "☾" : "☀"} {LANG_SHORT[lang]}
+          <LineIcon name={theme === "dark" ? "moon" : "sun"} /> {LANG_SHORT[lang]}
         </button>
       </footer>
     </div>
@@ -393,7 +394,7 @@ function ProfileRow({ icon, label, onClick, current = false, hint, disabled = fa
       {icon != null && <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chrome-2 text-xl text-ink">{icon}</span>}
       <span className={`flex-1 text-[15px] ${current ? "font-bold" : "font-medium"} ${icon == null ? "py-1.5" : ""}`}>{label}</span>
       {hint && <span className="rounded-full bg-brass px-2 py-0.5 text-xs font-semibold text-on-brass">{hint}</span>}
-      <span aria-hidden className="text-umber">›</span>
+      <span aria-hidden className="text-umber"><LineIcon name="right" /></span>
     </button>
   );
 }

@@ -1,3 +1,4 @@
+import { LineIcon, type LineIconName } from "@/components/LineIcon";
 import { flushSync } from "react-dom";
 import { isPhone, toggleCard, unfoldRows } from "../lib/unfold";
 import { Caret, CardHead, FULL_CARD, SlidePanel } from "../components/Fold";
@@ -89,21 +90,8 @@ const TAB_LABEL: Record<Tab, DictKey> = {
   glossary: "fin.tab.glossary",
 };
 
-/** Ikon grafik naik (tab Investasi): garis zig-zag naik + panah, mengikuti warna teks tombol. */
-const TrendUpIcon = () => (
-  <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M3 17l6-6 4 4 8-8" />
-    <path d="M15 7h6v6" />
-  </svg>
-);
-/** Ikon awan (tab Google Drive). */
-const CloudIcon = () => (
-  <svg aria-hidden width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.25 4.25 0 0 1-.5 9.5Z" />
-  </svg>
-);
 /** Nama tempat pemakaian tulisan (tab Kamus Ejaan). */
-const TAB_ICON: Record<Tab, ReactNode> = { dashboard: "▦", cashflow: "⇅", wealth: "⚖\uFE0E", invest: <TrendUpIcon />, goals: "◎", dictionary: "Aa", ledger: "✎", drive: <CloudIcon />, learn: "✦", guide: "?", glossary: "§" };
+const TAB_ICON = Object.fromEntries(Object.entries({ dashboard: "dashboard", cashflow: "cashflow", wealth: "scale", invest: "trend", goals: "target", dictionary: "letters", ledger: "pencil", drive: "cloud", learn: "learn", guide: "help", glossary: "glossary" } satisfies Record<Tab, LineIconName>).map(([k, name]) => [k, <LineIcon key={k} name={name} size={22} />])) as Record<Tab, ReactNode>;
 const FIELD_LABEL: Record<SpellField, DictKey> = { item: "fin.cf.item", sub: "fin.cf.sub", category: "fin.category", pos: "fin.d.field.pos" };
 
 const field = "w-full border border-fog bg-paper px-2 py-1.5 text-base";
@@ -291,7 +279,7 @@ function LockedMoney({ value, onSave, label, money, t, children }: {
           onClick={() => setDraft(value ? String(value) : "")}
           className="rounded px-0.5 text-xs leading-5 text-umber/50 hover:bg-hover hover:text-ink focus-visible:text-ink group-hover:text-umber"
         >
-          ✎
+          <LineIcon name="pencil" />
         </button>
       </div>
     );
@@ -310,8 +298,8 @@ function LockedMoney({ value, onSave, label, money, t, children }: {
           onChange={(e) => setDraft(e.target.value.replace(/[^\d.,]/g, ""))}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); save(); } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); } }}
         />
-        <button type="button" title={t["fin.w.lockSave"]} aria-label={t["fin.w.lockSave"]} onClick={save} className="rounded px-1 text-olive hover:bg-hover">✓</button>
-        <button type="button" title={t["fin.w.lockCancel"]} aria-label={t["fin.w.lockCancel"]} onClick={cancel} className="rounded px-1 text-umber hover:bg-hover hover:text-red-800">✕</button>
+        <button type="button" title={t["fin.w.lockSave"]} aria-label={t["fin.w.lockSave"]} onClick={save} className="rounded px-1 text-olive hover:bg-hover"><LineIcon name="check" stroke={2.2} /></button>
+        <button type="button" title={t["fin.w.lockCancel"]} aria-label={t["fin.w.lockCancel"]} onClick={cancel} className="rounded px-1 text-umber hover:bg-hover hover:text-red-800"><LineIcon name="close" stroke={2} /></button>
       </div>
       <span className={`block text-right text-[0.68rem] ${diff > 0 ? "text-olive" : diff < 0 ? "text-red-800" : "text-umber"}`}>
         {t["fin.w.lockDiff"].replace("{d}", diff === 0 ? "±0" : `${diff > 0 ? "+" : "−"}${money(Math.abs(diff))}`)}
@@ -359,7 +347,7 @@ function AccountName({ value, onSave, options, open, onToggle, className, t }: {
           onClick={() => setDraft(value)}
           className="rounded px-0.5 py-1 text-xs leading-5 text-umber/50 hover:bg-hover hover:text-ink focus-visible:text-ink group-hover:text-umber"
         >
-          ✎
+          <LineIcon name="pencil" />
         </button>
       </div>
     );
@@ -374,8 +362,8 @@ function AccountName({ value, onSave, options, open, onToggle, className, t }: {
       }}
     >
       <Combo options={options} className={className + " !border-brass"} maxLength={80} value={draft} onChange={setDraft} />
-      <button type="button" title={t["fin.w.lockSave"]} aria-label={t["fin.w.lockSave"]} onClick={save} className="rounded px-1 text-olive hover:bg-hover">✓</button>
-      <button type="button" title={t["fin.w.lockCancel"]} aria-label={t["fin.w.lockCancel"]} onClick={cancel} className="rounded px-1 text-umber hover:bg-hover hover:text-red-800">✕</button>
+      <button type="button" title={t["fin.w.lockSave"]} aria-label={t["fin.w.lockSave"]} onClick={save} className="rounded px-1 text-olive hover:bg-hover"><LineIcon name="check" stroke={2.2} /></button>
+      <button type="button" title={t["fin.w.lockCancel"]} aria-label={t["fin.w.lockCancel"]} onClick={cancel} className="rounded px-1 text-umber hover:bg-hover hover:text-red-800"><LineIcon name="close" stroke={2} /></button>
     </div>
   );
 }
@@ -448,9 +436,9 @@ function DecimalInput({ value, onChange, className }: { value: number; onChange:
 function Stepper({ label: text, onPrev, onNext, prevLabel, nextLabel, as: Tag = "span", className = "font-display text-xl font-bold" }: { label: ReactNode; onPrev: () => void; onNext: () => void; prevLabel: string; nextLabel: string; as?: "span" | "h3" | "h4"; className?: string }) {
   return (
     <div className="flex items-center justify-center gap-4">
-      <button type="button" className="text-btn !p-1 font-display !text-2xl !tracking-normal leading-none hover:!no-underline" aria-label={prevLabel} title={prevLabel} onClick={onPrev}>‹</button>
+      <button type="button" className="text-btn !p-1 font-display !text-2xl !tracking-normal leading-none hover:!no-underline" aria-label={prevLabel} title={prevLabel} onClick={onPrev}><LineIcon name="left" /></button>
       <Tag className={`min-w-[8ch] text-center capitalize tabular-nums ${className}`}>{text}</Tag>
-      <button type="button" className="text-btn !p-1 font-display !text-2xl !tracking-normal leading-none hover:!no-underline" aria-label={nextLabel} title={nextLabel} onClick={onNext}>›</button>
+      <button type="button" className="text-btn !p-1 font-display !text-2xl !tracking-normal leading-none hover:!no-underline" aria-label={nextLabel} title={nextLabel} onClick={onNext}><LineIcon name="right" /></button>
     </div>
   );
 }
@@ -1286,7 +1274,7 @@ export default function FinancePage() {
   const card = (k: DictKey, v: ReactNode, tone = "", sub?: ReactNode) => (
     <div className="relative border border-fog p-3 max-md:px-2.5 max-md:py-2">
       <p className="kicker !text-[0.62rem]">{t[k]}</p>
-      {sub && <button type="button" aria-label={lang === "id" ? "Keterangan" : "Info"} onClick={() => setInfo({ title: t[k], body: sub })} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full text-xs text-umber hover:bg-hover md:hidden">ⓘ</button>}
+      {sub && <button type="button" aria-label={lang === "id" ? "Keterangan" : "Info"} onClick={() => setInfo({ title: t[k], body: sub })} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full text-xs text-umber hover:bg-hover md:hidden"><LineIcon name="info" size={14} /></button>}
       <p className={`mt-1 font-display text-xl font-black tabular-nums max-md:mt-0.5 max-md:text-base sm:text-2xl ${tone}`}><Roll>{v}</Roll></p>
       {sub && <p className="mt-0.5 text-xs text-umber max-md:hidden">{sub}</p>}
     </div>
@@ -1404,7 +1392,7 @@ export default function FinancePage() {
                             <td data-label={t["fin.cf.actual"]} className="px-2 text-right max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2 max-md:text-xs">{fmt.money.format(s.paid)}</td>
                             <td data-label={t["fin.dd.pay"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2">{s.state !== "paid" && <PayCell className={cell} label={t["fin.dd.payBtn"]} initial={s.due.amount - s.paid} onPay={(n) => payBill(s, n)} />}</td>
                             <td data-label={t["fin.w.status"]} className={`px-2 text-xs max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none ${tone[s.state]} max-md:col-span-2 max-md:items-end`}>{t[`fin.dd.${s.state}` as DictKey]}</td>
-                            <td className="px-1 text-right text-xs text-umber max-md:absolute max-md:right-2 max-md:top-2 max-md:border-0 max-md:p-0" title={t["fin.dd.autoHint"]}>↻</td>
+                            <td className="px-1 text-right text-xs text-umber max-md:absolute max-md:right-2 max-md:top-2 max-md:border-0 max-md:p-0" title={t["fin.dd.autoHint"]}><LineIcon name="refresh" /></td>
                           </tr>
                         ) : (
                           <tr data-child key={s.due.id} className="border-t border-fog max-md:relative max-md:mb-2 max-md:grid max-md:grid-cols-6 max-md:gap-x-2 max-md:gap-y-1.5 max-md:border max-md:p-2.5">
@@ -1500,7 +1488,7 @@ export default function FinancePage() {
           <td data-label={t["fin.cf.actual"]} className={`px-2 text-right ${mTd} ${dm} max-md:col-span-2 max-md:items-end max-md:text-xs`}>{tm(a)}</td>
           <td data-label={t["fin.variance"]} className={`px-2 text-right ${vTone(a - T(l), type)} ${mTd} ${dm} max-md:col-span-2 max-md:items-end max-md:text-xs`}>{tm(a - T(l))}</td>
           <td className={`whitespace-nowrap px-1 text-right max-md:col-span-6 max-md:border-0 max-md:p-0 ${dm}`}>{l.from && (
-            <button type="button" className="confirm-btn mr-1" data-done={confirming.includes(l.id) || undefined} disabled={confirming.includes(l.id)} aria-label={t["fin.cf.confirmOne"]} title={t["fin.cf.confirmOne"].replace("{m}", l.from)} onClick={() => confirmKeys([l.id])}>{confirming.includes(l.id) ? "✓" : "↻"}</button>
+            <button type="button" className="confirm-btn mr-1" data-done={confirming.includes(l.id) || undefined} disabled={confirming.includes(l.id)} aria-label={t["fin.cf.confirmOne"]} title={t["fin.cf.confirmOne"].replace("{m}", l.from)} onClick={() => confirmKeys([l.id])}><LineIcon name={confirming.includes(l.id) ? "check" : "refresh"} stroke={2} /></button>
           )}<button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => setDelKey(l.id)}>×</button></td>
         </tr>
         {mo && <tr data-hold data-child={child || undefined} aria-hidden className="hidden max-md:mb-2 max-md:block"><td className="border-0 p-0" /></tr>}
@@ -1769,7 +1757,7 @@ export default function FinancePage() {
                       return (
                         <li key={o.key} className="flex items-baseline gap-2">
                           {isNow && (
-                            <span className={`w-3.5 shrink-0 text-center ${tone}`} title={t[full ? "fin.oblig.full" : o.covered > 0 ? "fin.oblig.partial" : "fin.oblig.none"]}>{full ? "✓" : o.covered > 0 ? "◐" : "✗"}</span>
+                            <span className={`w-3.5 shrink-0 text-center ${tone}`} title={t[full ? "fin.oblig.full" : o.covered > 0 ? "fin.oblig.partial" : "fin.oblig.none"]}><LineIcon name={full ? "check" : o.covered > 0 ? "half" : "close"} stroke={2} /></span>
                           )}
                           <span className={`w-11 shrink-0 text-xs ${late ? "font-semibold text-red-800" : "text-umber"}`}>{o.date ? dayMon(o.date) : "—"}</span>
                           <span className="min-w-0 flex-1 truncate" title={o.name}>
@@ -2202,7 +2190,7 @@ export default function FinancePage() {
     /** Progres: batang terbayar ÷ total (warna pos sama dengan grafik) + persen; lunas → ✓ */
     const progressCell = (b: Position) => {
       if (b.total <= 0) return <span className="text-umber">—</span>;
-      if (b.amount <= 0) return <span className="text-olive">✓ {t["fin.w.settled"]}</span>;
+      if (b.amount <= 0) return <span className="text-olive"><LineIcon name="check" stroke={2.2} /> {t["fin.w.settled"]}</span>;
       const r = Math.min(1, Math.max(0, b.paid / b.total));
       return (
         <span className="flex items-center gap-2" title={`${fmt.money.format(b.paid)} / ${fmt.money.format(b.total)}`}>
@@ -2354,7 +2342,7 @@ export default function FinancePage() {
           <p className="mt-1 text-xs text-umber">{t["fin.w.carryNote"]}</p>
         </div>
         {/* HP: keterangan dibuka lewat pop-up */}
-        <button type="button" className="mt-2 text-xs text-link md:hidden" onClick={() => setInfo({ title: lang === "id" ? "Keterangan" : "Notes", body: <><p>{t["fin.w.note"]}</p><p className="mt-2">{t["fin.w.carryNote"]}</p></> })}>ⓘ {lang === "id" ? "Keterangan" : "Notes"}</button>
+        <button type="button" className="mt-2 text-xs text-link md:hidden" onClick={() => setInfo({ title: lang === "id" ? "Keterangan" : "Notes", body: <><p>{t["fin.w.note"]}</p><p className="mt-2">{t["fin.w.carryNote"]}</p></> })}><LineIcon name="info" /> {lang === "id" ? "Keterangan" : "Notes"}</button>
 
         {/* dua bagian: Aset | Kewajiban (breadcrumb ikut: Sistem Kekayaan › Aset / Kewajiban) */}
         <div role="tablist" aria-label={t["fin.w.parts"]} className="mt-8 grid grid-cols-3 border-b border-fog">
@@ -2531,7 +2519,7 @@ export default function FinancePage() {
                   <td className="px-2 py-1.5">{x.category || "—"}</td>
                   <td className="px-2 py-1.5 text-umber">
                     {x.note || "—"}
-                    {invoiceHref(x.invoice) && <a href={invoiceHref(x.invoice)!} target="_blank" rel="noreferrer" className="ml-1.5 no-underline hover:opacity-70" title={`${t["fin.inv.open"]}${isInvoiceFile(x.invoice) ? "" : ` · ${x.invoice}`}`} aria-label={t["fin.inv.open"]}>📎</a>}
+                    {invoiceHref(x.invoice) && <a href={invoiceHref(x.invoice)!} target="_blank" rel="noreferrer" className="ml-1.5 no-underline hover:opacity-70" title={`${t["fin.inv.open"]}${isInvoiceFile(x.invoice) ? "" : ` · ${x.invoice}`}`} aria-label={t["fin.inv.open"]}><LineIcon name="clip" /></a>}
                   </td>
                   <td className="px-2 py-1.5">
                     {/* Ubah & × menempel di kanan sel supaya sejajar di semua baris */}
@@ -3058,7 +3046,7 @@ export default function FinancePage() {
             <dt className="text-umber">{t["fin.pp.remaining"]}</dt><dd className="text-right">{fmt.money.format(remaining)}</dd>
             <dt className="text-umber">{t["fin.pp.planned"]}</dt><dd className="text-right">{fmt.money.format(planned)}</dd>
             {gap >= 0 ? (
-              <><dt className="font-bold">{t["fin.pp.unplanned"]}</dt><dd className={`text-right font-bold ${gap > 0 ? "text-red-800" : "text-olive"}`}>{gap > 0 ? fmt.money.format(gap) : `✓ ${fmt.money.format(0)}`}</dd></>
+              <><dt className="font-bold">{t["fin.pp.unplanned"]}</dt><dd className={`text-right font-bold ${gap > 0 ? "text-red-800" : "text-olive"}`}>{gap > 0 ? fmt.money.format(gap) : <><LineIcon name="check" stroke={2.2} /> {fmt.money.format(0)}</>}</dd></>
             ) : (
               <><dt className="font-bold text-brass">{t["fin.pp.over"]}</dt><dd className="text-right font-bold text-brass">{fmt.money.format(-gap)}</dd></>
             )}
@@ -3491,10 +3479,10 @@ export default function FinancePage() {
       status={
         <>
           <span title={status === "ok" ? t["fin.saved"] : status === "stale" ? t["fin.stale"] : t["fin.unsaved"]} className={savedFlash && status === "ok" ? "font-bold" : ""}>
-            {status === "ok" ? "✓ Saved" : status === "loading" ? "… Loading" : status === "stale" ? "⚠ File changed elsewhere — reload" : "⚠ Not saved"}
+            {status !== "loading" && <LineIcon name={status === "ok" ? "check" : "alert"} />} {status === "ok" ? "Saved" : status === "loading" ? "… Loading" : status === "stale" ? "File changed elsewhere — reload" : "Not saved"}
           </span>
           <span>{fmt.monthYear.format(ymDate(month))}</span>
-          {vault && <span title={vault.path}>▣ {vault.name}</span>}
+          {vault && <span title={vault.path}><LineIcon name="vault" /> {vault.name}</span>}
           {vault && <span className="max-md:hidden"><DeviceSyncBadge path={vault.path} lang={lang} refreshKey={`${status}|${tab}`} onOpen={() => setTab("drive")} /></span>}
         </>
       }

@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Sheet } from "../Sheet";
 import { useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
@@ -10,7 +11,7 @@ export function InfoNote({ title, label, className = "", children }: { title: st
   return (
     <>
       <div className={`${className} max-md:hidden`}>{children}</div>
-      <button type="button" className="mr-5 mt-2 inline-block text-xs text-link last:mr-0 md:hidden" onClick={() => setOpen(true)}>ⓘ {text}</button>
+      <button type="button" className="mr-5 mt-2 inline-block text-xs text-link last:mr-0 md:hidden" onClick={() => setOpen(true)}><LineIcon name="info" /> {text}</button>
       {open && <Sheet title={title} onClose={() => setOpen(false)}>{children}</Sheet>}
     </>
   );

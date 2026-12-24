@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
@@ -271,8 +272,8 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       node: (
         <Row title={t("theme")} desc={t("themeDesc")}>
           <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("theme")}>
-            <button type="button" role="radio" aria-checked={theme === "light"} className={seg(theme === "light")} onClick={() => setTheme("light")}>☀ {t("light")}</button>
-            <button type="button" role="radio" aria-checked={theme === "dark"} className={seg(theme === "dark")} onClick={() => setTheme("dark")}>☾ {t("dark")}</button>
+            <button type="button" role="radio" aria-checked={theme === "light"} className={seg(theme === "light")} onClick={() => setTheme("light")}><LineIcon name="sun" /> {t("light")}</button>
+            <button type="button" role="radio" aria-checked={theme === "dark"} className={seg(theme === "dark")} onClick={() => setTheme("dark")}><LineIcon name="moon" /> {t("dark")}</button>
           </div>
         </Row>
       ),
@@ -315,7 +316,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
                   className={`grid h-7 w-7 place-items-center rounded-full text-xs ring-offset-2 ring-offset-chrome-2 transition-shadow duration-150 ${on ? "ring-2 ring-ink" : "hover:ring-2 hover:ring-fog"}`}
                   style={{ background: c.accent, color: c.on }}
                 >
-                  {on ? "✓" : ""}
+                  {on && <LineIcon name="check" stroke={2.6} />}
                 </button>
               );
             })}
@@ -377,7 +378,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
                   <ChartPreview kind={k} />
                   <span className="mt-1 flex items-center justify-between text-[13px] font-medium">
                     {t(k)}
-                    <span aria-hidden className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] ${on ? "border-brass bg-brass text-on-brass" : "border-fog"}`}>{on ? "✓" : ""}</span>
+                    <span aria-hidden className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] ${on ? "border-brass bg-brass text-on-brass" : "border-fog"}`}>{on && <LineIcon name="check" stroke={2.6} />}</span>
                   </span>
                   <span className="mt-0.5 block text-[11.5px] leading-snug text-umber">{t(k === "line" ? "lineDesc" : k === "area" ? "areaDesc" : "candleDesc")}</span>
                 </button>
@@ -503,7 +504,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
               <button key={s} type="button" data-section={s} onClick={() => setMSection(s)} className="flex w-full items-center gap-4 px-4 py-2.5 text-left hover:bg-hover">
                 <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chrome-2 text-ink"><Icon id={s} /></span>
                 <span className="flex-1 text-[15px] font-medium">{UI[s][lang]}</span>
-                <span aria-hidden className="text-xl text-umber">›</span>
+                <span aria-hidden className="text-umber"><LineIcon name="right" /></span>
               </button>
             ))
           )}

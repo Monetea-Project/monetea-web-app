@@ -1,3 +1,4 @@
+import { LineIcon, type LineIconName } from "@/components/LineIcon";
 import { useEffect, useState } from "react";
 import { gdriveApi } from "@/lib/vault-api";
 import type { SyncStatus } from "@/lib/sync";
@@ -25,12 +26,12 @@ export function DeviceSyncBadge({ path, lang, refreshKey, onOpen, saveStatus, va
 
   if (!device && variant !== "icon") return null;
   const s = st?.state;
-  const [text, warn] = off ? [id ? "☁ Belum masuk Google" : "☁ Not signed in", true]
-    : s === "remote" ? [id ? "⚠ Drive lebih baru — Pull dulu" : "⚠ Drive is newer — Pull first", true]
-    : s === "conflict" ? [id ? "⚠ Konflik — buka Sinkronisasi" : "⚠ Conflict — open Sync", true]
-    : s === "local" || s === "unlinked" ? [id ? "● Belum di-Push" : "● Not pushed yet", true]
-    : s === "synced" ? [id ? "☁ Tersinkron" : "☁ In sync", false]
-    : ["☁ …", false];
+  const [icon, text, warn]: [LineIconName, string, boolean] = off ? ["cloud", id ? "Belum masuk Google" : "Not signed in", true]
+    : s === "remote" ? ["alert", id ? "Drive lebih baru — Pull dulu" : "Drive is newer — Pull first", true]
+    : s === "conflict" ? ["alert", id ? "Konflik — buka Sinkronisasi" : "Conflict — open Sync", true]
+    : s === "local" || s === "unlinked" ? ["dot", id ? "Belum di-Push" : "Not pushed yet", true]
+    : s === "synced" ? ["cloud", id ? "Tersinkron" : "In sync", false]
+    : ["cloud", "…", false];
   if (variant === "icon") {
     // satu awan, enam keadaan (yang terparah menang): bentrok > memuat > belum tersimpan > Drive lebih baru > tersimpan > belum terhubung
     type K = "conflict" | "busy" | "up" | "down" | "saved" | "unknown";
@@ -64,6 +65,6 @@ export function DeviceSyncBadge({ path, lang, refreshKey, onOpen, saveStatus, va
     );
   }
   return (
-    <button type="button" onClick={onOpen} className={`underline-offset-2 hover:underline ${warn ? "font-bold underline decoration-dotted" : ""}`} title={id ? "Buka Sinkronisasi Google Drive" : "Open Google Drive sync"}>{text}</button>
+    <button type="button" onClick={onOpen} className={`underline-offset-2 hover:underline ${warn ? "font-bold underline decoration-dotted" : ""}`} title={id ? "Buka Sinkronisasi Google Drive" : "Open Google Drive sync"}><LineIcon name={icon} /> {text}</button>
   );
 }

@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Roll } from "../Roll";
 import type { ReactNode } from "react";
 import type { DictKey } from "@/lib/i18n";
@@ -141,7 +142,7 @@ export function DebtOverview(p: {
               <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1 text-xs">
                 {drops.map((d) => (
                   <li key={d.pid}>
-                    <span className="text-olive">▼ {p.monthLabel(d.at)}</span>{" "}
+                    <span className="text-olive"><LineIcon name="down" size="0.75em" className="align-baseline!" /> {p.monthLabel(d.at)}</span>{" "}
                     {t["fin.debt.drop"].replace("{name}", p.nameOf(d.pid)).replace("{amount}", money(d.amount))}
                   </li>
                 ))}

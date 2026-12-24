@@ -1,3 +1,4 @@
+import { changeIcon, LineIcon } from "@/components/LineIcon";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useLang } from "@/components/i18n/lang-context";
@@ -119,7 +120,7 @@ export default function HomePage() {
           <button key={l} type="button" title={LANG_NAMES[l]} onClick={() => setLang(l)} className={`app-no-drag ${btn} ${lang === l ? "bg-hover font-semibold text-ink" : "text-umber hover:text-ink"}`}>{l.toUpperCase()}</button>
         ))}
         <span aria-hidden className="mx-1 my-1.5 w-px bg-fog" />
-        <button type="button" title={L(UI.theme)} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={`app-no-drag ${btn} text-umber hover:text-ink`}>{theme === "dark" ? "☾" : "☀"}</button>
+        <button type="button" title={L(UI.theme)} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={`app-no-drag ${btn} text-umber hover:text-ink`}><LineIcon name={theme === "dark" ? "moon" : "sun"} size={15} /></button>
       </div>
 
       <main className="mx-auto w-full max-w-4xl flex-1 px-6 pb-12">
@@ -138,9 +139,9 @@ export default function HomePage() {
           <section>
             <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-umber">{L(UI.start)}</h2>
             <div className="space-y-1">
-              <Action icon="+" title={L(UI.create)} hint={L(isBrowserStorage ? UI.createHintDevice : UI.createHint)} active={panel === "create"} onClick={() => show(panel === "create" ? null : "create")} />
-              <Action icon="▸" title={L(UI.open)} hint={L(isBrowserStorage ? UI.openHintDevice : UI.openHint)} active={panel === "open"} onClick={() => { setErr(""); void openVault(); }} />
-              <Action icon="↺" title={L(UI.restore)} hint={L(UI.restoreHint)} active={panel === "restore"} onClick={() => show(panel === "restore" ? null : "restore")} />
+              <Action icon={<LineIcon name="plus" />} title={L(UI.create)} hint={L(isBrowserStorage ? UI.createHintDevice : UI.createHint)} active={panel === "create"} onClick={() => show(panel === "create" ? null : "create")} />
+              <Action icon={<LineIcon name="vault" />} title={L(UI.open)} hint={L(isBrowserStorage ? UI.openHintDevice : UI.openHint)} active={panel === "open"} onClick={() => { setErr(""); void openVault(); }} />
+              <Action icon={<LineIcon name="restore" />} title={L(UI.restore)} hint={L(UI.restoreHint)} active={panel === "restore"} onClick={() => show(panel === "restore" ? null : "restore")} />
               {/* web: ke cache browser · desktop: ke folder pilihan (nama & lokasi di dalam panelnya) */}
               <DriveImport lang={lang} busy={busy} onError={setErr} onDone={() => navigate("/finance")} defaultParent={st?.defaultParent} sep={sep} />
             </div>
@@ -259,7 +260,7 @@ export default function HomePage() {
           {older.length > 0 && (
             <details className="group mt-4">
               <summary className="cursor-pointer list-none text-xs text-umber hover:text-brass">
-                <span className="inline-block transition-transform group-open:rotate-90">▸</span> {L(UI.olderVersions)}
+                <span className="inline-block transition-transform group-open:rotate-90"><LineIcon name="right" /></span> {L(UI.olderVersions)}
               </summary>
               {older.map((r) => (
                 <div key={r.version} className="mt-4">
@@ -282,7 +283,7 @@ function ChangeGrid({ items, L }: { items: ChangeItem[]; L: (v: Bi) => string })
     <ul className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
       {items.map((c) => (
         <li key={c.title.en} className="flex gap-3">
-          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-fog text-brass">{c.icon}</span>
+          <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-fog text-brass"><LineIcon name={changeIcon(c.icon)} size={17} /></span>
           <span>
             <span className="block text-sm font-medium">{L(c.title)}</span>
             <span className="block text-xs leading-relaxed text-umber">{L(c.text)}</span>

@@ -1,3 +1,4 @@
+import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
 import { Roll } from "../Roll";
 import { TabMark } from "../TabMark";
@@ -370,7 +371,7 @@ function Row(p: {
       <td className="px-3 py-3.5 max-md:block max-md:border-0 max-md:p-0">
         <div className="flex items-center gap-1.5">
           {isDone ? (
-            <span className="w-6 text-sm font-bold" aria-label={t["fin.g.s.done"]}>✓</span>
+            <span className="w-6 text-sm font-bold" role="img" aria-label={t["fin.g.s.done"]}><LineIcon name="check" size={16} stroke={2.4} /></span>
           ) : (
             <>
               <span className="w-6 text-sm font-bold">#{r.rank}</span>
