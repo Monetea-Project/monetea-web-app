@@ -1,3 +1,4 @@
+import { Pop } from "../Pop";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 import type { BackupFile, CheckStatus, CompareKey, ConnCheck, SyncStatus, VaultCompare } from "@/lib/sync";
@@ -438,7 +439,7 @@ function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Resul
   const icon = result.kind === "ok" ? "✓" : result.kind === "warn" ? "!" : "×";
   const iconTone = result.kind === "ok" ? "bg-emerald-500" : result.kind === "warn" ? "bg-amber-500" : "bg-red-600";
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
+    <Pop className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
       <div role="alertdialog" aria-modal="true" aria-labelledby="gdrive-result-title" className={`w-[28rem] max-w-full border-t-4 ${tone} bg-paper p-4 text-left shadow-xl`}>
         <div className="mb-2 flex items-center gap-2">
           <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${iconTone}`}>{icon}</span>
@@ -453,7 +454,7 @@ function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Resul
           <button ref={ok} type="button" className="border border-fog px-4 py-1 text-sm max-md:py-2.5 hover:bg-fog/40" onClick={onClose}>{result.reload ? (id ? "OK, muat ulang" : "OK, reload") : "OK"}</button>
         </div>
       </div>
-    </div>
+    </Pop>
   );
 }
 
@@ -475,7 +476,7 @@ function FixPopup({ lang, fix, detail, onClose }: { lang: Lang; fix: Fix; detail
   const [raw, setRaw] = useState(false);
   useEffect(() => { ok.current?.focus(); }, []);
   return (
-    <div className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
+    <Pop className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
       <div role="dialog" aria-modal="true" aria-labelledby="gdrive-fix-title" className="w-[30rem] max-w-full border-t-4 border-sky-600 bg-paper p-4 text-left shadow-xl">
         <div className="mb-2 flex items-center gap-2">
           <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-sky-600 text-sm font-bold text-white">?</span>
@@ -490,6 +491,6 @@ function FixPopup({ lang, fix, detail, onClose }: { lang: Lang; fix: Fix; detail
           <button ref={ok} type="button" className="border border-fog px-4 py-1 text-sm max-md:py-2.5 hover:bg-fog/40" onClick={onClose}>OK</button>
         </div>
       </div>
-    </div>
+    </Pop>
   );
 }

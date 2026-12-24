@@ -1,3 +1,4 @@
+import { unfold } from "../lib/unfold";
 import { useEffect, useRef, useState } from "react";
 import { desktop, gdriveApi, isWeb, type GDriveStatus, type RemoteVault } from "@/lib/vault-api";
 
@@ -76,7 +77,7 @@ export function DriveImport({ lang, busy: outer, onDone, onError, defaultParent 
   const when = (v: RemoteVault) => `${v.modifiedTime ? new Date(v.modifiedTime).toLocaleString(id ? "id-ID" : "en-US") : ""}${v.device ? ` · ${v.device}` : ""}`;
   return (
     <div>
-      <button type="button" onClick={toggle} aria-expanded={open} className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-150 hover:bg-hover ${open ? "bg-hover" : ""}`}>
+      <button type="button" onClick={(e) => { const b = e.currentTarget; unfold(b, toggle, open && b.nextElementSibling ? [b.nextElementSibling] : []); }} aria-expanded={open} className={`flex w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors duration-150 hover:bg-hover ${open ? "bg-hover" : ""}`}>
         <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-fog text-lg text-link">☁</span>
         <span>
           <span className="block text-sm text-link">{id ? "Ambil dari Google Drive" : "Get from Google Drive"}</span>

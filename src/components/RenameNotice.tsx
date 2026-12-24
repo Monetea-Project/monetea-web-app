@@ -1,3 +1,4 @@
+import { Pop } from "./Pop";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { BRAND, BRAND_OLD, TAGLINE } from "@/lib/brand";
@@ -45,13 +46,13 @@ export function RenameNotice() {
 
   if (!show) return null;
   return (
-    <div className="app-no-drag fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4 transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none">
+    <Pop className="app-no-drag fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4">
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="rename-title"
         aria-describedby="rename-body"
-        className="w-[min(26rem,94vw)] rounded-lg border border-fog bg-chrome-2 p-6 text-ink shadow-2xl transition-[opacity,transform] duration-150 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+        className="w-[min(26rem,94vw)] rounded-lg border border-fog bg-chrome-2 p-6 text-ink shadow-2xl"
       >
         <div className="mb-4 flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-10 w-10 shrink-0" />
@@ -68,6 +69,6 @@ export function RenameNotice() {
           </button>
         </div>
       </div>
-    </div>
+    </Pop>
   );
 }

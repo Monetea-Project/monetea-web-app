@@ -1,3 +1,4 @@
+import { Pop } from "../Pop";
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { DICT, LANG_NAMES, UI_LANGS, type Lang } from "@/lib/i18n";
@@ -470,7 +471,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
     const back = () => { if (searching) setQ(""); else if (mSection) setMSection(null); else onClose(); };
     const title = searching ? t("search") : mSection ? UI[mSection][lang] : t("title");
     return (
-      <div ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("title")} data-shot="settings" className="app-no-drag fixed inset-0 z-[60] flex flex-col bg-paper text-ink outline-none">
+      <Pop kind="page" ref={boxRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t("title")} data-shot="settings" className="app-no-drag fixed inset-0 z-[60] flex flex-col bg-paper text-ink outline-none">
         <header className="flex h-14 shrink-0 items-center gap-3 px-3">
           <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={back} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
             <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
@@ -507,14 +508,14 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
             ))
           )}
         </div>
-      </div>
+      </Pop>
     );
   }
 
   return (
-    <div
+    <Pop
       // app-no-drag: lapisan ini menutupi title bar (area seret jendela Electron) — klik di sana menutup pop-up, bukan menyeret jendela
-      className="app-no-drag fixed inset-0 z-50 grid place-items-center bg-black/45 p-4 transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none"
+      className="app-no-drag fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -524,7 +525,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        className="flex h-[min(40rem,88dvh)] w-[min(62rem,100%)] flex-col overflow-hidden rounded-lg border border-fog bg-chrome-2 text-ink shadow-2xl outline-none transition-[opacity,transform] duration-150 starting:scale-[0.98] starting:opacity-0 motion-reduce:transition-none"
+        className="flex h-[min(40rem,88dvh)] w-[min(62rem,100%)] flex-col overflow-hidden rounded-lg border border-fog bg-chrome-2 text-ink shadow-2xl outline-none"
       >
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-fog px-4">
           <h2 id="settings-title" className="text-[15px] font-semibold">{t("title")}</h2>
@@ -586,6 +587,6 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
           </div>
         </div>
       </div>
-    </div>
+    </Pop>
   );
 }

@@ -1,3 +1,5 @@
+import { Caret } from "../Fold";
+import { unfold } from "../../lib/unfold";
 import { Roll } from "../Roll";
 import { useState, type ReactNode } from "react";
 import type { GoalRow } from "@/lib/finance-goals";
@@ -60,8 +62,8 @@ export function PanelSection({ id, title, link, onLink, children }: { id: string
   return (
     <section className={`shrink-0 border-b border-fog text-[13px] ${open ? "pb-3" : ""}`}>
       <h2 className="flex items-center justify-between gap-2 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-umber">
-        <button type="button" onClick={toggle} aria-expanded={open} className="flex min-w-0 items-center gap-1 uppercase tracking-wider hover:text-ink">
-          <span aria-hidden className="w-3 shrink-0 text-left">{open ? "▾" : "▸"}</span>
+        <button type="button" onClick={(e) => { const h = e.currentTarget.closest("h2"); unfold(h, toggle, open && h?.nextElementSibling ? [h.nextElementSibling] : []); }} aria-expanded={open} className="flex min-w-0 items-center gap-1 uppercase tracking-wider hover:text-ink">
+          <Caret open={open} className="w-3 shrink-0" />
           <span className="flex min-w-0 items-center gap-1.5 truncate">{title}</span>
         </button>
         {link && onLink && (

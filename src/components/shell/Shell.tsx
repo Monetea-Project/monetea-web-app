@@ -1,3 +1,4 @@
+import { Pop } from "../Pop";
 import { staggerIn } from "../../lib/stagger";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from "react";
 import { useLang } from "@/components/i18n/lang-context";
@@ -269,7 +270,7 @@ export function Shell({
 
         {/* sidebar */}
         {/* flex kolom: bagian ber-`mt-auto` (mis. widget Pasar) menempel di bawah sidebar */}
-        {sideOpen && <aside className="app-no-drag fixed inset-0 z-50 flex w-full flex-col overflow-y-auto bg-chrome md:relative md:inset-auto md:z-auto md:w-64 md:shrink-0">
+        {sideOpen && <Pop as="aside" kind="page" className="app-no-drag fixed inset-0 z-50 flex w-full flex-col overflow-y-auto bg-chrome md:relative md:inset-auto md:z-auto md:w-64 md:shrink-0">
           <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 bg-chrome px-3 md:hidden">
             <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={() => setSideOpen(false)} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
               <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
@@ -277,7 +278,7 @@ export function Shell({
             <h2 className="truncate text-2xl font-bold">{SIDE_LABEL_SHORT.left[lang]}</h2>
           </header>
           {sidebar}
-        </aside>}
+        </Pop>}
 
         {/* editor */}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
@@ -291,7 +292,7 @@ export function Shell({
         </div>
 
         {/* sidebar kanan */}
-        {asideOpen && aside && <aside className="app-no-drag fixed inset-0 z-50 flex w-full flex-col overflow-y-auto bg-chrome md:static md:inset-auto md:z-auto md:w-80 md:shrink-0 md:overflow-visible">
+        {asideOpen && aside && <Pop as="aside" kind="page" className="app-no-drag fixed inset-0 z-50 flex w-full flex-col overflow-y-auto bg-chrome md:static md:inset-auto md:z-auto md:w-80 md:shrink-0 md:overflow-visible">
           <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-3 bg-chrome px-3 md:hidden">
             <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={onAsideToggle} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
               <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
@@ -299,12 +300,12 @@ export function Shell({
             <h2 className="truncate text-2xl font-bold">{asideLabel ?? SIDE_LABEL_SHORT.right[lang]}</h2>
           </header>
           {aside}
-        </aside>}
+        </Pop>}
       </div>
 
 
       {profileOpen && (
-        <div ref={profileRef} role="dialog" aria-modal="true" aria-label={PROFILE_TITLE[lang]} className="app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper md:hidden">
+        <Pop kind="page" ref={profileRef} role="dialog" aria-modal="true" aria-label={PROFILE_TITLE[lang]} className="app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper md:hidden">
           <header className="flex h-14 shrink-0 items-center gap-3 px-3">
             <button type="button" aria-label={storagePage ? (lang === "id" ? "Kembali" : "Back") : (lang === "id" ? "Tutup" : "Close")} onClick={() => (storagePage ? setStoragePage(false) : setProfileOpen(false))} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
               <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
@@ -358,7 +359,7 @@ export function Shell({
             </div>
           </div>
           </>)}
-        </div>
+        </Pop>
       )}
 
       {/* status bar */}

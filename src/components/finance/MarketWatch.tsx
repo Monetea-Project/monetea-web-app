@@ -1,3 +1,5 @@
+import { Caret } from "../Fold";
+import { unfoldRows } from "../../lib/unfold";
 import { Roll } from "../Roll";
 import { TabMark } from "../TabMark";
 import { Fragment, useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
@@ -250,10 +252,10 @@ function CategoryView({ cat, items }: { cat: (typeof CATS)[number]; items: Watch
                     const isOpen = open.has(x.id);
                     return (
                       <Fragment key={x.id}>
-                      <tr onClick={() => toggle(x.id)} className="cursor-pointer">
+                      <tr onClick={(e) => unfoldRows(e.currentTarget, () => toggle(x.id))} className="cursor-pointer">
                         <td className={cell}>
-                          <button type="button" aria-expanded={isOpen} onClick={(e) => { e.stopPropagation(); toggle(x.id); }} className="flex max-w-full items-baseline gap-1.5 text-left font-semibold hover:text-link" title={L({ en: "Show price chart", id: "Tampilkan grafik harga" })}>
-                            <span aria-hidden className="w-2.5 shrink-0 text-[10px] text-umber">{isOpen ? "▾" : "▸"}</span>
+                          <button type="button" aria-expanded={isOpen} onClick={(e) => { e.stopPropagation(); unfoldRows(e.currentTarget, () => toggle(x.id)); }} className="flex max-w-full items-baseline gap-1.5 text-left font-semibold hover:text-link" title={L({ en: "Show price chart", id: "Tampilkan grafik harga" })}>
+                            <Caret open={isOpen} className="w-2.5 shrink-0 text-[10px] text-umber" />
                             <span className="truncate">{x.name}</span>
                           </button>
                           {x.sub && <p className="truncate pl-4 text-[11px] text-umber" title={x.sub}>{x.sub}</p>}
@@ -264,7 +266,7 @@ function CategoryView({ cat, items }: { cat: (typeof CATS)[number]; items: Watch
                         <td className={`${cell} hidden text-center md:table-cell`}><Speed x={x} /></td>
                       </tr>
                       {isOpen && (
-                        <tr className="bg-fog/10">
+                        <tr data-child className="bg-fog/10">
                           <td colSpan={5} className="px-2 pb-4 pt-2 sm:px-4">
                             <HistoryChart x={x} onClose={() => toggle(x.id)} />
                           </td>

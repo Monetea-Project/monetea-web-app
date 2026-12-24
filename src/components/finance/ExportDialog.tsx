@@ -1,3 +1,4 @@
+import { Pop } from "../Pop";
 import { useEffect, useRef, useState } from "react";
 import { EXPORT_TABS, type ExportFormat, type ExportTab } from "@/lib/finance-export";
 import type { DICT, DictKey, Lang } from "@/lib/i18n";
@@ -81,7 +82,7 @@ export function ExportDialog({ t, lang, currentTab, month, monthLabel, onExport,
   const heading = "kicker !text-[0.62rem] mb-1.5";
   const radio = "flex items-center gap-2 py-0.5 text-sm cursor-pointer";
   return (
-    <div ref={box} id="finance-export" role="dialog" aria-modal="true" aria-label={t["fin.x.title"]} className="fixed left-14 top-24 z-40 max-h-[80vh] w-[19rem] overflow-y-auto border border-fog bg-paper p-4 text-left shadow-lg">
+    <Pop kind="menu" ref={box} id="finance-export" role="dialog" aria-modal="true" aria-label={t["fin.x.title"]} className="fixed left-14 top-24 z-40 max-h-[80vh] w-[19rem] overflow-y-auto border border-fog bg-paper p-4 text-left shadow-lg">
       <div className="mb-3 flex items-baseline justify-between border-b border-fog pb-2">
         <h2 className="type-title-md font-display">{t["fin.x.title"]}</h2>
         <button type="button" aria-label={t["fin.x.cancel"]} className="text-umber hover:text-ink" onClick={onClose}>×</button>
@@ -146,6 +147,6 @@ export function ExportDialog({ t, lang, currentTab, month, monthLabel, onExport,
         <button type="button" className="text-btn text-btn-muted" onClick={onClose}>{t["fin.x.cancel"]}</button>
         <button type="button" className="text-btn" disabled={!!problem || busy} onClick={() => void go()}>{busy ? t["fin.x.busy"] : t["fin.x.download"]}</button>
       </div>
-    </div>
+    </Pop>
   );
 }

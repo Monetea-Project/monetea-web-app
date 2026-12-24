@@ -258,7 +258,7 @@ export function NetWorthView(p: {
               <div key={r.k} className="border border-fog p-3">
                 <p className="kicker !text-[0.62rem]">{t[r.k]}</p>
                 <p className={`mt-1 font-display text-xl font-black tabular-nums ${r.tone}`}>
-                  <HoverDetail align="left" detail={r.detail}>{r.value}</HoverDetail>
+                  <HoverDetail title={t[r.k]} align="left" detail={r.detail}>{r.value}</HoverDetail>
                 </p>
                 <p className="mt-0.5 text-xs text-umber">{r.note}</p>
               </div>

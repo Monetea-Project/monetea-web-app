@@ -1,3 +1,4 @@
+import { Pop } from "./Pop";
 import { useEffect, useRef, useState } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { BRAND } from "@/lib/brand";
@@ -172,7 +173,7 @@ export function UpdatePopup() {
   const plain = `${btn} border border-fog hover:bg-hover`;
 
   return (
-    <div className="app-no-drag fixed inset-0 z-[70] grid place-items-center bg-black/45 p-4 transition-opacity duration-150 starting:opacity-0 motion-reduce:transition-none">
+    <Pop className="app-no-drag fixed inset-0 z-[70] grid place-items-center bg-black/45 p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="upd-title" className="w-[min(28rem,94vw)] rounded-lg border border-fog bg-chrome-2 p-6 text-ink shadow-2xl">
         <div className="mb-3 flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-10 w-10 shrink-0" />
@@ -228,6 +229,6 @@ export function UpdatePopup() {
           </>
         )}
       </div>
-    </div>
+    </Pop>
   );
 }

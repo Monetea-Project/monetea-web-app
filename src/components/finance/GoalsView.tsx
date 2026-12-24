@@ -1,3 +1,4 @@
+import { Pop } from "../Pop";
 import { Roll } from "../Roll";
 import { TabMark } from "../TabMark";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
@@ -196,7 +197,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
             <svg aria-hidden width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg>
           </button>
           {menuOpen && (
-            <div className="absolute left-0 top-11 z-20 flex w-52 flex-col rounded-xl border border-fog bg-chrome-2 p-1.5 shadow-lg">
+            <Pop kind="menu" className="absolute left-0 top-11 z-20 flex w-52 flex-col rounded-xl border border-fog bg-chrome-2 p-1.5 shadow-lg">
               {STATUSES.map((s) => (
                 <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] hover:bg-hover">
                   <input type="checkbox" checked={show[s]} onChange={() => setShow((v) => ({ ...v, [s]: !v[s] }))} className="size-4 accent-[var(--color-ink)]" />
@@ -204,7 +205,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
                   {t[S_LABEL[s]]}
                 </label>
               ))}
-            </div>
+            </Pop>
           )}
         </div>
 
@@ -427,11 +428,11 @@ function Row(p: {
             <svg aria-hidden width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7" /><circle cx="12" cy="12" r="1.7" /><circle cx="19" cy="12" r="1.7" /></svg>
           </button>
           {p.menuOpen && (
-            <div role="menu" style={menuPos} className={`fixed z-50 w-44 rounded-xl border border-fog bg-chrome-2 p-1.5 shadow-lg ${menuPos ? "" : "invisible"}`}>
+            <Pop kind="menu" role="menu" style={menuPos} className={`fixed z-50 w-44 rounded-xl border border-fog bg-chrome-2 p-1.5 shadow-lg ${menuPos ? "" : "invisible"}`}>
               {!isDone && <button type="button" role="menuitem" className={menuItem} onClick={p.onEdit}>{t["fin.g.edit"]}</button>}
               <button type="button" role="menuitem" className={menuItem} onClick={p.onDone}>{isDone ? t["fin.g.undoDone"] : t["fin.g.markDone"]}</button>
               <button type="button" role="menuitem" className={menuItem + " text-red-800"} onClick={p.onDelete}>{t["fin.g.delete"]}</button>
-            </div>
+            </Pop>
           )}
         </div>
       </td>

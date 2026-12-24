@@ -51,7 +51,7 @@ export function Combo({
   useLayoutEffect(() => { if (open) place(); }, [open, shown.length]);
   useEffect(() => {
     if (!open) return;
-    const on = (e: Event) => { if (!listRef.current?.contains(e.target as Node)) place(); };
+    const on = (e: Event) => { if (!(e.target instanceof Node && listRef.current?.contains(e.target))) place(); };
     window.addEventListener("scroll", on, true);
     window.addEventListener("resize", on);
     return () => { window.removeEventListener("scroll", on, true); window.removeEventListener("resize", on); };

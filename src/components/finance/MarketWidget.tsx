@@ -1,3 +1,5 @@
+import { Caret } from "../Fold";
+import { unfold } from "../../lib/unfold";
 import { useCallback, useEffect, useState } from "react";
 import type { Lang } from "@/lib/i18n";
 
@@ -102,8 +104,8 @@ export function MarketWidget({ lang }: { lang: Lang }) {
   return (
     <section className={`mt-auto shrink-0 border-t border-fog ${open ? "pb-3" : ""}`}>
       <h2 className="flex items-center justify-between px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-umber">
-        <button type="button" onClick={toggle} aria-expanded={open} data-market-toggle className="flex min-w-0 items-center gap-1 uppercase tracking-wider hover:text-ink">
-          <span aria-hidden className="w-3 text-left">{open ? "▾" : "▸"}</span>
+        <button type="button" onClick={(e) => { const h = e.currentTarget.closest("h2"); unfold(h, toggle, open && h?.nextElementSibling ? [h.nextElementSibling] : []); }} aria-expanded={open} data-market-toggle className="flex min-w-0 items-center gap-1 uppercase tracking-wider hover:text-ink">
+          <Caret open={open} className="w-3" />
           <span className="truncate">{`${L(T.title)}${data ? ` · ${L(T.updated)} ${time.format(new Date(data.fetchedAt))}` : ""}`}</span>
         </button>
         <button type="button" onClick={() => void load(true)} disabled={busy} title={L(T.refresh)} aria-label={L(T.refresh)} className={`text-sm font-normal normal-case hover:text-ink disabled:opacity-40 ${busy ? "animate-spin" : ""}`}>↻</button>

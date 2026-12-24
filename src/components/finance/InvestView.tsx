@@ -1,3 +1,5 @@
+import { Caret } from "../Fold";
+import { unfoldRows } from "../../lib/unfold";
 import { Roll } from "../Roll";
 import { TabMark } from "../TabMark";
 import { Fragment, useId, useState, type PointerEvent, type ReactNode } from "react";
@@ -540,7 +542,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
             return (
               <Fragment key={x.pid}>
                 <tr
-                  onClick={() => setOpen(isOpen ? null : x.pid)}
+                  onClick={(e) => unfoldRows(e.currentTarget, () => setOpen(isOpen ? null : x.pid))}
                   onMouseEnter={() => setFocus(x.pid)} onMouseLeave={() => setFocus(null)}
                   className={`cursor-pointer border-b border-fog/70 hover:bg-hover ${focus === x.pid || isOpen ? "bg-hover" : ""}`}
                 >
@@ -556,8 +558,8 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
                       />
                       <div className="min-w-0">
                         <p className="font-medium">
-                          <span aria-hidden className="mr-1 inline-block w-3 text-umber">{isOpen ? "▾" : "▸"}</span>
-                          <button type="button" aria-expanded={isOpen} className="text-left hover:underline" onClick={(e) => { e.stopPropagation(); setOpen(isOpen ? null : x.pid); }}>{x.name || "—"}</button>
+                          <Caret open={isOpen} className="mr-1 w-3 text-umber" />
+                          <button type="button" aria-expanded={isOpen} className="text-left hover:underline" onClick={(e) => { e.stopPropagation(); unfoldRows(e.currentTarget, () => setOpen(isOpen ? null : x.pid)); }}>{x.name || "—"}</button>
                           {x.sub && <span className="font-normal text-umber"> · {x.sub}</span>}
                         </p>
                         <p className="pl-4 text-[11px] text-umber">{L({ en: "since {m}", id: "sejak {m}" }).replace("{m}", monthLabel(x.since))}</p>
@@ -585,7 +587,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
                   </td>
                 </tr>
                 {isOpen && (
-                  <tr className="border-b border-fog/70 bg-fog/10">
+                  <tr data-child className="border-b border-fog/70 bg-fog/10">
                     <td colSpan={7} className="p-0">
                       <HoldingDetail x={x} r={r} money={money} monthLabel={monthLabel} dateLabel={dateLabel} posName={posName} onOpenWealth={onOpenWealth} onClose={() => setOpen(null)} />
                     </td>

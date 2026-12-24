@@ -1,3 +1,4 @@
+import { Pop } from "../Pop";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
 import { useTheme } from "@/lib/theme";
@@ -369,9 +370,9 @@ export function GuideView({ lang, onBack }: { lang: Lang; /** kembali ke halaman
   return (
     <div className="mx-auto max-w-4xl pb-10">
       {zoom && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-[70] grid cursor-zoom-out place-items-center bg-black/75 p-6" onClick={() => setZoom(null)}>
+        <Pop role="dialog" aria-modal="true" className="fixed inset-0 z-[70] grid cursor-zoom-out place-items-center bg-black/75 p-6" onClick={() => setZoom(null)}>
           <img src={zoom} alt="" className="max-h-full max-w-full rounded border border-fog shadow-2xl" />
-        </div>
+        </Pop>
       )}
       <BackToLearn lang={lang} onBack={onBack} />
       <h1 className="text-2xl font-semibold">{L({ en: "Guide", id: "Panduan" })}</h1>

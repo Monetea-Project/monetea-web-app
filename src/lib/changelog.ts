@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.9.0",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "📱",
+        title: { en: "Details that fit your phone", id: "Rincian yang pas di HP" },
+        text: {
+          en: "Tap a figure and its breakdown slides up from the bottom, so it is never cut off. Tap an asset, a debt, a budget line, or a journal entry and it grows to fill the screen.",
+          id: "Ketuk sebuah angka dan rinciannya naik dari bawah layar, jadi tidak terpotong lagi. Ketuk pos aset, utang, baris anggaran, atau catatan jurnal dan ia membesar memenuhi layar.",
+        },
+      },
+      {
+        icon: "🎈",
+        title: { en: "Springier motion", id: "Gerakan lebih luwes" },
+        text: {
+          en: "Pop-ups now animate in and out, grouped rows unfold smoothly, and the Assets, Liabilities, and Equity tabs slide.",
+          id: "Pop-up kini punya animasi masuk dan keluar, grup baris terbuka dengan halus, dan tab Aset, Kewajiban, serta Ekuitas bergeser.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.8.1",
     date: "2026-12-24",
     items: [
