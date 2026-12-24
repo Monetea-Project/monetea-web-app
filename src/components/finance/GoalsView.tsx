@@ -1,3 +1,4 @@
+import { ask } from "@/lib/ask";
 import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
 import { Roll } from "../Roll";
@@ -74,6 +75,10 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
     return () => { document.removeEventListener("mousedown", onDown); document.removeEventListener("keydown", onKey); };
   }, [menuOpen, rowMenu]);
 
+  // data terbaru: bisa berubah selama pop-up konfirmasi terbuka
+  const latest = useRef({ goals, onChange });
+  useEffect(() => { latest.current = { goals, onChange }; });
+
   const kas = cash.usable - cash.bills - cash.budget + (useInv ? cash.inv : 0);
   const rows = planGoals(goals, kas, surplus.avg, thisMonth);
   const active = rows.filter((r) => r.status !== "done");
@@ -109,7 +114,11 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
     closeForm();
   };
   const markDone = (g: Goal) => { onChange(goals.map((x) => (x.id === g.id ? (x.doneAt ? { ...x, doneAt: undefined } : { ...x, doneAt: todayIso }) : x))); setRowMenu(null); };
-  const remove = (g: Goal) => { setRowMenu(null); if (window.confirm(t["fin.g.confirmDel"].replace("{x}", g.name))) onChange(goals.filter((x) => x.id !== g.id)); };
+  const remove = async (g: Goal) => {
+    setRowMenu(null);
+    if (!(await ask({ title: t["fin.g.confirmDel"].replace("{x}", g.name), yes: t["fin.delete"], danger: true }))) return;
+    latest.current.onChange(latest.current.goals.filter((x) => x.id !== g.id));
+  };
 
   const tile = "flex flex-col gap-1.5 border border-fog p-4";
   const tileHead = "text-xs font-semibold text-umber";

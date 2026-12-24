@@ -1,4 +1,5 @@
 import { LineIcon } from "@/components/LineIcon";
+import { ask } from "@/lib/ask";
 import { BusyButton } from "../BusyButton";
 import { Pop } from "../Pop";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -122,7 +123,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
       + note
       + `\n${id ? "Data di perangkat ini akan diubah (backup dibuat dulu). Yakin diterapkan?" : "This device's data will change (a backup is made first). Apply?"}`;
     asking();
-    if (!window.confirm(text)) return;
+    if (!(await ask({ title: id ? "Terapkan Pull?" : "Apply Pull?", body: text, yes: id ? "Terapkan" : "Apply" }))) return;
     let out = "";
     let problem = false;
     if (dataChanged) {
@@ -142,7 +143,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
     mode === "push" ? (id ? "Push gagal" : "Push failed") : mode === "pull" ? (id ? "Pull gagal" : "Pull failed") : id ? "Sinkronisasi gagal" : "Sync failed",
     async (): Promise<Result | void> => {
     if (mode === "push") asking();
-    if (mode === "push" && !window.confirm(id ? "Push: isi Drive untuk vault ini akan ditimpa dengan data di perangkat ini. Lanjut?" : "Push: this vault's data in Drive will be overwritten with this device's data. Continue?")) return;
+    if (mode === "push" && !(await ask({ title: id ? "Push ke Google Drive?" : "Push to Google Drive?", body: id ? "Isi Drive untuk vault ini akan ditimpa dengan data di perangkat ini." : "This vault's data in Drive will be overwritten with this device's data.", yes: "Push" }))) return;
     if (mode === "pull" || (!mode && sync?.state === "remote")) return pullFlow();
     // Push (atau Sinkronisasi yang berujung unggah): ambil dulu apa yang berbeda dengan Drive, supaya setelah terkirim bisa ditampilkan daftarnya
     const willPush = mode === "push" || (!mode && (sync?.state === "local" || sync?.state === "unlinked"));
@@ -185,14 +186,14 @@ export function DrivePage({ lang }: { lang: Lang }) {
   });
   const restoreB = (b: BackupFile) => act(id ? "Pemulihan gagal" : "Restore failed", async () => {
     asking();
-    if (!window.confirm(id ? `Pulihkan vault dari backup ${fmt(b.createdTime)}?\n\nSemua data vault di perangkat ini akan diganti dengan isi backup itu. Data sekarang dibackup dulu ke Drive, jadi masih bisa dikembalikan.` : `Restore the vault from the ${fmt(b.createdTime)} backup?\n\nAll vault data on this device will be replaced. Current data is backed up to Drive first, so it can be brought back.`)) return;
+    if (!(await ask({ title: id ? "Pulihkan dari backup ini?" : "Restore this backup?", yes: id ? "Pulihkan" : "Restore", body: id ? `Backup ${fmt(b.createdTime)}${b.device ? ` · ${b.device}` : ""}\n\nSemua data vault di perangkat ini akan diganti dengan isi backup itu. Data sekarang dibackup dulu ke Drive, jadi masih bisa dikembalikan.` : `Backup ${fmt(b.createdTime)}${b.device ? ` · ${b.device}` : ""}\n\nAll vault data on this device will be replaced. Current data is backed up to Drive first, so it can be brought back.` }))) return;
     step(id ? "Membackup data sekarang, lalu memulihkan…" : "Backing up current data, then restoring…");
     const r = await gdriveApi.restoreBackup(b.id);
     return { kind: "ok", title: id ? "Pemulihan berhasil" : "Restore complete", body: `${id ? `Data vault sudah dipulihkan dari ${r.name}.\n\nData sebelum pemulihan tersimpan sebagai ${r.safety}. Data di Drive (folder sinkron) belum berubah; lakukan Push bila ingin Drive ikut memakai data ini.` : `The vault was restored from ${r.name}.\n\nThe data from before the restore was saved as ${r.safety}. Drive's sync folder is unchanged; Push if Drive should use this data too.`}${reloadNote}`, reload: true };
   });
   const deleteB = (b: BackupFile) => act(id ? "Hapus backup gagal" : "Delete failed", async () => {
     asking();
-    if (!window.confirm(id ? `Hapus backup ${b.name} dari Google Drive?` : `Delete backup ${b.name} from Google Drive?`)) return;
+    if (!(await ask({ title: id ? "Hapus backup ini?" : "Delete this backup?", body: `${fmt(b.createdTime)}${b.device ? ` · ${b.device}` : ""}\n${b.name}\n\n${id ? "Berkasnya dipindahkan ke Sampah Google Drive." : "The file moves to Google Drive's Trash."}`, yes: id ? "Hapus" : "Delete", danger: true }))) return;
     step(id ? "Menghapus backup dari Drive…" : "Deleting the backup from Drive…");
     const name = await gdriveApi.deleteBackup(b.id);
     return { kind: "ok", title: id ? "Backup dihapus" : "Backup deleted", body: id ? `${name} sudah dihapus dari folder Monetea/Backup (masuk ke Sampah Google Drive).` : `${name} was removed from Monetea/Backup (moved to Google Drive's Trash).` };

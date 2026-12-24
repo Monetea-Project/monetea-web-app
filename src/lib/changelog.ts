@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.10.2",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "✓",
+        title: { en: "Confirmations inside Monetea", id: "Konfirmasi di dalam Monetea" },
+        text: {
+          en: "Push, Pull, restoring, and deleting now ask in Monetea's own pop-up, so you can answer in any browser.",
+          id: "Push, Pull, memulihkan, dan menghapus kini bertanya lewat pop-up Monetea sendiri, jadi bisa dijawab di browser mana pun.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.10.1",
     date: "2026-12-24",
     items: [

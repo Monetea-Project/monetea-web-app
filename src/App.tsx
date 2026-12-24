@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import { LangProvider } from "@/components/i18n/LangProvider";
+import { AskHost } from "@/components/AskHost";
 import { RenameNotice } from "@/components/RenameNotice";
 import { UpdatePopup } from "@/components/UpdatePopup";
 import FinancePage from "@/pages/FinancePage";
@@ -22,6 +23,8 @@ export function App() {
         <RenameNotice />
         {/* versi baru: desktop dari GitHub Releases, web dari version.json situs */}
         <UpdatePopup />
+        {/* pop-up konfirmasi (lib/ask.ts) */}
+        <AskHost />
       </BrowserRouter>
     </LangProvider>
   );

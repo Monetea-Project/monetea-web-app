@@ -1,3 +1,4 @@
+import { ask } from "../lib/ask";
 import { autoOpen, hooks, pickFolder, webApi } from "./api";
 import { autoDaily, gdriveRoute } from "./gdrive";
 
@@ -41,5 +42,5 @@ document.addEventListener("click", (e) => {
     const url = URL.createObjectURL(await r.blob());
     if (win) win.location.href = url; else window.open(url, "_blank");
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  }).catch((err: Error) => { win?.close(); alert(err.message); });
+  }).catch((err: Error) => { win?.close(); void ask({ title: "Invoice", body: err.message, yes: "OK", notice: true }); });
 }, true);

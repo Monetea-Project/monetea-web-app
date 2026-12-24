@@ -1,3 +1,4 @@
+import { ask } from "@/lib/ask";
 import { LineIcon, type LineIconName } from "@/components/LineIcon";
 import { flushSync } from "react-dom";
 import { isPhone, toggleCard, unfoldRows } from "../lib/unfold";
@@ -494,6 +495,7 @@ export default function FinancePage() {
   const [stockMo, setStockMo] = useState<number | null>(null); // HP: bulan yang ditampilkan di tabel rincian Aset/Kewajiban
   const toggleRow = (id: string, el: Element) => toggleCard(el, rowOpen.has(id), () => setRowOpen((s) => (s.has(id) ? new Set() : new Set([id]))));
   const grp = useOpenGroups(); // grup baris ber-Item sama (tertutup bawaan); kunci = "<tabel>|<kunci grup>"
+  const saveEditNow = useRef<(sure: boolean) => void>(() => {}); // saveEdit dari render terbaru, dipakai setelah pop-up konfirmasi dijawab
   const [editId, setEditId] = useState<string | null>(null); // pembelian dengan utang yang sedang diedit (panel)
   // pop-up Rencana Pelunasan (tab Kewajiban): draf tenggat manual (DebtDue) untuk satu pos utang; disimpan ke `dues` saat Simpan
   const [payPlan, setPayPlan] = useState<{ pid: string; label: string; remaining: number; rows: DebtDue[]; inst: number; start: string } | null>(null);
@@ -2859,10 +2861,13 @@ export default function FinancePage() {
     setEditId(x.id);
   };
   /** Simpan panel edit pembelian (aturan di editPurchase, finance-credit.ts). Keluar dari produktif = konfirmasi dulu (aset tertaut dihapus). */
-  const saveEdit = () => {
+  const saveEdit = (sure: boolean) => {
     if (!editId) return;
     const books = { txs: all, balances };
-    if (editDropsAsset(books, editId, draft.cls) && !window.confirm(t["fin.e.dropAsset"])) return;
+    if (!sure && editDropsAsset(books, editId, draft.cls)) {
+      void ask({ title: lang === "id" ? "Hapus aset tertaut?" : "Remove the linked asset?", body: t["fin.e.dropAsset"], yes: t["fin.e.save"], danger: true }).then((ok) => { if (ok) saveEditNow.current(true); });
+      return;
+    }
     const r = editPurchase(
       books,
       editId,
@@ -2875,6 +2880,7 @@ export default function FinancePage() {
     );
     if (applyBooks(r)) setEditId(null);
   };
+  saveEditNow.current = saveEdit; // bukan useEffect: baris ini berada setelah return awal (memuat)
   const editPanel = () => {
     const x = editId ? all.find((y) => y.id === editId) : undefined;
     if (!x || !x.credit) return null;
@@ -2941,7 +2947,7 @@ export default function FinancePage() {
           </div>
           <div className="mt-4 flex justify-end gap-6">
             <button type="button" className="text-btn text-btn-muted" onClick={() => setEditId(null)}>{t["fin.e.cancel"]}</button>
-            <button type="button" className="text-btn" onClick={saveEdit}>{t["fin.e.save"]}</button>
+            <button type="button" className="text-btn" onClick={() => saveEdit(false)}>{t["fin.e.save"]}</button>
           </div>
         </div>
       </Pop>
