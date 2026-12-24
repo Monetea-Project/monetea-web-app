@@ -87,6 +87,8 @@ export async function connect() {
   const tok = await new Promise<{ access_token: string; expires_in: number; scope?: string }>((resolve, reject) => {
     const c = (window as any).google.accounts.oauth2.initTokenClient({
       client_id: s.clientId, scope: BUILTIN ? SCOPE : `${SCOPE} ${READ_SCOPE}`,
+      // Tanpa ini Google ikut memasukkan izin lama akun ini (mis. drive.readonly dari versi Windows) → muncul peringatan "belum diverifikasi".
+      include_granted_scopes: false,
       callback: (r: any) => (r.error ? reject(new Error(`Google menolak: ${r.error_description ?? r.error}`)) : resolve(r)),
       error_callback: (e: any) => reject(new Error(e?.type === "popup_closed" ? "Jendela login ditutup sebelum selesai." : e?.type === "popup_failed_to_open" ? "Jendela login diblokir browser. Izinkan pop-up untuk situs ini." : `Login gagal: ${e?.type ?? "tidak diketahui"}`)),
     });

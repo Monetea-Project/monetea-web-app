@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.7.1",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "🔐",
+        title: { en: "Google sign-in asks for less", id: "Login Google meminta izin lebih sedikit" },
+        text: {
+          en: "The web version now asks only for the files you use with Monetea and your email address. It no longer brings along permissions you once gave the Windows version.",
+          id: "Versi web kini hanya meminta izin untuk berkas yang dipakai dengan Monetea dan alamat email. Izin yang pernah kamu berikan ke versi Windows tidak lagi ikut terbawa.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.7.0",
     date: "2026-12-24",
     items: [
