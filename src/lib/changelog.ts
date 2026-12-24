@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.9.2",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "🧹",
+        title: { en: "Tidier Google Drive messages", id: "Pesan Google Drive lebih rapi" },
+        text: {
+          en: "Result pop-ups no longer run off the edge of a phone screen, and Pull on the web no longer asks you to reconnect for a permission it doesn't use.",
+          id: "Pop-up hasil tidak lagi terpotong di layar HP, dan Pull di versi web tidak lagi menyuruh menyambungkan ulang demi izin yang memang tidak dipakai.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.9.1",
     date: "2026-12-24",
     items: [

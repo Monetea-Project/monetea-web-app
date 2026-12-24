@@ -105,7 +105,8 @@ export function DrivePage({ lang }: { lang: Lang }) {
       if (bad.length) { await dismiss(); return { kind: "warn", title: id ? "Usulan Claude tidak diterapkan" : "Claude suggestions not applied", body: `${id ? "Usulan dari Claude tidak bisa diterapkan:" : "Suggestions from Claude can't be applied:"}\n${reasons(bad)}` }; }
       return { kind: "warn", title: id ? "Tidak ada yang diambil" : "Nothing to pull", body: id ? "Vault ini belum ada di Google Drive (folder sinkron atau finance.json-nya tidak ditemukan), jadi tidak ada data untuk diambil.\n\nLakukan Push dari perangkat yang punya datanya dulu. Pastikan nama vault di kedua perangkat sama persis." : "This vault isn't on Google Drive yet (no sync folder or finance.json found), so there's nothing to pull.\n\nPush from the device that has the data first. Make sure the vault name is exactly the same on both devices." };
     }
-    const note = pv.changesError ? `\n${id ? "Usulan Claude tidak diperiksa" : "Claude suggestions not checked"}: ${pv.changesError}\n` : !pv.canReadChanges ? `\n${id ? "(Izin baca Drive belum diberikan, jadi usulan dari Claude tidak diperiksa. Putuskan lalu Hubungkan lagi.)" : "(Drive read permission not granted, so Claude suggestions were not checked. Disconnect and connect again.)"}\n` : "";
+    // Client bawaan versi web memang tidak meminta izin baca seluruh Drive, jadi menyambungkan ulang tidak ada gunanya: tanpa catatan.
+    const note = pv.changesError ? `\n${id ? "Usulan Claude tidak diperiksa" : "Claude suggestions not checked"}: ${pv.changesError}\n` : !pv.canReadChanges && !st?.builtin ? `\n${id ? "(Izin baca Drive belum diberikan, jadi usulan dari Claude tidak diperiksa. Putuskan lalu Hubungkan lagi.)" : "(Drive read permission not granted, so Claude suggestions were not checked. Disconnect and connect again.)"}\n` : "";
     if (!dataChanged && !good.length) {
       await dismiss();
       return { kind: "ok", title: id ? "Pull selesai" : "Pull complete", body: `${id ? "Tidak ada perubahan data di Drive. Data di perangkat ini sudah sama." : "No data changes in Drive. This device is already up to date."}${bad.length ? `\n\n${id ? "Usulan Claude yang ditolak (diabaikan):" : "Rejected Claude suggestions (dismissed):"}\n${reasons(bad)}` : ""}${note}` };
@@ -441,7 +442,7 @@ function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Resul
   const iconTone = result.kind === "ok" ? "bg-emerald-500" : result.kind === "warn" ? "bg-amber-500" : "bg-red-600";
   return (
     <Pop className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="gdrive-result-title" className={`w-[28rem] max-w-full border-t-4 ${tone} bg-paper p-4 text-left shadow-xl`}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="gdrive-result-title" className={`max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto border-t-4 ${tone} bg-paper p-4 text-left shadow-xl`}>
         <div className="mb-2 flex items-center gap-2">
           <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${iconTone}`}>{icon}</span>
           <h3 id="gdrive-result-title" className="type-title-md font-display">{result.title}</h3>
@@ -478,7 +479,7 @@ function FixPopup({ lang, fix, detail, onClose }: { lang: Lang; fix: Fix; detail
   useEffect(() => { ok.current?.focus(); }, []);
   return (
     <Pop className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="gdrive-fix-title" className="w-[30rem] max-w-full border-t-4 border-sky-600 bg-paper p-4 text-left shadow-xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="gdrive-fix-title" className="max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] overflow-y-auto border-t-4 border-sky-600 bg-paper p-4 text-left shadow-xl">
         <div className="mb-2 flex items-center gap-2">
           <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-sky-600 text-sm font-bold text-white">?</span>
           <h3 id="gdrive-fix-title" className="type-title-md font-display">{id ? "Cara memperbaiki" : "How to fix"}</h3>
