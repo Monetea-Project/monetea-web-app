@@ -207,7 +207,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const big = "border border-fog px-4 py-2.5 text-sm font-semibold hover:bg-hover disabled:opacity-50 max-md:w-full";
   const primary = "bg-brass px-4 py-2.5 text-sm font-semibold text-on-brass hover:opacity-90 disabled:opacity-50 max-md:w-full";
   const small = "px-2 py-1 text-xs text-link hover:underline disabled:opacity-50";
-  const mBtn = "border border-fog px-2 py-2 text-sm font-semibold text-link hover:bg-hover disabled:opacity-50";
+  const mBtn = "px-2 py-2 text-[13px] leading-5 font-semibold text-link hover:underline disabled:opacity-50";
   const list = (a: string[]) => (a.length ? <ul className="ml-4 list-disc space-y-0.5 break-words text-xs">{a.slice(0, 50).map((x, i) => <li key={i}>{x}</li>)}{a.length > 50 && <li>… {id ? "dan" : "+"} {a.length - 50} {id ? "lainnya" : "more"}</li>}</ul> : null);
   const needConnect = <p className={note}>{id ? "Hubungkan akun Google dulu di bagian Akun & koneksi." : "Connect your Google account first in Account & connection."}</p>;
   const connected = !!st?.connected;
@@ -355,19 +355,19 @@ export function DrivePage({ lang }: { lang: Lang }) {
               <h3 className="pt-2 font-display text-lg font-bold">{id ? "Riwayat backup" : "Backup history"}</h3>
               {backupErr ? errBox(backupErr) : !backups ? <p className={note}>…</p> : !backups.length ? <p className={note}>{id ? "Belum ada backup untuk vault ini di Drive." : "No backups of this vault on Drive yet."}</p> : (
                 <>
-                {/* HP: satu kartu per backup (waktu, ukuran · perangkat, lalu 3 tombol selebar kartu) — tabel terlalu lebar untuk layar ~390px */}
-                <ul className="space-y-2 md:hidden">
+                {/* HP: satu baris ringkas per backup (waktu + ukuran, lalu perangkat + 3 tombol teks) — tabel terlalu lebar untuk layar ~390px */}
+                <ul className="divide-y divide-fog border-y border-fog md:hidden">
                   {backups.map((b) => (
-                    <li key={b.id} className="border border-fog bg-paper p-3">
+                    <li key={b.id} className="pt-2">
                       <div className="flex items-baseline justify-between gap-3">
                         <span className="text-sm font-semibold">{fmt(b.createdTime)}</span>
                         <span className="shrink-0 text-xs tabular-nums text-umber">{fmtSize(b.size)}</span>
                       </div>
-                      <p className="mt-0.5 break-all text-xs text-umber">{b.device ? `${b.device} · ` : ""}{b.name}</p>
-                      <div className="mt-2 grid grid-cols-3 gap-2">
+                      <div className="-mr-2 flex items-center">
+                        <span className="min-w-0 flex-1 truncate text-xs text-umber" title={b.name}>{b.device || b.name}</span>
                         <BusyButton className={mBtn} disabled={busy} onRun={() => downloadB(b)}>{id ? "Unduh" : "Download"}</BusyButton>
                         <BusyButton className={mBtn} disabled={busy} onRun={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</BusyButton>
-                        <BusyButton className={`${mBtn} text-red-700`} disabled={busy} onRun={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</BusyButton>
+                        <BusyButton className={`${mBtn} text-red-800`} disabled={busy} onRun={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</BusyButton>
                       </div>
                     </li>
                   ))}
@@ -385,7 +385,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
                           <td className="whitespace-nowrap pl-2 text-right">
                             <button type="button" className={small} disabled={busy} onClick={() => downloadB(b)}>{id ? "Unduh" : "Download"}</button>
                             <button type="button" className={small} disabled={busy} onClick={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</button>
-                            <button type="button" className={`${small} text-red-700`} disabled={busy} onClick={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</button>
+                            <button type="button" className={`${small} text-red-800`} disabled={busy} onClick={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</button>
                           </td>
                         </tr>
                       ))}

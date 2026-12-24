@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.10.1",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "▤",
+        title: { en: "Compact backup history", id: "Riwayat backup lebih ringkas" },
+        text: {
+          en: "On phones, each backup now takes a short two-line row with text buttons, so more of them fit on the screen.",
+          id: "Di HP, tiap backup kini cukup dua baris dengan tombol teks, jadi lebih banyak yang terlihat sekaligus.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.10.0",
     date: "2026-12-24",
     items: [
