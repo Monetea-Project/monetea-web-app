@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.8.1",
+    date: "2026-12-24",
+    items: [
+      {
+        icon: "✏️",
+        title: { en: "Smoother transaction form", id: "Form catat transaksi lebih halus" },
+        text: {
+          en: "On phones the form now appears step by step. When you switch between expense, income, debt, and transfer, the marker and fields slide into place.",
+          id: "Di HP, form kini muncul berurutan. Saat berganti antara pengeluaran, pemasukan, utang, dan transfer, penanda dan kolom isiannya bergeser ke tempatnya.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.8.0",
     date: "2026-12-24",
     items: [

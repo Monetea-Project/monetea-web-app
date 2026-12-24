@@ -1,6 +1,7 @@
+import { moveFrom, spotsOf, stagger, type Spots } from "../lib/stagger";
 import { Roll } from "../components/Roll";
 import { TabMark } from "../components/TabMark";
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { BRAND } from "@/lib/brand";
 import { DeviceSyncBadge } from "@/components/finance/DeviceSyncBadge";
@@ -723,6 +724,18 @@ export default function FinancePage() {
   // HP: form catat transaksi muncul sebagai pop-up (layar penuh) dari deretan tombol jenis transaksi; tutup otomatis setelah tersimpan
   const [txSheet, setTxSheet] = useState(false);
   const txSheetBase = useRef<unknown>(null);
+  // Menu catat transaksi: HP = isinya muncul berurutan saat dibuka; ganti jenis = kolom isian bergeser ke susunan barunya
+  const txBox = useRef<HTMLDivElement>(null);
+  const txSpots = useRef<{ kind: TxKind; spots: Spots }>({ kind: form.kind, spots: new Map() });
+  const txFields = () => [...(txBox.current?.querySelectorAll<HTMLElement>("form > :first-child > *, form > :not(:first-child)") ?? [])];
+  useLayoutEffect(() => {
+    if (txSheet) stagger([...(txBox.current?.querySelectorAll("[data-tx-head]") ?? []), ...txFields()], 45);
+  }, [txSheet]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => {
+    const spots = spotsOf(txFields());
+    if (txSpots.current.kind !== form.kind) moveFrom(txSpots.current.spots, spots);
+    txSpots.current = { kind: form.kind, spots };
+  });
   // HP: Jurnal Transaksi ringkas (5 terbaru) + "Lihat selengkapnya"; ketuk kartu = buka rincian
   const [jrAll, setJrAll] = useState(false);
   const [jrOpen, setJrOpen] = useState<string | null>(null);
@@ -3119,11 +3132,11 @@ export default function FinancePage() {
               </p>
             )}
             {/* JENIS transaksi = 4 tab; Pengeluaran & Utang punya pilihan di dalamnya (hijau masuk · merah keluar/utang · biru lainnya) */}
-            <div className={`${compact ? "mb-1" : "mb-4"} flex items-stretch`}>
+            <div data-tx-head className={`${compact ? "mb-1" : "mb-4"} flex items-stretch`}>
             <div role="tablist" aria-label={t["fin.type"]} className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden border-b border-fog">
               {TX_TABS.map((tb) => {
                 const on = TAB_OF[form.kind] === tb;
-                const tone = tb === "in" ? "border-olive text-olive" : tb === "out" || tb === "debt" ? "border-red-800 text-red-800" : "border-brass text-link";
+                const tone = tb === "in" ? "text-olive" : tb === "out" || tb === "debt" ? "text-red-800" : "text-link";
                 return (
                   <button
                     key={tb}
@@ -3133,8 +3146,9 @@ export default function FinancePage() {
                     onClick={() => { if (!on) setKind(tb === "debt" ? "pay" : tb); }}
                     aria-label={t[TX_TAB_LABEL[tb]]}
                     title={t[TX_TAB_LABEL[tb]]}
-                    className={`-mb-px flex-1 shrink-0 border-b-2 ${compact ? "flex justify-center px-2 py-1.5" : "px-4 py-2 text-center text-sm"} whitespace-nowrap ${on ? `${tone} font-semibold` : "border-transparent text-umber hover:text-ink"}`}
+                    className={`-mb-px flex-1 shrink-0 border-b-2 ${compact ? "flex justify-center px-2 py-1.5" : "px-4 py-2 text-center text-sm"} whitespace-nowrap ${on ? `relative border-transparent ${tone} font-semibold` : "border-transparent text-umber hover:text-ink"}`}
                   >
+                    {on && <TabMark group={`tx-tab-${compact}`} line tone="bg-current" />}
                     {/* panel samping / kotak sempit (globals.css .tx-full): ikon saja, nama jenis di tooltip */}
                     {compact ? <TxTabIcon tab={tb} /> : <><span className="tx-tab-icon justify-center"><TxTabIcon tab={tb} /></span><span className="tx-tab-label">{t[TX_TAB_LABEL[tb]]}</span></>}
                   </button>
@@ -3159,7 +3173,8 @@ export default function FinancePage() {
                   <span className={lbl}>{t[TAB_OF[form.kind] === "out" ? "fin.m.method" : TAB_OF[form.kind] === "transfer" ? "fin.m.transferAction" : "fin.m.debtAction"]}</span>
                   <div role="radiogroup" className={`grid ${TAB_OF[form.kind] === "transfer" ? "grid-cols-3" : "grid-cols-2"} border border-fog`}>
                     {(TAB_OF[form.kind] === "out" ? (["out", "credit"] as const) : TAB_OF[form.kind] === "transfer" ? (["transfer", "trustIn", "trustOut"] as const) : (["pay", "borrow"] as const)).map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} onClick={() => { if (form.kind !== k) setKind(k); }} className={`px-1 py-1.5 text-sm leading-tight ${form.kind === k ? "bg-brass text-paper" : "hover:bg-fog/40"}`}>
+                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} onClick={() => { if (form.kind !== k) setKind(k); }} className={`px-1 py-1.5 text-sm leading-tight ${form.kind === k ? "relative isolate text-paper" : "hover:bg-fog/40"}`}>
+                        {form.kind === k && <TabMark group={`tx-kind-${compact}`} tone="bg-brass" />}
                         {t[({ out: "fin.m.cash", credit: "fin.m.debt", pay: "fin.k.pay", borrow: "fin.k.borrow", transfer: "fin.k.between", trustIn: "fin.k.trustIn", trustOut: "fin.k.trustOut" } as const)[k]]}
                       </button>
                     ))}
@@ -3720,8 +3735,8 @@ export default function FinancePage() {
           </div>
           </div>
 
-          <div className={txSheet ? "app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-4 pb-8 md:static md:z-auto md:min-w-0 md:overflow-visible md:bg-transparent md:p-0" : "hidden min-w-0 flex-col md:flex"}>
-            <div className="mb-3 flex items-center gap-3 border-b-2 border-fog pb-1 max-md:h-14 max-md:border-b-0 max-md:pb-0">
+          <div ref={txBox} className={txSheet ? "app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-4 pb-8 md:static md:z-auto md:min-w-0 md:overflow-visible md:bg-transparent md:p-0" : "hidden min-w-0 flex-col md:flex"}>
+            <div data-tx-head className="mb-3 flex items-center gap-3 border-b-2 border-fog pb-1 max-md:h-14 max-md:border-b-0 max-md:pb-0">
               <button type="button" aria-label={lang === "id" ? "Tutup" : "Close"} onClick={closeTxSheet} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink md:hidden">
                 <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
               </button>
