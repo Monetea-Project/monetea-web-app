@@ -11,9 +11,88 @@
       // tema tersimpan dipasang sebelum render supaya tidak berkedip (lihat src/lib/theme.ts); bawaan = gelap
       try { if ((localStorage.getItem("finance-theme") || "dark") === "dark") document.documentElement.classList.add("dark"); } catch { document.documentElement.classList.add("dark"); }
     </script>
+    <style>
+      /* LAYAR PEMBUKA: logo Monetea tersusun (kotak → cangkir → gagang → uap tanda dolar → nama) sebelum aplikasi tampil.
+         Ditulis langsung di sini, bukan di React, supaya muncul seketika sementara kode aplikasi masih dimuat.
+         Gambarnya salinan public/logo.svg: bila logo berubah, ubah juga di bawah. */
+      #splash { position: fixed; inset: 0; z-index: 9999; display: grid; place-content: center; justify-items: center; gap: 20px; background: var(--color-chrome, #f8f8f8); color: var(--color-ink, #3b3b3b); transition: opacity 300ms ease-out; }
+      .dark #splash { background: var(--color-chrome, #181818); color: var(--color-ink, #cccccc); }
+      .no-splash #splash { display: none; }
+      #splash.sp-out { opacity: 0; pointer-events: none; }
+      #splash svg { width: 128px; height: 128px; }
+      #splash p { margin: 0; font: 600 28px/1.2 "Google Sans", ui-sans-serif, system-ui, sans-serif; }
+      .sp-tile { transform-origin: 50% 50%; animation: sp-tile 450ms cubic-bezier(0.2, 0, 0, 1) both; }
+      .sp-cup { animation: sp-rise 450ms cubic-bezier(0.2, 0, 0, 1) 200ms both; }
+      .sp-draw { stroke-dasharray: 1; animation: sp-draw 600ms ease-out var(--d) both; }
+      .sp-name { animation: sp-name 350ms ease-out 1050ms both; }
+      @keyframes sp-tile { from { opacity: 0; transform: scale(0.9); } }
+      @keyframes sp-rise { from { opacity: 0; transform: translateY(40px); } }
+      @keyframes sp-draw { from { opacity: 0; stroke-dashoffset: 1; } 5% { opacity: 1; } to { opacity: 1; stroke-dashoffset: 0; } }
+      @keyframes sp-name { from { opacity: 0; transform: translateY(12px); } }
+      /* animasi dikurangi: logo langsung utuh, hanya memudar saat selesai */
+      html[data-motion="reduce"] #splash * { animation: none !important; }
+      html[data-motion="reduce"] #splash { transition-duration: 300ms !important; }
+    </style>
+    <script>
+      // Layar pembuka tampil sekali tiap aplikasi dibuka; muat ulang di jendela/tab yang sama melewatinya.
+      // Setelan animasi dibaca di sini juga karena src/lib/motion.ts baru jalan belakangan.
+      try {
+        const root = document.documentElement, pref = localStorage.getItem("finance-motion");
+        if (pref === "reduce" || (pref !== "full" && matchMedia("(prefers-reduced-motion: reduce)").matches)) root.dataset.motion = "reduce";
+        if (sessionStorage.getItem("monetea-splash")) root.classList.add("no-splash");
+        sessionStorage.setItem("monetea-splash", "1");
+      } catch { /* penyimpanan tidak tersedia: layar pembuka tetap tampil */ }
+    </script>
   </head>
   <body>
     <div id="root"></div>
+    <div id="splash" aria-hidden="true">
+      <svg viewBox="0 0 512 512">
+        <g class="sp-tile"><rect width="512" height="512" rx="100" fill="#F59E0B" /></g>
+        <g transform="translate(7 -30) translate(256 270) scale(1.05) translate(-256 -270)" stroke-linecap="round" stroke-linejoin="round" fill="none">
+          <g stroke="#FFFFFF" stroke-width="16" opacity="0.52">
+            <path class="sp-draw" style="--d: 950ms" pathLength="1" d="M164 270 C150 250 178 236 164 214" />
+            <path class="sp-draw" style="--d: 950ms" pathLength="1" d="M326 270 C340 250 312 236 326 214" />
+          </g>
+          <g transform="translate(245 180) scale(0.7) translate(-245 -180)" stroke="#FFFFFF" opacity="0.75">
+            <!-- digambar dari bawah ke atas, seperti uap yang naik -->
+            <path class="sp-draw" style="--d: 650ms" pathLength="1" stroke-width="22.9" d="M196 228 C206 246 224 256 245 256 C268 256 288 242 288 218 C288 168 202 188 202 140 C202 118 220 104 245 104 C264 104 282 112 292 132" />
+            <path class="sp-draw" style="--d: 850ms" pathLength="1" stroke-width="18.3" d="M246 284 C244 274 238 262 245 250 C258 230 232 210 245 190 C258 170 232 150 245 130 C258 110 236 92 250 72" />
+          </g>
+          <g class="sp-cup">
+            <path class="sp-draw" style="--d: 400ms" pathLength="1" stroke="#412915" stroke-width="22" d="M350 330 C384 324 400 344 396 364 C392 386 368 396 338 392" />
+            <path d="M140 306 H350 C350 380 310 430 245 430 C180 430 140 380 140 306 Z" fill="#412915" />
+            <ellipse cx="250" cy="446" rx="150" ry="20" fill="#412915" />
+          </g>
+        </g>
+      </svg>
+      <p class="sp-name">Monetea</p>
+    </div>
+    <script>
+      // Tutup layar pembuka setelah animasinya selesai DAN aplikasi sudah tergambar (paling lama 8 detik).
+      // Klik atau tekan tombol apa pun untuk melewatinya.
+      (() => {
+        const el = document.getElementById("splash"), app = document.getElementById("root");
+        if (document.documentElement.classList.contains("no-splash")) { el.remove(); return; }
+        const start = performance.now(), min = document.documentElement.dataset.motion === "reduce" ? 800 : 1850;
+        let skip = false;
+        const onKey = (e) => {
+          if (e.ctrlKey || e.metaKey || e.altKey) return;
+          e.preventDefault(); e.stopPropagation(); // jangan sampai menekan sesuatu di aplikasi yang masih tertutup
+          skip = true;
+        };
+        const timer = setInterval(() => {
+          const t = performance.now() - start;
+          if (!((app.childElementCount && (skip || t >= min)) || t >= 8000)) return;
+          clearInterval(timer);
+          removeEventListener("keydown", onKey, true);
+          el.classList.add("sp-out");
+          setTimeout(() => el.remove(), 320);
+        }, 50);
+        el.addEventListener("click", () => { skip = true; });
+        addEventListener("keydown", onKey, true);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
