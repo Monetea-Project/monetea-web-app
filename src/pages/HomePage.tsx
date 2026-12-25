@@ -45,8 +45,8 @@ const UI = {
   doOpen: { en: "Open", id: "Buka" },
   doRestore: { en: "Restore & open", id: "Pulihkan & buka" },
   backupTip: {
-    en: "Back up: copy the vault folder, or use File → Back up vault (.zip). A vault inside Google Drive / OneDrive is backed up automatically — just don't open it on two computers at once.",
-    id: "Backup: salin folder vault, atau pakai File → Backup vault (.zip). Vault di dalam Google Drive / OneDrive ikut ter-backup otomatis — asal tidak dibuka di dua komputer sekaligus.",
+    en: "Back up: copy the vault folder, or use Settings → Storage → Back up vault (.zip). A vault inside Google Drive / OneDrive is backed up automatically — just don't open it on two computers at once.",
+    id: "Backup: salin folder vault, atau pakai Pengaturan → Penyimpanan → Backup vault (.zip). Vault di dalam Google Drive / OneDrive ikut ter-backup otomatis — asal tidak dibuka di dua komputer sekaligus.",
   },
   backupTipDevice: {
     en: "This vault is stored inside your browser. Clearing browser data deletes it, so back it up regularly: Profile → Storage → Back up vault (.zip), or connect Google Drive.",

@@ -1,5 +1,6 @@
 // Buku besar satu pos (Sistem Kekayaan): dibuka dengan mengklik nama pos di tabel Aset / Kewajiban.
 // Saldo akhir bulan lalu → koreksi/perubahan nilai → tiap transaksi → saldo akhir (lib/finance-networth.ts · accountLedger).
+import { ScrollX } from "@/components/ScrollX";
 import { useState } from "react";
 import type { AccountLedger as Ledger } from "@/lib/finance-networth";
 import type { FinanceTx } from "@/lib/finance";
@@ -48,7 +49,7 @@ export function AccountLedger({ ledger, pid, name, liability, cashLike, monthLab
         </label>
         <button type="button" aria-label={t["fin.bl.close"]} title={t["fin.bl.close"]} className="px-1 text-umber hover:text-ink" onClick={onClose}>×</button>
       </div>
-      <div className="overflow-x-auto">
+      <ScrollX>
         <table className="w-full min-w-[40rem] text-sm tabular-nums">
           <thead>
             <tr className="bg-fog/30 text-left text-xs">
@@ -94,7 +95,7 @@ export function AccountLedger({ ledger, pid, name, liability, cashLike, monthLab
             </tr>
           </tbody>
         </table>
-      </div>
+      </ScrollX>
       {ledger.lines.some((l) => l.tx) && <p className="pt-1.5 text-xs text-umber">{t["fin.bl.hint"]}</p>}
     </div>
   );

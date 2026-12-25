@@ -1,14 +1,13 @@
 import { ask } from "@/lib/ask";
 import { LineIcon, type LineIconName } from "@/components/LineIcon";
 import { flushSync } from "react-dom";
-import { isPhone, toggleCard, unfoldRows } from "../lib/unfold";
+import { isMorphing, isPhone, morph, changeRows, shiftDay, shiftFields, toggleCard, unfoldRows } from "../lib/unfold";
 import { Caret, CardHead, FULL_CARD, SlidePanel } from "../components/Fold";
 import { Pop } from "../components/Pop";
-import { Sheet } from "../components/Sheet";
 import { motionReduced, moveFrom, spotsOf, stagger, type Spots } from "../lib/stagger";
 import { Roll } from "../components/Roll";
 import { TabMark } from "../components/TabMark";
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { BRAND } from "@/lib/brand";
 import { DeviceSyncBadge } from "@/components/finance/DeviceSyncBadge";
@@ -16,9 +15,9 @@ import { DrivePage } from "@/components/finance/DrivePage";
 import { ExportDialog, type ExportChoice } from "@/components/finance/ExportDialog";
 import { FinanceChart } from "@/components/finance/FinanceChart";
 import { GlossaryView, GuideView } from "@/components/finance/GuideViews";
-import { LearnView, type DocTarget } from "@/components/finance/LearnView";
+import { LearnView, type DocLink } from "@/components/finance/LearnView";
 import { TipsPanel } from "@/components/finance/TipsPanel";
-import { InfoNote } from "@/components/finance/InfoNote";
+import { Notes } from "@/components/finance/InfoNote";
 import { NowPanel, type NowData, type NowTab } from "@/components/finance/NowPanel";
 import { buildTips, generalTips, type Tip } from "@/lib/tips";
 import { Combo, DefaultCatsFooter } from "@/components/finance/Combo";
@@ -31,12 +30,12 @@ import { desktop, isWeb, vaultApi, type Vault } from "@/lib/vault-api";
 import { GroupAllButtons, GroupArrow, GroupToggle } from "@/components/finance/RowGroups";
 import { groupRows, useOpenGroups } from "@/lib/finance-groups";
 import { addPurchase, deleteTx as deleteFrom, editDropsAsset, editPurchase, failed, makePayment, noSchedule, purchaseLocked, type CreditError, type Result as BooksResult } from "@/lib/finance-credit";
-import { MonthlyCharts } from "@/components/finance/MonthlyCharts";
+import { MonthlyBars } from "@/components/finance/MonthlyBars";
 import { useSignal } from "@/lib/signal-color";
 import { MarketWidget } from "@/components/finance/MarketWidget";
 import { CategorySummary } from "@/components/finance/CategorySummary";
 import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
-import { FitCatList } from "@/components/finance/FitCatList";
+import { CatList } from "@/components/finance/CatList";
 import { GoalsView } from "@/components/finance/GoalsView";
 import { InvestView } from "@/components/finance/InvestView";
 import { investReport } from "@/lib/finance-invest";
@@ -58,8 +57,11 @@ import { balanceSheet, configureDebt, debtFlow, isSpend, monthlyChange, monthlyT
 import { buildFinanceExport, EXPORT_TABS, monthRange, toCsvFile, toMarkdownFile, type ExportDoc, type ExportTab } from "@/lib/finance-export";
 import { DICT, LANG_HTML, type DictKey, type Lang } from "@/lib/i18n";
 import { usePageTitle } from "@/lib/meta";
+import { DateField, Select } from "@/components/Picker";
+import { ScrollX } from "@/components/ScrollX";
 import { MiniCalendar } from "@/components/shell/MiniCalendar";
-import { Shell, SideSection, type ShellMenu } from "@/components/shell/Shell";
+import { Shell, SideSection } from "@/components/shell/Shell";
+import type { StorageItem } from "@/components/shell/SettingsDialog";
 import { useServerNow, wibDate } from "@/lib/server-time";
 
 // /finance — keuangan pribadi. HANYA mode admin (npm run dev): didaftarkan lewat lazy import yang dijaga
@@ -99,7 +101,7 @@ const field = "w-full border border-fog bg-paper px-2 py-1.5 text-base";
 const label = "block text-xs text-umber mb-1";
 /** versi compact (Catat cepat di panel kanan) */
 const fieldSm = "w-full border border-fog bg-paper px-2 py-1 text-[13px]";
-const labelSm = "block text-[11px] text-umber mb-0.5";
+const labelSm = "block text-xs text-umber mb-0.5";
 // Saran kategori = isi data (disimpan apa adanya), jadi tetap satu bahasa.
 /** tab filter Kamus Ejaan: semua · per kelompok pemakaian · belum dipakai */
 const DICT_TABS = ["all", "in", "out", "move", "pos", "sub", "unused"] as const;
@@ -201,31 +203,21 @@ const subscribeHash = (cb: () => void) => {
 function setTab(next: Tab) {
   window.location.hash = next;
 }
+/** setTab yang selesai setelah halaman barunya tergambar. */
+const goTab = (next: Tab) => new Promise<void>((done) => {
+  window.addEventListener("hashchange", () => setTimeout(done), { once: true });
+  setTab(next);
+});
 // #journal = tautan lama: Jurnal Transaksi sekarang bagian bawah Jurnal Umum (tab ledger)
 const readTab = (): Tab => (window.location.hash === "#journal" ? "ledger" : (TABS as readonly string[]).find((x) => window.location.hash === `#${x}`) as Tab | undefined ?? "dashboard");
-
-/** Pembatas halus bergaya timeline (garis brass memudar + ornamen). */
-function Ornament() {
-  return (
-    <div role="separator" className="my-12 flex items-center gap-4">
-      <span aria-hidden className="h-px flex-1 bg-gradient-to-r from-transparent via-brass/50 to-brass" />
-      <span aria-hidden className="flex items-center gap-2 text-brass">
-        <span className="text-[0.5rem]">◆</span>
-        <span className="font-display text-xl leading-none">❦</span>
-        <span className="text-[0.5rem]">◆</span>
-      </span>
-      <span aria-hidden className="h-px flex-1 bg-gradient-to-l from-transparent via-brass/50 to-brass" />
-    </div>
-  );
-}
 
 /** Kolom bilangan desimal (Q): selama diketik teksnya dipertahankan apa adanya ("1," / "1,5"), nilai dikirim bila terbaca. */
 /** Kolom Rupiah: tampil berkelompok titik ("1.534.500"), tetapi SELAMA DIKETIK berupa angka polos ("1534500"). Dulu kolom
  *  diformat ulang tiap ketukan → menghapus satu digit ("1.534.50") terbaca desimal ,50 dan angka melompat. */
 const GRP = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
-function MoneyInput({ value, onChange, className, blankZero = true }: { value: number | undefined; onChange: (n: number) => void; className: string; blankZero?: boolean }) {
+function MoneyInput({ value, onChange, className, blankZero = true, format = GRP.format }: { value: number | undefined; onChange: (n: number) => void; className: string; blankZero?: boolean; /** tampilan saat tidak diketik */ format?: (n: number) => string }) {
   const [draft, setDraft] = useState<string | null>(null);
-  const shown = value == null || (blankZero && value === 0) ? "" : GRP.format(value);
+  const shown = value == null || (blankZero && value === 0) ? "" : format(value);
   return (
     <input
       inputMode="numeric"
@@ -326,7 +318,7 @@ function AccountName({ value, onSave, options, open, onToggle, className, t }: {
   const [draft, setDraft] = useState<string | null>(() => (value ? null : ""));
   const box = useRef<HTMLDivElement>(null);
   const editing = draft != null;
-  useEffect(() => { if (editing) box.current?.querySelector("input")?.focus(); }, [editing]);
+  useEffect(() => { if (editing) box.current?.querySelector<HTMLElement>("[aria-haspopup]")?.click(); }, [editing]);
   const save = () => { if (draft != null && draft.trim() !== value) onSave(draft.trim()); setDraft(null); };
   const cancel = () => setDraft(null);
   if (!editing) {
@@ -403,7 +395,7 @@ function ScheduleRows({ rows, onChange, disabled, cls, labels }: { rows: SchedRo
         {rows.map((r, k) => (
           <tr key={k} className="border-t border-fog">
             <td className="whitespace-nowrap py-1 pr-2 text-xs text-umber">{labels.inst.replace("{x}", String(k + 1)).replace("{n}", String(rows.length))}</td>
-            <td className="px-1"><input type="date" aria-label={`${labels.date} ${k + 1}`} data-sched-due={k} disabled={disabled} className={cls} value={r.due} onChange={(e) => set(k, { due: e.target.value })} /></td>
+            <td className="px-1"><DateField aria-label={`${labels.date} ${k + 1}`} data-sched-due={k} disabled={disabled} className={cls} value={r.due} onChange={(e) => set(k, { due: e.target.value })} /></td>
             <td className="px-1"><input inputMode="numeric" aria-label={`${labels.amount} ${k + 1}`} data-sched-amt={k} disabled={disabled} className={cls + " text-right"} value={r.amount} onChange={(e) => set(k, { amount: e.target.value })} /></td>
           </tr>
         ))}
@@ -468,8 +460,11 @@ export default function FinancePage() {
     [loc],
   );
 
-  const tm = (n: number) => (narrow ? fmt.money.formatToParts(n).filter((x) => x.type !== "currency").map((x) => x.value).join("").replace(/\s/g, "") : fmt.money.format(n));
+  /** angka uang tanpa "Rp", untuk tabel rapat yang menyebut satuannya sekali */
+  const num = (n: number) => fmt.money.formatToParts(n).filter((x) => x.type !== "currency").map((x) => x.value).join("").replace(/\s/g, "").replace("-", "−");
+  const tm = (n: number) => (narrow ? num(n) : fmt.money.format(n).replace("-", "−"));
   const tab = useSyncExternalStore(subscribeHash, readTab, () => "dashboard" as Tab);
+  const lastDoc = useRef<DocLink | null>(null); // tautan Belajar terakhir yang dibuka, untuk morph saat kembali
   const now = useServerNow();
   const signal = useSignal(); // warna naik/turun (Pengaturan → Tampilan)
   const td = now != null ? wibDate(now) : null;
@@ -488,10 +483,8 @@ export default function FinancePage() {
   const setWealthPart = (v: WealthPart) => { try { sessionStorage.setItem("finance-wealth-part", v); } catch { /* */ } setWealthPartState(v); };
   const [budget, setBudget] = useState<BudgetLine[]>([]); // anggaran Monthly Cash Flow (berantai: lihat budgetAt)
   const [confirming, setConfirming] = useState<string[]>([]); // baris warisan yang sedang beranimasi ✓ sebelum disimpan
-  const [delKey, setDelKey] = useState<string | null>(null); // baris anggaran yang menunggu konfirmasi hapus
   const [ledgerOpen, setLedgerOpen] = useState<Set<string>>(() => new Set()); // pos yang buku besarnya terbuka (Sistem Kekayaan)
   const [rowOpen, setRowOpen] = useState<Set<string>>(() => new Set()); // HP: baris tabel (Kekayaan, Anggaran) yang detailnya dibuka (bawaan ringkas)
-  const [info, setInfo] = useState<{ title: string; body: ReactNode } | null>(null); // HP: keterangan tampil sebagai pop-up (tombol ⓘ)
   const [stockMo, setStockMo] = useState<number | null>(null); // HP: bulan yang ditampilkan di tabel rincian Aset/Kewajiban
   const toggleRow = (id: string, el: Element) => toggleCard(el, rowOpen.has(id), () => setRowOpen((s) => (s.has(id) ? new Set() : new Set([id]))));
   const grp = useOpenGroups(); // grup baris ber-Item sama (tertutup bawaan); kunci = "<tabel>|<kunci grup>"
@@ -504,7 +497,7 @@ export default function FinancePage() {
   const [notice, setNotice] = useState(""); // pesan penolakan (hapus/edit)
   const [spelling, setSpelling] = useState<SpellEntry[]>([]); // Kamus Ejaan
   const [dictForm, setDictForm] = useState({ word: "", aliases: "", note: "", q: "" });
-  const [dictMsg, setDictMsg] = useState("");
+  const [dictMsg, setDictMsg] = useState<{ at: "form" | "list"; bad: boolean; text: string } | null>(null);
   const [dictTab, setDictTab] = useState<DictTab>("all");
   const [dictDeleted, setDictDeleted] = useState<SpellEntry[]>([]); // entri kamus yang baru dihapus (untuk Urungkan)
   const [status, setStatus] = useState<"loading" | "ok" | "error" | "stale">("loading");
@@ -533,7 +526,7 @@ export default function FinancePage() {
     already: false,
   });
 
-  // vault aktif (nama di title bar; tanpa vault → kembali ke halaman utama)
+  // vault aktif (tanpa vault → kembali ke halaman utama)
   const [vault, setVault] = useState<Vault | null>(null);
   useEffect(() => {
     vaultApi.state().then((s) => (s.current ? setVault(s.current) : navigate("/", { replace: true }))).catch(() => {});
@@ -577,7 +570,7 @@ export default function FinancePage() {
   // pernah ditimpa data kosong). Gagal simpan TIDAK menghentikan simpan berikutnya: tiap perubahan dicoba lagi, dan
   // selama gagal dicoba ulang tiap 5 dtk (tanda "belum tersimpan" tampil sampai berhasil).
   const [retry, setRetry] = useState(0);
-  // SIMPAN SEKARANG (File → Simpan / Ctrl+S): menaikkan `flush` → simpan tanpa jeda 0,5 dtk; savedFlash = "✓ Saved" di status bar ditebalkan sebentar
+  // SIMPAN SEKARANG (Penyimpanan → Simpan / Ctrl+S): menaikkan `flush` → simpan tanpa jeda 0,5 dtk; savedFlash = "✓ Saved" di status bar ditebalkan sebentar
   const [flush, setFlush] = useState(0);
   const flushSeen = useRef(0);
   const [savedFlash, setSavedFlash] = useState(false);
@@ -600,8 +593,9 @@ export default function FinancePage() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [saveNow]);
-  // SIMPAN SAAT JENDELA DITUTUP: Electron (electron/main.ts) memanggil window.__moneteaFlush lalu menunggu hasilnya
-  // sebelum menutup → perubahan yang masih dalam jeda 0,5 dtk tidak hilang.
+  // SIMPAN SAAT DITINGGALKAN, supaya perubahan yang masih dalam jeda 0,5 dtk tidak hilang. Desktop: electron/main.ts memanggil
+  // window.__moneteaFlush lalu menunggu hasilnya sebelum menutup. Web/HP: saat halaman disembunyikan (pindah aplikasi, tutup tab).
+  // Keduanya: saat pindah dari halaman ini.
   const latestRef = useRef({ txs, balances, budget, spelling, dues, goals, status });
   latestRef.current = { txs, balances, budget, spelling, dues, goals, status };
   // ANTREAN SIMPAN: semua penyimpanan (otomatis, Ctrl+S, tutup jendela) berjalan SATU PER SATU, dan versi berkas (revRef)
@@ -626,12 +620,26 @@ export default function FinancePage() {
   }, []);
   useEffect(() => {
     const w = window as unknown as { __moneteaFlush?: () => Promise<void> };
-    w.__moneteaFlush = async () => {
+    const pending = () => {
       const L = latestRef.current;
-      if (L.txs == null || L.status === "stale") return;
-      await persist({ transactions: L.txs, balances: L.balances, budget: L.budget, spelling: L.spelling, dues: L.dues, goals: L.goals });
+      if (L.txs == null || L.status === "stale") return null;
+      const p = { transactions: L.txs, balances: L.balances, budget: L.budget, spelling: L.spelling, dues: L.dues, goals: L.goals };
+      return JSON.stringify(p) === syncedRef.current ? null : p;
     };
-    return () => { delete w.__moneteaFlush; };
+    const flushNow = async () => { const p = pending(); if (p) await persist(p); };
+    const onHide = () => { if (document.visibilityState === "hidden") void flushNow(); };
+    // menyimpan di browser butuh beberapa milidetik: selama belum selesai, browser bertanya dulu sebelum menutup.
+    // Hanya web; di Electron ini akan menahan jendela tanpa pertanyaan.
+    const onLeave = (e: BeforeUnloadEvent) => { if (isWeb && pending()) { void flushNow(); e.preventDefault(); } };
+    w.__moneteaFlush = flushNow;
+    document.addEventListener("visibilitychange", onHide);
+    window.addEventListener("beforeunload", onLeave);
+    return () => {
+      void flushNow();
+      document.removeEventListener("visibilitychange", onHide);
+      window.removeEventListener("beforeunload", onLeave);
+      delete w.__moneteaFlush;
+    };
   }, [persist]);
   const dirty = useMemo(
     () => txs != null && JSON.stringify({ transactions: txs, balances, budget, spelling, dues, goals }) !== syncedRef.current,
@@ -819,9 +827,9 @@ export default function FinancePage() {
       <div className="sm:col-span-3"><label className={lbl} htmlFor={fid("nl")}>{t["fin.c.newName"]}</label><Combo id={fid("nl")} options={[...DEBT_SOURCES]} className={fld} maxLength={40} value={form.source} onChange={(v) => setForm({ ...form, source: v })} /></div>
       <div className="sm:col-span-3">
         <label className={lbl} htmlFor={fid("ng")}>{t["fin.c.newGroup"]}</label>
-        <select id={fid("ng")} className={fld} value={form.liabGroup} onChange={(e) => setForm({ ...form, liabGroup: e.target.value as LiabilityGroup })}>
+        <Select id={fid("ng")} className={fld} value={form.liabGroup} onChange={(e) => setForm({ ...form, liabGroup: e.target.value as LiabilityGroup })}>
           {LIABILITY_GROUPS.map((g) => <option key={g} value={g}>{t[G_LABEL[g]]}</option>)}
-        </select>
+        </Select>
       </div>
     </>
   );
@@ -980,7 +988,7 @@ export default function FinancePage() {
         ? // bayar utang: pokok mengurangi utang; bunga + denda = pengeluaran "Biaya utang"
           makePayment({ id, ts, date, from: from!, to: to!, principal: pPrincipal, interest: pInterest, fee: pFee, planTx: form.planTx || undefined, category, note: base.note, extra: journal })
         : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount };
-    setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]);
+    changeRows(() => setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]));
     setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : form.to, from: bNewLiab || tNewTrust ? fromPid : form.from, source: bNewLiab || tNewTrust ? "" : form.source, ...done });
   };
   /** UBAH transaksi biasa (bukan belanja dengan utang): dimuat ke form Buku Kas → aturan & validasi sama dengan mencatat baru */
@@ -1063,9 +1071,8 @@ export default function FinancePage() {
   const monthsElapsed = yr < td!.y ? 12 : yr === td!.y ? td!.m + 1 : 12;
   const trend = (type: "in" | "out") => {
     const values = monthlyTotals(all, yr, type);
-    const prevDec = monthlyTotals(all, yr - 1, type)[11];
     const total = values.reduce((s, v) => s + v, 0);
-    return { values, change: monthlyChange(values, prevDec), total, avg: total / monthsElapsed };
+    return { values, total, avg: total / monthsElapsed };
   };
   const sIn = monthTotal(all, sMonth, "in");
   const sOut = monthTotal(all, sMonth, "out");
@@ -1073,74 +1080,70 @@ export default function FinancePage() {
   const prevNet = monthTotal(all, shiftYm(sMonth, -1), "in") - monthTotal(all, shiftYm(sMonth, -1), "out");
   const sheet = balanceSheet(all, yr);
 
-  /** Tabel bulanan (format Income Trend): baris jumlah + baris % perubahan dari bulan sebelumnya.
-   *  goodUp = kenaikan itu baik (hijau) — pemasukan & aset; pengeluaran & kewajiban sebaliknya. */
-  const monthTable = (title: DictKey, values: number[], change: number[], stats: [DictKey, number][], goodUp: boolean, headed = true, estIdx = -1) => (
-    <section className={headed ? "mt-10" : "mt-4"}>
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-fog pb-2">
-        <h2 className="type-title-lg font-display">{t[title]}</h2>
-        <p className={`text-sm max-md:grid max-md:w-full max-md:grid-cols-2 max-md:text-center ${goodUp ? "text-olive" : "text-red-800"}`}>
-          {stats.map(([k, v], i) => (
-            <span key={k} className={`max-md:flex max-md:flex-col max-md:gap-0.5 ${i > 0 ? "max-md:border-l max-md:border-fog" : ""}`}>
-              {i > 0 && <span aria-hidden className="mx-2 text-umber/60 max-md:hidden">·</span>}
-              <span className="max-md:text-[11px] max-md:text-umber">{t[k]}<span className="md:hidden"> </span><span className="max-md:hidden">: </span></span>
-              <b className="tabular-nums max-md:text-base"><Roll>{fmt.money.format(Math.round(v))}</Roll></b>
-            </span>
-          ))}
-        </p>
-      </div>
-      {/* HP: satu baris per bulan (Bulan · Jumlah · Δ%) menggantikan tabel 12 kolom */}
-      <table className="w-full text-xs tabular-nums md:hidden">
-        <thead>
-          <tr className="bg-fog/30 text-right">
-            <th className="px-1.5 py-1 text-left text-umber">{t["fin.month"]}</th>
-            <th className="px-1.5 text-umber">{t["fin.amountRow"]}</th>
-            <th className="px-1.5 text-umber" title={t["fin.changeRowHint"]}>{t["fin.changeRow"]}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {values.map((v, i) => {
-            const c = change[i] ?? 0;
-            return (
-              <tr key={i} className="border-t border-fog text-right">
-                <td className="px-1.5 py-1 text-left capitalize">{fmt.monthShort.format(Date.UTC(2000, i, 1))}</td>
-                <td className={`px-1.5 ${goodUp ? "text-olive" : "text-red-800"} ${i === estIdx ? "opacity-70" : ""}`}>{v ? (i === estIdx ? "≈ " : "") + tm(Math.round(v)) : "—"}</td>
-                <td className={`px-1.5 ${c > 0 ? (goodUp ? "text-olive" : "text-red-800") : c < 0 ? (goodUp ? "text-red-800" : "text-olive") : "text-umber"}`}>{fmt.pct.format(c)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <div className="overflow-x-auto max-md:hidden">
-        <table className="w-full min-w-[56rem] text-sm tabular-nums">
+  const sectionHead = (title: string, right: ReactNode) => (
+    <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-fog pb-2">
+      <h2 className="font-display text-xl font-semibold">{title}</h2>
+      <p className="text-sm text-umber">{right}</p>
+    </div>
+  );
+  const statText = (stats: [DictKey, number][]) => stats.map(([k, v], i) => (
+    <Fragment key={k}>{i > 0 && " · "}<span className="whitespace-nowrap">{t[k]} <b className="font-medium tabular-nums text-ink"><Roll>{fmt.money.format(Math.round(v))}</Roll></b></span></Fragment>
+  ));
+  /** perubahan dari bulan sebelumnya; "—" bila tidak ada pembanding (bulan lalu kosong) atau bulannya belum tiba.
+   *  goodUp = kenaikan itu baik (hijau): pemasukan & aset; pengeluaran & kewajiban sebaliknya. */
+  const changeText = (values: number[], prevDec: number, i: number, goodUp: boolean) => {
+    if (!(i === 0 ? prevDec : values[i - 1]) || `${yr}-${String(i + 1).padStart(2, "0")}` > thisMonth) return <span className="text-umber">—</span>;
+    const c = monthlyChange(values, prevDec)[i];
+    return <span className={c === 0 ? "text-umber" : c > 0 === goodUp ? "text-olive" : "text-red-800"}>{fmt.pct.format(c).replace("-", "−")}</span>;
+  };
+  /** Tabel bulanan: baris jumlah + baris perubahan dari bulan sebelumnya. */
+  const monthTable = (title: DictKey, values: number[], prevDec: number, stats: [DictKey, number][], goodUp: boolean, estIdx: number) => {
+    const amount = (v: number, i: number) => (v ? (i === estIdx ? "≈ " : "") + num(Math.round(v)) : "—");
+    return (
+      <section className="mt-10">
+        {sectionHead(t[title], statText(stats))}
+        {/* HP: satu baris per bulan menggantikan tabel 12 kolom */}
+        <table className="w-full text-xs tabular-nums md:hidden">
           <thead>
-            <tr className="bg-fog/30">
-              <th className="px-2 py-1.5 text-left text-xs text-umber">{t["fin.month"]}</th>
-              {values.map((_, i) => (
-                <th key={i} className="px-2 py-1.5 text-right font-bold capitalize">{fmt.monthShort.format(Date.UTC(2000, i, 1))}</th>
-              ))}
+            <tr className="text-right">
+              <th className="px-1.5 py-1 text-left">{t["fin.month"]}</th>
+              <th className="px-1.5">{t["fin.amountRow"]} (Rp)</th>
+              <th className="px-1.5" title={t["fin.changeRowHint"]}>{t["fin.changeRow"]}</th>
             </tr>
           </thead>
           <tbody>
-            <tr className="border-t border-fog">
-              <th className="px-2 py-1.5 text-left text-xs text-umber">{t["fin.amountRow"]}</th>
-              {values.map((v, i) => (
-                <td key={i} className={`px-2 py-1.5 text-right ${goodUp ? "text-olive" : "text-red-800"} ${i === estIdx ? "opacity-70" : ""}`}>{v ? (i === estIdx ? "≈ " : "") + fmt.money.format(Math.round(v)) : "—"}</td>
-              ))}
-            </tr>
-            <tr className="border-t border-fog">
-              <th className="px-2 py-1.5 text-left text-xs text-umber" title={t["fin.changeRowHint"]}>{t["fin.changeRow"]}</th>
-              {change.map((c, i) => (
-                <td key={i} className={`px-2 py-1.5 text-right text-xs ${c > 0 ? (goodUp ? "text-olive" : "text-red-800") : c < 0 ? (goodUp ? "text-red-800" : "text-olive") : "text-umber"}`}>
-                  {fmt.pct.format(c)}
-                </td>
-              ))}
-            </tr>
+            {values.map((v, i) => (
+              <tr key={i} className="text-right">
+                <td className="px-1.5 py-1 text-left capitalize">{fmt.monthShort.format(Date.UTC(2000, i, 1))}</td>
+                <td className={`px-1.5 ${i === estIdx ? "text-umber" : ""}`}>{amount(v, i)}</td>
+                <td className="px-1.5">{changeText(values, prevDec, i, goodUp)}</td>
+              </tr>
+            ))}
           </tbody>
         </table>
-      </div>
-    </section>
-  );
+        <ScrollX className="max-md:hidden">
+          <table className="w-full min-w-[56rem] text-[13px] tabular-nums">
+            <thead>
+              <tr className="text-right">
+                <th className="px-2 text-left text-xs">{t["fin.month"]}</th>
+                {values.map((_, i) => <th key={i} className="px-1.5 capitalize">{fmt.monthShort.format(Date.UTC(2000, i, 1))}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="text-right">
+                <th className="whitespace-nowrap px-2 text-left text-xs font-medium text-umber">{t["fin.amountRow"]} (Rp)</th>
+                {values.map((v, i) => <td key={i} className={`whitespace-nowrap px-1.5 ${i === estIdx ? "text-umber" : ""}`}>{amount(v, i)}</td>)}
+              </tr>
+              <tr className="text-right">
+                <th className="px-2 text-left text-xs font-medium text-umber" title={t["fin.changeRowHint"]}>{t["fin.changeRow"]}</th>
+                {values.map((_, i) => <td key={i} className="px-1.5 text-xs">{changeText(values, prevDec, i, goodUp)}</td>)}
+              </tr>
+            </tbody>
+          </table>
+        </ScrollX>
+      </section>
+    );
+  };
   const trendTable = (title: DictKey, type: "in" | "out") => {
     const tr = trend(type);
     // Bulan berjalan yang belum ada data → perkiraan = rata-rata bulan yang punya data (hanya tampilan tabel; total & rata-rata tetap data nyata).
@@ -1153,10 +1156,9 @@ export default function FinancePage() {
         values = values.map((v, i) => (i === estIdx ? recorded.reduce((s, x) => s + x, 0) / recorded.length : v));
       }
     }
-    const change = estIdx < 0 ? tr.change : monthlyChange(values, monthlyTotals(all, yr - 1, type)[11]);
-    return monthTable(title, values, change, [["fin.total", tr.total], ["fin.average", tr.avg]], type === "in", true, estIdx);
+    return monthTable(title, values, monthlyTotals(all, yr - 1, type)[11], [["fin.total", tr.total], ["fin.average", tr.avg]], type === "in", estIdx);
   };
-  /** Bagian Aset / Kewajiban: judul + diagram batang & garis + tabel pertumbuhan per bulan. */
+  /** Bagian Aset / Kewajiban: rincian per pos × bulan, total & perubahannya, lalu diagram batang. */
   const stockSection = (kind: "asset" | "liability") => {
     const values = monthlyWealth(series, yr, kind, thisMonth);
     const prevDec = monthlyWealth(series, yr - 1, kind, thisMonth)[11];
@@ -1182,30 +1184,26 @@ export default function FinancePage() {
       .filter((x) => x.names.length > 0);
     const dsKeys = blocks.flatMap((b) => b.gs.filter((x) => !x.solo).map((x) => `ds:${kind}:${b.g}|${x.key}`));
     const hasRows = blocks.length > 0;
-    const tone = kind === "asset" ? "text-olive" : "text-red-800";
     // HP: hanya SATU bulan yang tampil (pilih lewat dropdown); bawaan = bulan berjalan / Desember
     const mi = stockMo ?? (yr === Number(thisMonth.slice(0, 4)) ? Number(thisMonth.slice(5, 7)) - 1 : 11);
     const hm = (i: number) => (i === mi ? "" : "max-md:hidden");
     return (
       <section className="mt-12">
-        <div className="mb-4 flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-2">
-          <h2 className="type-title-lg font-display">{t[title]}</h2>
-          <span className="text-sm text-olive">{yr}</span>
-        </div>
+        {sectionHead(t[title], <>{yr} · {statText([["fin.latest", latest], ["fin.average", avg]])}</>)}
         {/* tabel rincian aset / kewajiban: satu baris per pos, kolom Jan–Des, baris Total */}
         <label className="mb-2 flex items-center gap-2 text-xs md:hidden">
           <span className="text-umber">{t["fin.month"]}</span>
-          <select className="border border-fog bg-paper px-2 py-1 text-sm capitalize" value={mi} onChange={(e) => setStockMo(Number(e.target.value))}>
+          <Select className="rounded border border-fog bg-paper px-2 py-1 text-sm capitalize" value={mi} onChange={(e) => setStockMo(Number(e.target.value))}>
             {values.map((_, i) => <option key={i} value={i}>{fmt.monthLong.format(Date.UTC(2000, i, 1))}</option>)}
-          </select>
+          </Select>
         </label>
-        <div className="mb-6 overflow-x-auto">
-          <table className="w-full text-sm tabular-nums max-md:text-xs md:min-w-[56rem]">
+        <ScrollX className="mb-6">
+          <table className="w-full text-xs tabular-nums md:min-w-[56rem]">
             <thead>
-              <tr className="bg-fog/30">
-                <th className="px-2 py-1.5 text-left text-xs text-umber">{t["fin.name"]}</th>
+              <tr>
+                <th className="px-2 py-1.5 text-left">{t["fin.name"]} (Rp)</th>
                 {values.map((_, i) => (
-                  <th key={i} className={`px-2 py-1.5 text-right font-bold capitalize ${hm(i)}`}>{fmt.monthShort.format(Date.UTC(2000, i, 1))}</th>
+                  <th key={i} className={`px-1.5 py-1.5 text-right capitalize ${hm(i)}`}>{fmt.monthShort.format(Date.UTC(2000, i, 1))}</th>
                 ))}
               </tr>
             </thead>
@@ -1221,7 +1219,7 @@ export default function FinancePage() {
               {blocks.map(({ g, cell, sub, gs }) => (
                 <Fragment key={g}>
                   <tr className="border-t-2 border-fog bg-fog/30">
-                    <th colSpan={13} className="px-2 py-1.5 text-left text-xs text-brass">{t[G_LABEL[g]]}</th>
+                    <th colSpan={13} className="px-2 py-1.5 text-left font-semibold text-umber">{t[G_LABEL[g]]}</th>
                   </tr>
                   {gs.map((gr) => {
                     const rowOf = (n: string, child: boolean) => (
@@ -1229,7 +1227,7 @@ export default function FinancePage() {
                         <th className={`px-2 py-1.5 text-left font-normal ${child ? "pl-9" : "pl-5"}`}>{n}</th>
                         {values.map((_, i) => {
                           const v = cell(n, i);
-                          return <td key={i} className={`px-2 py-1.5 text-right ${hm(i)}`}>{v ? tm(v) : "—"}</td>;
+                          return <td key={i} className={`whitespace-nowrap px-1.5 py-1.5 text-right ${hm(i)}`}>{v ? num(v) : "—"}</td>;
                         })}
                       </tr>
                     );
@@ -1241,46 +1239,43 @@ export default function FinancePage() {
                         <th className="px-2 py-1.5 pl-5 text-left"><GroupToggle open={open} onToggle={() => grp.toggle(k)} label={gr.label} count={gr.rows.length} /></th>
                         {values.map((_, i) => {
                           const v = gr.rows.reduce((s, n) => s + cell(n, i), 0);
-                          return <td key={i} className={`px-2 py-1.5 text-right font-bold ${hm(i)}`}>{v ? tm(v) : "—"}</td>;
+                          return <td key={i} className={`whitespace-nowrap px-1.5 py-1.5 text-right font-semibold ${hm(i)}`}>{v ? num(v) : "—"}</td>;
                         })}
                       </tr>,
                       ...(open ? gr.rows.map((n) => rowOf(n, true)) : []),
                     ];
                   })}
                   <tr className="border-t border-umber/40">
-                    <th className="px-2 py-1.5 pl-5 text-left text-xs text-umber">{t["fin.cf.subtotal"]}</th>
+                    <th className="px-2 py-1.5 pl-5 text-left font-medium text-umber">{t["fin.cf.subtotal"]}</th>
                     {sub.map((v, i) => (
-                      <td key={i} className={`px-2 py-1.5 text-right font-bold ${hm(i)}`}>{v ? tm(v) : "—"}</td>
+                      <td key={i} className={`whitespace-nowrap px-1.5 py-1.5 text-right font-semibold ${hm(i)}`}>{v ? num(v) : "—"}</td>
                     ))}
                   </tr>
                 </Fragment>
               ))}
               {hasRows && (
-                <tr className="border-t-2 border-fog">
-                  <th className="px-2 py-1.5 text-left text-xs">{t["fin.total"]}</th>
+                <tr data-sum>
+                  <th className="px-2 py-1.5 text-left font-semibold">{t["fin.total"]}</th>
                   {values.map((v, i) => (
-                    <td key={i} className={`px-2 py-1.5 text-right font-bold ${tone} ${hm(i)}`}>{v ? tm(v) : "—"}</td>
+                    <td key={i} className={`whitespace-nowrap px-1.5 py-1.5 text-right font-semibold ${hm(i)}`}>{v ? num(v) : "—"}</td>
                   ))}
+                </tr>
+              )}
+              {hasRows && (
+                <tr>
+                  <th className="px-2 py-1.5 text-left font-medium text-umber" title={t["fin.changeRowHint"]}>{t["fin.changeRow"]}</th>
+                  {values.map((_, i) => <td key={i} className={`px-1.5 py-1.5 text-right ${hm(i)}`}>{changeText(values, prevDec, i, kind === "asset")}</td>)}
                 </tr>
               )}
             </tbody>
           </table>
-        </div>
-        <MonthlyCharts values={values} color={kind === "asset" ? signal.pos : signal.neg} title={t[title]} />
-        {monthTable(kind === "asset" ? "fin.assetGrowth" : "fin.liabilityGrowth", values, monthlyChange(values, prevDec), [["fin.latest", latest], ["fin.average", avg]], kind === "asset", false)}
+        </ScrollX>
+        {hasRows && <MonthlyBars values={values} color={kind === "asset" ? signal.pos : signal.neg} title={t[title]} />}
       </section>
     );
   };
   // ── TAB BULANAN ──
   const prevMonth = shiftYm(month, -1);
-  const card = (k: DictKey, v: ReactNode, tone = "", sub?: ReactNode) => (
-    <div className="relative border border-fog p-3 max-md:px-2.5 max-md:py-2">
-      <p className="kicker !text-[0.62rem]">{t[k]}</p>
-      {sub && <button type="button" aria-label={lang === "id" ? "Keterangan" : "Info"} onClick={() => setInfo({ title: t[k], body: sub })} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-full text-xs text-umber hover:bg-hover md:hidden"><LineIcon name="info" size={14} /></button>}
-      <p className={`mt-1 font-display text-xl font-black tabular-nums max-md:mt-0.5 max-md:text-base sm:text-2xl ${tone}`}><Roll>{v}</Roll></p>
-      {sub && <p className="mt-0.5 text-xs text-umber max-md:hidden">{sub}</p>}
-    </div>
-  );
   /** MONTHLY CASH FLOW — format sheet pemilik (anggaran vs aktual), lihat allocateActuals() di finance.ts. */
   const confirmKeys = (keys: string[]) => {
     const todo = keys.filter((k) => !confirming.includes(k));
@@ -1295,6 +1290,7 @@ export default function FinancePage() {
   const pendingKeys = tab === "cashflow" ? budgetAt(budget, month).lines.filter((l) => l.from).map((l) => l.id) : [];
   /** Debt payments: tagihan berjadwal bulan terpilih (otomatis). Mode "pay": subtotalnya = baris "Pembayaran Utang" di ringkasan
    *  Cash Flow (dijumlahkan ke Pengeluaran, lihat debtPaySummary). Mode "buy": tidak dijumlahkan ke Pengeluaran. */
+  const CF_H2 = "mb-4 border-b border-fog pb-2 font-display text-xl font-semibold";
   const debtDuesView = () => {
     // tagihan manual (+ Tagihan) + cicilan OTOMATIS dari jadwal belanja dengan utang (tidak bisa diubah/dihapus di sini)
     type Row = { due: DebtDue; paid: number; state: DueState; planTx?: string; k?: number; tenor?: number };
@@ -1332,21 +1328,33 @@ export default function FinancePage() {
     /** tambah tagihan baru untuk satu kreditur (tanggal bawaan = hari ini bila bulan berjalan, selain itu tanggal 1) dan buka grupnya */
     const addBill = (pid: string) => {
       if (!pid) return;
-      setDues([...dues, { id: crypto.randomUUID().slice(0, 12), pid, due: `${month}-${todayIso.startsWith(month) ? todayIso.slice(8, 10) : "01"}`, amount: 0 }]);
       const key = gk(looseKey(name(pid)));
-      if (!grp.isOpen(key)) grp.toggle(key);
+      changeRows(() => {
+        setDues([...dues, { id: crypto.randomUUID().slice(0, 12), pid, due: `${month}-${todayIso.startsWith(month) ? todayIso.slice(8, 10) : "01"}`, amount: 0 }]);
+        if (!grp.isOpen(key)) grp.toggle(key);
+      });
     };
+    // + Tambah baris: pilih pos dari Kewajiban → baris tagihan baru untuk pos itu
+    const addSelect = (
+      <Select action className="text-btn !py-0 font-normal bg-transparent" value="" disabled={!liabs.length} aria-label={t["fin.cf.addRow"]} onChange={(e) => addBill(e.target.value)}>
+        <option value="">{t["fin.cf.addRow"]}</option>
+        {liabs.map((p) => <option key={p.pid} value={p.pid}>{posLabel(p)}</option>)}
+      </Select>
+    );
     return (
       <section className="mb-10" data-shot="cf-debt">
-        <h2 className="type-title-lg font-display border-b-2 border-fog pb-1">{t["fin.dd.title"]}</h2>
-        <InfoNote title={t["fin.dd.title"]} className="mt-1 text-xs text-umber"><p>{t[debtMode === "pay" ? "fin.dd.noteP" : "fin.dd.note"]}</p></InfoNote>
-        <label className="mt-2 flex items-center gap-2 text-sm">
+        <h2 className={CF_H2}>{t["fin.dd.title"]}</h2>
+        {sts.length === 0 ? (
+          <div className="flex items-center justify-between gap-6 border border-fog px-4 py-3 text-sm max-md:rounded-2xl"><p className="text-umber">{t["fin.dd.empty"]}</p>{addSelect}</div>
+        ) : (
+        <>
+        <label className="flex items-center gap-2 text-sm">
           <span className="text-umber">{t["fin.dd.payFrom"]}</span>
-          <select className="border border-fog bg-paper px-2 py-1 text-sm" value={payFrom} onChange={(e) => setDdFrom(e.target.value)} disabled={!cashPos.length}>
+          <Select className="rounded border border-fog bg-paper px-2 py-1 text-sm" value={payFrom} onChange={(e) => setDdFrom(e.target.value)} disabled={!cashPos.length}>
             {posOptions(cashPos)}
-          </select>
+          </Select>
         </label>
-        <div className="mt-3 overflow-x-auto">
+        <ScrollX className="mt-3">
           <table className="w-full text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[44rem]">
             <thead className="max-md:hidden">
               <tr className="bg-fog/30 text-left text-xs">
@@ -1373,8 +1381,8 @@ export default function FinancePage() {
                   <tr key={gk(gr.key)} className="border-t border-fog bg-fog/20 align-top max-md:mb-1 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:border max-md:px-2 max-md:py-1.5">
                     <td className="px-2 py-1 max-md:border-0 max-md:p-0"><GroupArrow open={open} onToggle={() => grp.toggle(gk(gr.key))} /></td>
                     <td colSpan={2} className="px-2 py-1 max-md:flex-1 max-md:border-0 max-md:p-0"><GroupToggle arrow={false} open={open} onToggle={() => grp.toggle(gk(gr.key))} label={gr.label} count={gr.rows.length} /></td>
-                    <td className="px-2 text-right font-bold max-md:border-0 max-md:p-0">{fmt.money.format(gP)}</td>
-                    <td className="px-2 text-right font-bold max-md:hidden">{fmt.money.format(gA)}</td>
+                    <td className="px-2 text-right font-semibold max-md:border-0 max-md:p-0">{fmt.money.format(gP)}</td>
+                    <td className="px-2 text-right font-semibold max-md:hidden">{fmt.money.format(gA)}</td>
                     <td className="max-md:hidden" />
                     <td className={`px-2 text-xs max-md:border-0 max-md:p-0 ${late ? "text-red-800" : "text-umber"}`}>{late ? `${late} ${t["fin.dd.overdue"]}` : ""}</td>
                     <td className="whitespace-nowrap px-1 text-right max-md:border-0 max-md:p-0"><button type="button" className="text-btn !py-0 text-xs" onClick={() => addBill(gr.rows[0].due.pid)}>{t["fin.dd.addBill"]}</button></td>
@@ -1389,37 +1397,32 @@ export default function FinancePage() {
                               {t["fin.dd.inst"].replace("{x}", String((s.k ?? 0) + 1)).replace("{n}", String(s.tenor ?? 0))}
                               {(() => { const p = all.find((x) => x.id === s.planTx); return p ? ` · ${p.note || p.category}` : ""; })()}
                             </td>
-                            <td data-label={t["fin.date"]} className="px-2 text-xs max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3 max-md:text-sm">{s.due.due}</td>
-                            <td data-label={t["fin.cf.projected"]} className="px-2 text-right max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3 max-md:items-end">{fmt.money.format(s.due.amount)}</td>
-                            <td data-label={t["fin.cf.actual"]} className="px-2 text-right max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2 max-md:text-xs">{fmt.money.format(s.paid)}</td>
-                            <td data-label={t["fin.dd.pay"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2">{s.state !== "paid" && <PayCell className={cell} label={t["fin.dd.payBtn"]} initial={s.due.amount - s.paid} onPay={(n) => payBill(s, n)} />}</td>
-                            <td data-label={t["fin.w.status"]} className={`px-2 text-xs max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none ${tone[s.state]} max-md:col-span-2 max-md:items-end`}>{t[`fin.dd.${s.state}` as DictKey]}</td>
+                            <td data-label={t["fin.date"]} className="px-2 text-xs max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3 max-md:text-sm">{s.due.due}</td>
+                            <td data-label={t["fin.cf.projected"]} className="px-2 text-right max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3 max-md:items-end">{fmt.money.format(s.due.amount)}</td>
+                            <td data-label={t["fin.cf.actual"]} className="px-2 text-right max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2 max-md:text-xs">{fmt.money.format(s.paid)}</td>
+                            <td data-label={t["fin.dd.pay"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2">{s.state !== "paid" && <PayCell className={cell} label={t["fin.dd.payBtn"]} initial={s.due.amount - s.paid} onPay={(n) => payBill(s, n)} />}</td>
+                            <td data-label={t["fin.w.status"]} className={`px-2 text-xs max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none ${tone[s.state]} max-md:col-span-2 max-md:items-end`}>{t[`fin.dd.${s.state}` as DictKey]}</td>
                             <td className="px-1 text-right text-xs text-umber max-md:absolute max-md:right-2 max-md:top-2 max-md:border-0 max-md:p-0" title={t["fin.dd.autoHint"]}><LineIcon name="refresh" /></td>
                           </tr>
                         ) : (
                           <tr data-child key={s.due.id} className="border-t border-fog max-md:relative max-md:mb-2 max-md:grid max-md:grid-cols-6 max-md:gap-x-2 max-md:gap-y-1.5 max-md:border max-md:p-2.5">
                             <td className="px-2 py-1 text-umber max-md:hidden">{i + 1}</td>
                             <td className="px-2 pl-5 text-xs text-umber max-md:col-span-6 max-md:border-0 max-md:p-0 max-md:pr-6 max-md:text-sm">{t["fin.dd.bill"].replace("{n}", String(i + 1))}</td>
-                            <td data-label={t["fin.date"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3"><input type="date" className={cell} value={s.due.due} onChange={(e) => e.target.value && setDue(s.due.id, { due: e.target.value })} /></td>
-                            <td data-label={t["fin.cf.projected"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3"><MoneyInput className={cell + " text-right tabular-nums"} value={s.due.amount} onChange={(x) => setDue(s.due.id, { amount: x })} /></td>
-                            <td data-label={t["fin.cf.actual"]} className="px-2 text-right max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2 max-md:text-xs">{fmt.money.format(s.paid)}</td>
-                            <td data-label={t["fin.dd.pay"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2"><PayCell className={cell} label={t["fin.dd.payBtn"]} onPay={(n) => payBill(s, n)} /></td>
-                            <td data-label={t["fin.w.status"]} className={`px-2 text-xs ${tone[s.state]} max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2 max-md:items-end`}>{t[`fin.dd.${s.state}` as DictKey]}</td>
-                            <td className="px-1 text-right max-md:absolute max-md:right-2 max-md:top-2 max-md:border-0 max-md:p-0"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => setDues(dues.filter((d) => d.id !== s.due.id))}>×</button></td>
+                            <td data-label={t["fin.date"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3"><DateField className={cell} required value={s.due.due} onChange={(e) => e.target.value && setDue(s.due.id, { due: e.target.value })} /></td>
+                            <td data-label={t["fin.cf.projected"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-3"><MoneyInput className={cell + " text-right tabular-nums"} value={s.due.amount} onChange={(x) => setDue(s.due.id, { amount: x })} /></td>
+                            <td data-label={t["fin.cf.actual"]} className="px-2 text-right max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2 max-md:text-xs">{fmt.money.format(s.paid)}</td>
+                            <td data-label={t["fin.dd.pay"]} className="px-1 max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2"><PayCell className={cell} label={t["fin.dd.payBtn"]} onPay={(n) => payBill(s, n)} /></td>
+                            <td data-label={t["fin.w.status"]} className={`px-2 text-xs ${tone[s.state]} max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none max-md:col-span-2 max-md:items-end`}>{t[`fin.dd.${s.state}` as DictKey]}</td>
+                            <td className="px-1 text-right max-md:absolute max-md:right-2 max-md:top-2 max-md:border-0 max-md:p-0"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => changeRows(() => setDues(dues.filter((d) => d.id !== s.due.id)))}>×</button></td>
                           </tr>
                         ),
                       )
                     : []),
                 ];
               })}
-              {sts.length === 0 && <tr className="border-t border-fog max-md:block"><td colSpan={8} className="px-2 py-2 text-center text-umber max-md:block max-md:border-0">{t["fin.dd.empty"]}</td></tr>}
-              <tr className="border-t-2 border-fog font-bold max-md:flex max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3 max-md:border-t-0">
+              <tr className="border-t-2 border-fog font-semibold max-md:flex max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3 max-md:border-t-0">
                 <td colSpan={3} className="px-2 py-1.5 max-md:flex-1 max-md:border-0 max-md:p-0 max-md:py-2">
-                  {/* + Add row: pilih pos dari Liabilities (Wealth System) → baris tagihan baru untuk pos itu */}
-                  <select className="text-btn !py-0 font-normal bg-transparent" value="" disabled={!liabs.length} aria-label={t["fin.cf.addRow"]} onChange={(e) => addBill(e.target.value)}>
-                    <option value="">{t["fin.cf.addRow"]}</option>
-                    {liabs.map((p) => <option key={p.pid} value={p.pid}>{posLabel(p)}</option>)}
-                  </select>
+                  {addSelect}
                   <span className="float-right max-md:hidden">{t["fin.cf.subtotal"]}</span>
                 </td>
                 <td className="px-2 text-right max-md:border-0 max-md:p-0 max-md:text-xs">{fmt.money.format(totP)}</td>
@@ -1428,7 +1431,10 @@ export default function FinancePage() {
               </tr>
             </tbody>
           </table>
-        </div>
+        </ScrollX>
+        </>
+        )}
+        <Notes><p>{t[debtMode === "pay" ? "fin.dd.noteP" : "fin.dd.note"]}</p></Notes>
       </section>
     );
   };
@@ -1462,36 +1468,43 @@ export default function FinancePage() {
     const setLine = (key: string, patch: Partial<BudgetLine>) => setBudget(budgetPatch(budget, month, key, patch));
     const addLine = (s: CfSection) => {
       const id = crypto.randomUUID().slice(0, 12);
-      setBudget([...budget, { id, key: id, ym: month, section: s, item: "", sub: "", qty: 1, price: 0 }]);
+      changeRows(() => setBudget([...budget, { id, key: id, ym: month, section: s, item: "", sub: "", qty: 1, price: 0 }]));
     };
-    const delLine = delKey ? lines.find((l) => l.id === delKey) : undefined;
+    const askDelLine = async (l: (typeof lines)[number]) => {
+      const name = [l.item, l.sub].filter(Boolean).join(" · ");
+      if (await ask({ title: t["fin.cf.delTitle"], body: `${name ? name + "\n" : ""}${t["fin.cf.delNote"]}`, yes: t["fin.cf.delYes"], danger: true })) changeRows(() => setBudget((b) => budgetRemove(b, month, l.id)));
+    };
     const cell = "w-full min-w-0 border-0 border-b border-fog bg-transparent px-1 py-0.5 focus:border-brass focus:outline-none";
     const inc2 = tot(["active", "other"], "in");
     const exp2 = tot(["fixed", "variable", "discretionary"], "out");
+    /** tanda baris yang terbawa dari bulan lalu dan belum dikonfirmasi */
+    const carriedDot = (from: string, cls = "") => <span role="img" aria-label={t["fin.cf.inherited"].replace("{m}", from)} title={t["fin.cf.inherited"].replace("{m}", from)} className={`inline-block size-1.5 shrink-0 rounded-full bg-gold ${cls}`} />;
+    // lebar kolom uang sama di semua tabel anggaran, mengikuti angka terpanjang
+    const moneyCol = `${Math.max(13, ...[inc2.p, inc2.a, exp2.p, exp2.a].map((x) => fmt.money.format(x).length + 1))}ch`;
     /** satu baris anggaran yang bisa diedit; `child` = anggota grup Item sama (diberi lekuk) */
     const lineRow = (l: (typeof lines)[number], n: number, child: boolean, type: "in" | "out") => {
       const a = actual.get(l.id) ?? 0;
       const mo = rowOpen.has(l.id);
       const dm = mo ? "" : "max-md:hidden";
       // HP: tiap baris jadi kartu (grid 6 kolom); label kolom dari data-label
-      const mTd = "max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[10px] before:text-umber before:content-[attr(data-label)] md:before:content-none";
+      const mTd = "max-md:flex max-md:flex-col max-md:border-0 max-md:p-0 before:text-[11px] before:text-umber before:content-[attr(data-label)] md:before:content-none";
       return (
         <Fragment key={l.id}>
-        <tr data-card data-child={child || undefined} className={`border-t border-fog ${l.from ? "bg-gold/10" : ""} max-md:relative max-md:mb-2 max-md:grid max-md:grid-cols-6 max-md:gap-x-2 max-md:gap-y-1 max-md:border max-md:px-2 max-md:py-1.5 ${mo ? FULL_CARD : ""}`}>
+        <tr data-card data-child={child || undefined} className={`border-t border-fog max-md:relative max-md:mb-2 max-md:grid max-md:grid-cols-6 max-md:gap-x-2 max-md:gap-y-1 max-md:border max-md:px-2 max-md:py-1.5 ${mo ? FULL_CARD : "max-md:items-center"}`}>
           {mo && <td className="max-md:col-span-6 max-md:border-0 max-md:p-0 md:hidden"><CardHead title={t[SEC_LABEL[l.section]]} label={lang === "id" ? "Kembali" : "Back"} onClose={(el) => toggleRow(l.id, el)} /></td>}
-          <td className="px-2 py-1 text-umber max-md:hidden">{n}</td>
+          <td className="relative py-1 pl-3.5 pr-1 text-umber max-md:hidden">{l.from && carriedDot(l.from, "absolute left-1 top-1/2 -translate-y-1/2")}{n}</td>
           <td data-share data-label={t["fin.cf.item"]} className={`px-1 ${child ? "pl-5 max-md:pl-0" : ""} ${mTd} max-md:col-span-4 ${mo ? "" : "max-md:before:hidden"}`}><Combo {...catCombo(cfType(l.section))} className={cell} value={l.item} onChange={(v) => setLine(l.id, { item: v })} onBlur={(v) => speller.canon(v) !== l.item && setLine(l.id, { item: speller.canon(v) })} /></td>
-          <td data-share="end" className={`px-1 max-md:col-span-2 max-md:border-0 max-md:p-0 md:hidden ${mo ? "max-md:self-end" : ""}`}><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 text-xs tabular-nums" onClick={(e) => toggleRow(l.id, e.currentTarget)}><span>{tm(T(l))}</span>{!mo && <Caret open={false} className="text-umber" />}</button></td>
+          <td data-share="end" className={`px-1 max-md:col-span-2 max-md:border-0 max-md:p-0 md:hidden ${mo ? "max-md:self-end" : ""}`}><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 whitespace-nowrap text-sm tabular-nums" onClick={(e) => toggleRow(l.id, e.currentTarget)}>{l.from && !mo && carriedDot(l.from, "absolute left-px top-1/2 -translate-y-1/2")}<span>{fmt.money.format(T(l))}</span>{!mo && <Caret open={false} className="text-umber" />}</button></td>
           <td data-label={t["fin.cf.sub"]} className={`px-1 ${mTd} ${dm} max-md:col-span-3`}><Combo {...subCombo()} className={cell} value={l.sub} onChange={(v) => setLine(l.id, { sub: v })} onBlur={(v) => speller.canon(v) !== l.sub && setLine(l.id, { sub: speller.canon(v) })} /></td>
-          <td data-label={t["fin.date"]} className={`px-1 ${mTd} ${dm} max-md:col-span-3`}><input type="date" className={cell} value={l.due ?? ""} onChange={(e) => setLine(l.id, { due: e.target.value || undefined })} /></td>
-          <td data-label="Q" className={`px-1 ${mTd} ${dm} max-md:col-span-1`}><DecimalInput className={cell + " text-right"} value={l.qty} onChange={(x) => setLine(l.id, { qty: x })} /></td>
-          <td data-label="P" className={`px-1 ${mTd} ${dm} max-md:col-span-2`}><MoneyInput className={cell + " text-right tabular-nums"} value={l.price} onChange={(x) => setLine(l.id, { price: x })} /></td>
-          <td data-label="T" className={`px-2 text-right ${mTd} ${dm} max-md:col-span-2 max-md:items-end max-md:text-xs`}>{tm(T(l))}</td>
-          <td data-label={t["fin.cf.actual"]} className={`px-2 text-right ${mTd} ${dm} max-md:col-span-2 max-md:items-end max-md:text-xs`}>{tm(a)}</td>
-          <td data-label={t["fin.variance"]} className={`px-2 text-right ${vTone(a - T(l), type)} ${mTd} ${dm} max-md:col-span-2 max-md:items-end max-md:text-xs`}>{tm(a - T(l))}</td>
+          <td data-label={t["fin.date"]} className={`px-1 ${mTd} ${dm} max-md:col-span-3`}><DateField className={`${cell} ${l.due ? "" : "text-umber"}`} value={l.due ?? ""} onChange={(e) => setLine(l.id, { due: e.target.value || undefined })} /></td>
+          <td data-label={t["fin.cf.qty"]} className={`px-1 ${mTd} ${dm} max-md:col-span-1`}><DecimalInput className={cell + " text-right"} value={l.qty} onChange={(x) => setLine(l.id, { qty: x })} /></td>
+          <td data-label={t["fin.cf.price"]} className={`px-1 ${mTd} ${dm} max-md:col-span-2`}><MoneyInput className={cell + " text-right tabular-nums"} value={l.price} onChange={(x) => setLine(l.id, { price: x })} format={(n) => fmt.money.format(n)} /></td>
+          <td data-label={t["fin.total"]} className={`px-2 text-right ${mTd} ${dm} max-md:col-span-3 max-md:items-end`}>{tm(T(l))}</td>
+          <td data-label={t["fin.cf.actual"]} className={`px-2 text-right ${mTd} ${dm} max-md:col-span-3 max-md:items-start`}>{tm(a)}</td>
+          <td data-label={t["fin.variance"]} className={`px-2 text-right ${vTone(a - T(l), type)} ${mTd} ${dm} max-md:col-span-3 max-md:items-end`}><span className="whitespace-nowrap">{tm(a - T(l))}</span></td>
           <td className={`whitespace-nowrap px-1 text-right max-md:col-span-6 max-md:border-0 max-md:p-0 ${dm}`}>{l.from && (
             <button type="button" className="confirm-btn mr-1" data-done={confirming.includes(l.id) || undefined} disabled={confirming.includes(l.id)} aria-label={t["fin.cf.confirmOne"]} title={t["fin.cf.confirmOne"].replace("{m}", l.from)} onClick={() => confirmKeys([l.id])}><LineIcon name={confirming.includes(l.id) ? "check" : "refresh"} stroke={2} /></button>
-          )}<button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => setDelKey(l.id)}>×</button></td>
+          )}<button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => void askDelLine(l)}>×</button></td>
         </tr>
         {mo && <tr data-hold data-child={child || undefined} aria-hidden className="hidden max-md:mb-2 max-md:block"><td className="border-0 p-0" /></tr>}
         </Fragment>
@@ -1575,7 +1588,7 @@ export default function FinancePage() {
         key: "save",
         label: t["fin.ratio.save"],
         value: saveR === null ? "—" : pct(saveR),
-        tone: saveR === null ? "" : saveR < 0 ? "text-red-800" : saveR < 0.1 ? "text-brass" : saveR >= 0.2 ? "text-olive" : "",
+        tone: saveR === null ? "" : saveR < 0 ? "text-red-800" : saveR < 0.1 ? "text-brass" : "",
         note: t["fin.ratio.saveNote"],
         detail: (
           <>
@@ -1591,7 +1604,7 @@ export default function FinancePage() {
         key: "debt",
         label: t["fin.ratio.debt"],
         value: debtR === null ? "—" : pct(debtR),
-        tone: debtR === null ? "" : debtR > 0.35 ? "text-red-800" : debtR > 0.3 ? "text-brass" : "text-olive",
+        tone: debtR === null ? "" : debtR > 0.35 ? "text-red-800" : debtR > 0.3 ? "text-brass" : "",
         note: t["fin.ratio.debtNote"],
         detail: (
           <>
@@ -1606,7 +1619,7 @@ export default function FinancePage() {
         key: "pace",
         label: t["fin.ratio.pace"],
         value: usedR === null ? "—" : pct(usedR),
-        tone: usedR === null ? "" : usedR > 1 ? "text-red-800" : usedR > timeR ? "text-brass" : "text-olive",
+        tone: usedR === null ? "" : usedR > 1 ? "text-red-800" : usedR > timeR ? "text-brass" : "",
         note: t["fin.ratio.paceNote"].replace("{t}", pct(timeR)).replace("{d}", String(dayN)).replace("{n}", String(outlook.daysInMonth)),
         detail: (
           <>
@@ -1619,16 +1632,15 @@ export default function FinancePage() {
         ),
       },
     ];
-    const panelHead = "mb-2 text-[11px] font-semibold uppercase tracking-wider text-umber";
+    const panelHead = "mb-3 text-sm font-semibold";
     return (
       <>
         {/* RINGKASAN ARUS KAS: tabel (kiri) + Sisa Aman Dibelanjakan & Tagihan Terdekat (kanan; turun ke bawah di layar sempit) */}
         <section className="mb-10" data-shot="cf-summary">
-          <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-1">
-            <h2 className="type-title-lg font-display">{t["fin.cf.sumTitle"]}</h2>
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22.5rem]">
-        <div className="overflow-x-auto">
+          <h2 className={CF_H2}>{t["fin.cf.sumTitle"]}</h2>
+          <div className="@container">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 @min-[58rem]:grid-cols-[minmax(0,1fr)_22.5rem]">
+        <ScrollX>
           <table className="budget-tbl w-full text-sm tabular-nums md:min-w-[34rem]">
             <thead>
               <tr className="border-b border-fog text-right text-xs text-umber">
@@ -1642,7 +1654,7 @@ export default function FinancePage() {
               {groups.map((g) => {
                 const x = g.type === "in" ? inc2 : exp2;
                 return [
-                  <tr key={g.title} className="border-t border-fog text-right font-bold">
+                  <tr key={g.title} className="border-t border-fog text-right font-semibold">
                     <td className="px-2 py-1.5 text-left">{t[g.title]}</td>
                     <td className="px-2">{tm(x.p)}</td>
                     <td className="px-2">{tm(x.a)}</td>
@@ -1712,31 +1724,34 @@ export default function FinancePage() {
                     : []),
                 ];
               })}
-              <tr className="border-t-2 border-fog text-right font-bold">
+              <tr data-sum className="text-right font-semibold">
                 <td className="px-2 py-1.5 text-left">{t["fin.cf.net"]}</td>
                 <td className="px-2">{tm(inc2.p - exp2.p)}</td>
-                <td className={`px-2 ${inc2.a - exp2.a < 0 ? "text-red-800" : "text-olive"}`}>{tm(inc2.a - exp2.a)}</td>
+                <td className={`px-2 ${inc2.a - exp2.a < 0 ? "text-red-800" : ""}`}>{tm(inc2.a - exp2.a)}</td>
                 <td className="px-2" />
               </tr>
             </tbody>
           </table>
           {pendingKeys.length > 0 && (
-            <p className="mt-3 border border-gold bg-gold/10 px-3 py-1.5 text-center text-sm">{t["fin.cf.pending"].replace("{n}", String(pendingKeys.length))}</p>
+            <div className="mt-3 flex items-center justify-between gap-4 border border-fog px-4 py-3 text-sm max-md:rounded-2xl">
+              <p><span aria-hidden className="mr-2 inline-block size-1.5 rounded-full bg-gold align-middle" />{t["fin.cf.pending"].replace("{n}", String(pendingKeys.length))}</p>
+              <button type="button" className="text-btn shrink-0" disabled={pendingKeys.every((k) => confirming.includes(k))} onClick={() => confirmKeys(pendingKeys)}>{t["fin.cf.confirmShort"]}</button>
+            </div>
           )}
-          <InfoNote title={t["fin.tab.cashflow"]} className="mt-2 text-xs text-umber"><p>{t["fin.cf.note"]} <a href="#guide" onClick={(e) => { e.preventDefault(); setTab("guide"); }} className="text-brass underline">{t["fin.cf.guideLink"]}</a></p></InfoNote>
-        </div>
+          <Notes><p>{t["fin.cf.note"]} <a href="#guide" onClick={(e) => { e.preventDefault(); setTab("guide"); }} className="text-brass underline">{t["fin.cf.guideLink"]}</a></p></Notes>
+        </ScrollX>
             <aside className="space-y-4 text-sm tabular-nums">
               {isNow && (
-                <div className="border border-fog p-4">
+                <div className="border border-fog bg-chrome p-4 max-md:rounded-2xl">
                   <p className={panelHead}>{t["fin.safe.title"]}</p>
                   <dl className="space-y-1">
                     <div className="flex justify-between gap-3"><dt className="text-umber" title={t["fin.safe.cashNote"]}>{t["fin.safe.cash"]}</dt><dd><HoverDetail title={t["fin.safe.cash"]} detail={tipCash}>{fmt.money.format(cashNow)}</HoverDetail></dd></div>
                     <div className="flex justify-between gap-3"><dt className="text-umber">− {t["fin.safe.bills"]}</dt><dd><HoverDetail title={t["fin.safe.bills"]} detail={tipBills}>{fmt.money.format(billsLeft)}</HoverDetail></dd></div>
                     <div className="flex justify-between gap-3"><dt className="text-umber">− {t["fin.safe.budget"]}</dt><dd><HoverDetail title={t["fin.safe.budget"]} detail={tipBudget}>{fmt.money.format(budgetLeft)}</HoverDetail></dd></div>
                   </dl>
-                  <div className="mt-2 border-t border-fog pt-2">
-                    <p className={`font-display text-2xl font-bold ${safe < 0 ? "text-red-800" : "text-olive"}`}><HoverDetail title={t["fin.safe.title"]} detail={tipSafe}>{safe < 0 ? "−" : ""}{fmt.money.format(Math.abs(safe))}</HoverDetail></p>
-                    <p className="mt-0.5 text-xs text-umber">
+                  <div className="mt-3 border-t-[3px] border-double border-umber pt-3">
+                    <p className={`font-display text-3xl font-semibold ${safe < 0 ? "text-red-800" : ""}`}><HoverDetail title={t["fin.safe.title"]} detail={tipSafe}>{safe < 0 ? "−" : ""}{fmt.money.format(Math.abs(safe))}</HoverDetail></p>
+                    <p className="mt-1 text-xs text-umber">
                       {safe < 0
                         ? t["fin.safe.short"]
                         : t["fin.safe.perDay"].replace("{x}", fmt.money.format(Math.floor(safe / Math.max(1, daysLeft)))).replace("{n}", String(daysLeft))}
@@ -1746,7 +1761,7 @@ export default function FinancePage() {
               )}
               {/* KEWAJIBAN BULAN INI: tagihan utang + sisa anggaran Pengeluaran dalam satu daftar; bulan berjalan: status tertutup kas
                   (kas → tagihan utang dulu, sisanya → anggaran; urutan di monthOutlook) */}
-              <div className="border border-fog p-4">
+              <div className="border border-fog p-4 max-md:rounded-2xl">
                 <p className={panelHead}>{t["fin.oblig.title"]}</p>
                 {oblig.length === 0 ? (
                   <p className="text-umber">{t["fin.oblig.empty"]}</p>
@@ -1761,13 +1776,13 @@ export default function FinancePage() {
                           {isNow && (
                             <span className={`w-3.5 shrink-0 text-center ${tone}`} title={t[full ? "fin.oblig.full" : o.covered > 0 ? "fin.oblig.partial" : "fin.oblig.none"]}><LineIcon name={full ? "check" : o.covered > 0 ? "half" : "close"} stroke={2} /></span>
                           )}
-                          <span className={`w-11 shrink-0 text-xs ${late ? "font-semibold text-red-800" : "text-umber"}`}>{o.date ? dayMon(o.date) : "—"}</span>
+                          {oblig.some((x) => x.date) && <span className={`w-11 shrink-0 text-xs ${late ? "font-semibold text-red-800" : "text-umber"}`}>{o.date && dayMon(o.date)}</span>}
                           <span className="min-w-0 flex-1 truncate" title={o.name}>
                             {o.name}
                             {late && <span className="ml-1 text-[0.68rem] text-red-800">· {t["fin.next.late"]}</span>}
                           </span>
-                          <span className="shrink-0 rounded border border-fog px-1 text-[0.62rem] text-umber">{t[o.kind === "debt" ? "fin.oblig.debt" : "fin.oblig.budget"]}</span>
-                          <span className={`w-[5.5rem] shrink-0 text-right ${isNow && !full ? tone : ""}`} title={isNow && !full ? t["fin.cover.part"].replace("{x}", M(o.covered)).replace("{y}", M(o.left)) : undefined}>{M(o.left)}</span>
+                          {o.kind === "debt" && <span className="shrink-0 text-xs text-umber">{t["fin.oblig.debt"]}</span>}
+                          <span className={`min-w-[5.5rem] shrink-0 text-right ${isNow && !full ? tone : ""}`} title={isNow && !full ? t["fin.cover.part"].replace("{x}", M(o.covered)).replace("{y}", M(o.left)) : undefined}>{M(o.left)}</span>
                         </li>
                       );
                     })}
@@ -1778,7 +1793,7 @@ export default function FinancePage() {
                           <span className={obligCovered < obligLeft ? "text-red-800" : "text-olive"}>{obligPct}%</span>
                         </div>
                         <p className="text-right text-xs text-umber">{M(obligCovered)} / {M(obligLeft)}</p>
-                        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-fog">
+                        <div className="mt-2 h-1 overflow-hidden rounded-full bg-fog">
                           <div className={`h-full ${obligCovered < obligLeft ? "bg-red-800" : "bg-olive"}`} style={{ width: `${Math.min(100, obligPct)}%` }} />
                         </div>
                       </li>
@@ -1795,21 +1810,22 @@ export default function FinancePage() {
             </aside>
           </div>
           {/* RASIO BULAN INI: kesimpulan tabel — tabungan, cicilan utang, kecepatan belanja (strip penuh di bawah tabel & panel) */}
-          <div className="mt-6 grid grid-cols-3 gap-2 sm:gap-3">
+          <dl className="mt-6 grid divide-fog border border-fog divide-y max-md:rounded-2xl @2xl:grid-cols-3 @2xl:divide-x @2xl:divide-y-0">
             {ratios.map((r) => (
-              <div key={r.key} className="border border-fog px-2 py-2 sm:px-4 sm:py-3">
-                <p className="text-[10px] font-semibold uppercase leading-tight tracking-wider text-umber sm:text-[11px]">{r.label}</p>
-                <p className={`mt-1 font-display text-xl font-bold tabular-nums sm:text-2xl ${r.tone}`}><HoverDetail title={r.label} align="left" detail={r.detail}>{r.value}</HoverDetail></p>
-                <p className="mt-0.5 text-xs text-umber max-sm:hidden">{r.note}</p>
+              <div key={r.key} className="p-4 max-md:grid max-md:grid-cols-[1fr_auto] max-md:items-baseline max-md:gap-x-4">
+                <dt className="text-sm text-umber max-md:text-ink">{r.label}</dt>
+                <dd className={`font-display text-xl font-medium tabular-nums ${r.tone}`}><HoverDetail title={r.label} detail={r.detail}>{r.value}</HoverDetail></dd>
+                <dd className="mt-1 text-xs text-umber max-md:col-span-2">{r.note}</dd>
               </div>
             ))}
+          </dl>
           </div>
         </section>
 
         {/* baris yang dihapus di bulan lalu: pilih masukkan lagi atau hapus juga */}
         {ghosts.length > 0 && (
-          <div className="mb-6 border border-dashed border-brass p-3 text-sm">
-            <p className="kicker !text-[0.62rem]">{t["fin.cf.ghostTitle"]}</p>
+          <div className="mb-6 border border-fog p-4 text-sm max-md:rounded-2xl">
+            <p className="font-semibold">{t["fin.cf.ghostTitle"]}</p>
             <ul className="mt-2 space-y-1.5">
               {ghosts.map((g) => (
                 <li key={g.id} className="flex flex-wrap items-baseline justify-between gap-2">
@@ -1823,31 +1839,26 @@ export default function FinancePage() {
             </ul>
           </div>
         )}
-        {delLine && (
-          <Pop className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/40 p-4" role="dialog" aria-modal="true" onClick={() => setDelKey(null)}>
-            <div className="w-full max-w-sm border-2 border-fog bg-paper p-5 text-center" onClick={(e) => e.stopPropagation()}>
-              <h3 className="type-title-md font-display">{t["fin.cf.delTitle"]}</h3>
-              <p className="mt-2 text-sm">{delLine.item || "—"}{delLine.sub ? " · " + delLine.sub : ""}</p>
-              <p className="mt-1 text-xs text-umber">{t["fin.cf.delNote"]}</p>
-              <div className="mt-4 flex justify-center gap-6">
-                <button type="button" className="text-btn text-btn-muted" onClick={() => setDelKey(null)}>{t["fin.cf.delNo"]}</button>
-                <button type="button" className="text-btn text-btn-danger" onClick={() => { setBudget(budgetRemove(budget, month, delLine.id)); setDelKey(null); }}>{t["fin.cf.delYes"]}</button>
-              </div>
-            </div>
-          </Pop>
-        )}
 
         {/* tabel per bagian */}
         {groups.map((g) => (
           <section key={g.title} className="mb-10">
-            <h2 className="type-title-lg font-display border-b-2 border-fog pb-1">{t[g.title]}</h2>
+            <h2 className={CF_H2}>{t[g.title]}</h2>
             {g.secs.map((s) => {
               const y = sec(s);
+              // bagian tanpa baris: satu baris, bukan tabel kosong
+              if (!y.ls.length) return (
+                <div key={s} className="mt-6 flex items-center justify-between gap-6 border border-fog px-4 py-3 max-md:rounded-2xl" data-shot={`cf-sec-${s}`}>
+                  <h3 className="text-sm font-semibold">{t[SEC_LABEL[s]]}</h3>
+                  <button type="button" className="text-btn shrink-0" onClick={() => addLine(s)}>{t["fin.cf.addRow"]}</button>
+                </div>
+              );
               return (
-                <div key={s} className="mt-5 max-md:mt-3" data-shot={`cf-sec-${s}`}>
-                  <h3 className="type-title-md font-display mb-2 max-md:text-base">{t[SEC_LABEL[s]]}</h3>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[60rem]">
+                <div key={s} className="mt-6" data-shot={`cf-sec-${s}`}>
+                  <h3 className="mb-2 font-display text-base font-semibold">{t[SEC_LABEL[s]]}</h3>
+                  <ScrollX>
+                    <table style={{ "--m": moneyCol } as CSSProperties} className="w-full table-fixed text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[calc(var(--m)*4+32rem)]">
+                      <colgroup className="max-md:hidden"><col className="w-10" /><col /><col /><col className="w-34" /><col className="w-16" /><col className="w-(--m)" span={4} /><col className="w-14" /></colgroup>
                       <thead className="max-md:hidden">
                         <tr className="text-xs text-umber">
                           <th colSpan={3} />
@@ -1855,16 +1866,16 @@ export default function FinancePage() {
                           <th colSpan={3} />
                         </tr>
                         <tr className="bg-fog/30 text-left text-xs">
-                          <th className="w-8 px-2 py-1.5">{t["fin.cf.no"]}</th>
+                          <th className="py-1.5 pl-3.5">{t["fin.cf.no"]}</th>
                           <th className="px-2">{t["fin.cf.item"]}</th>
                           <th className="px-2">{t["fin.cf.sub"]}</th>
                           <th className="px-2">{t["fin.date"]}</th>
-                          <th className="w-16 px-2 text-right">Q</th>
-                          <th className="px-2 text-right">P</th>
-                          <th className="px-2 text-right">T</th>
+                          <th className="px-2 text-right">{t["fin.cf.qty"]}</th>
+                          <th className="px-2 text-right">{t["fin.cf.price"]}</th>
+                          <th className="px-2 text-right">{t["fin.total"]}</th>
                           <th className="px-2 text-right">{t["fin.cf.actual"]}</th>
                           <th className="px-2 text-right">{t["fin.variance"]}</th>
-                          <th className="w-14" />
+                          <th />
                         </tr>
                       </thead>
                       <tbody className="max-md:block">
@@ -1884,14 +1895,14 @@ export default function FinancePage() {
                                 const gp = gr.rows.reduce((x, l) => x + T(l), 0);
                                 const ga = gr.rows.reduce((x, l) => x + (actual.get(l.id) ?? 0), 0);
                                 return [
-                                  <tr key={gk(gr.key)} className={`border-t border-fog bg-fog/20 ${gr.rows.some((l) => l.from) ? "bg-gold/10" : ""} max-md:mb-1 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:border max-md:px-2 max-md:py-1`}>
+                                  <tr key={gk(gr.key)} className={`border-t border-fog bg-fog/20 max-md:mb-1 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:border max-md:px-2 max-md:py-1`}>
                                     <td className="px-2 py-1 max-md:hidden"><GroupArrow open={open} onToggle={() => grp.toggle(gk(gr.key))} /></td>
                                     <td colSpan={3} className="px-2 py-1 max-md:flex-1 max-md:border-0 max-md:px-1 max-md:py-0.5"><GroupToggle arrow={false} open={open} onToggle={() => grp.toggle(gk(gr.key))} label={gr.label} count={gr.rows.length} /></td>
                                     <td colSpan={2} className="max-md:hidden" />
-                                    <td className="px-2 text-right font-bold max-md:border-0 max-md:p-0">{fmt.money.format(gp)}</td>
+                                    <td className="px-2 text-right font-semibold max-md:border-0 max-md:p-0">{fmt.money.format(gp)}</td>
                                     <td className="order-last hidden max-md:-ml-1.5 max-md:block max-md:border-0 max-md:p-0"><GroupArrow open={open} onToggle={() => grp.toggle(gk(gr.key))} /></td>
-                                    <td className="px-2 text-right font-bold max-md:hidden">{fmt.money.format(ga)}</td>
-                                    <td className={`px-2 text-right font-bold max-md:hidden ${vTone(ga - gp, g.type)}`}>{fmt.money.format(ga - gp)}</td>
+                                    <td className="px-2 text-right font-semibold max-md:hidden">{fmt.money.format(ga)}</td>
+                                    <td className={`px-2 text-right font-semibold max-md:hidden ${vTone(ga - gp, g.type)}`}>{tm(ga - gp)}</td>
                                     <td className="max-md:hidden" />
                                   </tr>,
                                   ...(open ? gr.rows.map((l) => lineRow(l, idx.get(l.id)!, true, g.type)) : []),
@@ -1900,19 +1911,19 @@ export default function FinancePage() {
                             </>
                           );
                         })()}
-                        <tr className="border-t-2 border-fog font-bold max-md:flex max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3 max-md:border-t-0">
+                        <tr className="border-t-2 border-fog font-semibold max-md:flex max-md:flex-wrap max-md:items-center max-md:justify-between max-md:gap-x-3 max-md:border-t-0">
                           <td colSpan={6} className="px-2 py-1.5 max-md:flex-1 max-md:border-0 max-md:p-0 max-md:py-2">
                             <button type="button" className="text-btn !py-0 font-normal" onClick={() => addLine(s)}>{t["fin.cf.addRow"]}</button>
                             <span className="float-right max-md:hidden">{t["fin.cf.subtotal"]}</span>
                           </td>
                           <td className="px-2 text-right max-md:border-0 max-md:p-0 max-md:text-xs max-md:font-semibold">{fmt.money.format(y.p)}</td>
                           <td className="px-2 text-right max-md:hidden">{fmt.money.format(y.a)}</td>
-                          <td className={`px-2 text-right max-md:hidden ${vTone(y.a - y.p, g.type)}`}>{fmt.money.format(y.a - y.p)}</td>
+                          <td className={`px-2 text-right max-md:hidden ${vTone(y.a - y.p, g.type)}`}>{tm(y.a - y.p)}</td>
                           <td className="max-md:hidden" />
                         </tr>
                       </tbody>
                     </table>
-                  </div>
+                  </ScrollX>
                 </div>
               );
             })}
@@ -1928,10 +1939,10 @@ export default function FinancePage() {
    *  lalu digeser transaksi Buku Kas yang memilih pos Dari/Ke (Mutasi). Mengetik saldo akhir = rekonsiliasi (saldo awal bulan ini
    *  disesuaikan, selisihnya tampil sebagai Penyesuaian). Aset dihitung pada nilai jual; kewajiban pada sisa. */
   /** judul utama halaman (H1) + bulan aktif di kanan + garis — dipakai Dasbor, Arus Kas, Kekayaan, Jurnal Umum */
-  const pageHead = (title: DictKey) => (
-    <div className="mt-6 mb-8 flex flex-wrap items-baseline justify-between gap-3 border-b-2 border-fog pb-2">
-      <h1 className="font-display text-3xl font-bold">{t[title]}</h1>
-      <span className="text-sm capitalize text-olive">{fmt.monthYear.format(ymDate(month))}</span>
+  const pageHead = (title: DictKey, dated = true) => (
+    <div className="mt-6 mb-6 flex flex-wrap items-baseline justify-between gap-3 border-b border-fog pb-4">
+      <h1 className="font-display text-3xl font-semibold">{t[title]}</h1>
+      {dated && <span className="text-sm capitalize text-umber">{fmt.monthYear.format(ymDate(month))}</span>}
     </div>
   );
   const wealthView = () => {
@@ -1964,22 +1975,30 @@ export default function FinancePage() {
     };
     const cell = "w-full min-w-0 border-0 border-b border-fog bg-transparent px-1 py-0.5 focus:border-brass focus:outline-none";
     // angka di kolom isian dikelompokkan titik (Rp) supaya mudah dibaca; kosong = 0 (lihat MoneyInput)
-    const moneyIn = (v: number | undefined, on: (n: number) => void, blankZero = false) => <MoneyInput className={cell + " text-right tabular-nums"} value={v} onChange={on} blankZero={blankZero} />;
+    const moneyIn = (v: number | undefined, on: (n: number) => void, blankZero = false) => <MoneyInput className={cell + " text-right tabular-nums"} value={v} onChange={on} blankZero={blankZero} format={(n) => fmt.money.format(n)} />;
     const textIn = (v: string, on: (s: string) => void, list?: "w-names" | "w-cats") =>
       list ? <Combo options={list === "w-names" ? names : catList} className={cell} maxLength={80} value={v} onChange={on} /> : <input className={cell} maxLength={80} value={v} onChange={(e) => on(e.target.value)} />;
     const signed = (v: number) => (v === 0 ? "—" : (v > 0 ? "+" : "−") + fmt.money.format(Math.abs(v)));
     const th = "px-2 py-1.5";
-    const groupHead = (g: BalanceGroup, total: number, tone: string) => (
-      <div className="mb-2 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
-        <div>
-          <h3 className="type-title-md font-display">{t[G_LABEL[g]]}</h3>
+    // jumlah golongan ada di baris Subtotal
+    const groupHead = (g: BalanceGroup) => (
+      <div className="mb-3">
+        <h2 className="font-display text-lg font-semibold">{t[G_LABEL[g]]}</h2>
+        <p className="text-xs text-umber">{t[G_DESC[g]]}</p>
+      </div>
+    );
+    /** golongan tanpa pos: satu baris, bukan tabel kosong */
+    const emptyGroup = (g: BalanceGroup) => (
+      <div key={g} data-empty className="mt-8 flex items-center justify-between gap-6 border border-fog px-4 py-3 max-md:rounded-2xl [[data-empty]+&]:mt-2">
+        <div className="min-w-0">
+          <h2 className="text-sm font-semibold">{t[G_LABEL[g]]}</h2>
           <p className="text-xs text-umber">{t[G_DESC[g]]}</p>
         </div>
-        <b className={`tabular-nums ${tone}`}><Roll>{fmt.money.format(total)}</Roll></b>
+        <button type="button" className="text-btn shrink-0" onClick={() => changeRows(() => addRow(g))}>{t["fin.cf.addRow"]}</button>
       </div>
     );
     const delBtn = (p: Position) => (
-      <button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => removePos(p)}>×</button>
+      <button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => changeRows(() => removePos(p))}>×</button>
     );
     // ── buku besar per pos: klik nama pos → baris penuh di bawahnya ──
     const prevPids = new Set(prev.map((p) => p.pid));
@@ -2050,13 +2069,14 @@ export default function FinancePage() {
     };
     const assetTable = (g: AssetGroup) => {
       const rows = inGroup(g);
+      if (!rows.length) return emptyGroup(g);
       const cash = isCashGroup(g);
       const tot = (f: (b: Position) => number) => rows.reduce((s, b) => s + f(b), 0);
       return (
-        <div key={g} className="mt-6">
-          {groupHead(g, sum(rows), "text-olive")}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[64rem]">
+        <div key={g} className="mt-8">
+          {groupHead(g)}
+          <ScrollX>
+            <table className="w-full text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[60rem]">
               <thead className="max-md:hidden">
                 <tr className="bg-fog/30 text-left text-xs">
                   <th className={`${th} w-8`}>{t["fin.cf.no"]}</th>
@@ -2103,7 +2123,7 @@ export default function FinancePage() {
                   );
                 }, (b, i, child) => { const mo = rowOpen.has(b.pid); const dm = mo ? "" : "max-md:hidden"; return (
                   <Fragment key={b.pid}>
-                  <tr data-card data-pos={b.pid} data-child={child || undefined} className={`border-t border-fog align-top max-md:relative max-md:mb-2 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:border max-md:px-2 max-md:py-1.5 ${mo ? FULL_CARD : ""}`}>
+                  <tr data-card data-pos={b.pid} data-child={child || undefined} className={`border-t border-fog align-middle max-md:relative max-md:mb-2 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:border max-md:px-2 max-md:py-1.5 ${mo ? FULL_CARD : ""}`}>
                     {mo && <td className="max-md:col-span-2 max-md:border-0 max-md:p-0 md:hidden"><CardHead title={t[G_LABEL[g]]} label={lang === "id" ? "Kembali" : "Back"} onClose={(el) => toggleRow(b.pid, el)} /></td>}
                     <td className="px-2 py-1 text-umber max-md:hidden">{i}</td>
                     {nameCell(b, child, "max-md:border-0 max-md:p-0")}
@@ -2143,7 +2163,7 @@ export default function FinancePage() {
                 ); }, true)}
                 <tr className="border-t-2 border-fog font-bold max-md:flex max-md:items-center max-md:justify-between max-md:border-t-0">
                   <td colSpan={4} className="px-2 py-1.5 max-md:border-0 max-md:p-0 max-md:py-2">
-                    <button type="button" className="text-btn !py-0 font-normal" onClick={() => addRow(g)}>{t["fin.cf.addRow"]}</button>
+                    <button type="button" className="text-btn !py-0 font-normal" onClick={() => changeRows(() => addRow(g))}>{t["fin.cf.addRow"]}</button>
                     <span className="float-right max-md:hidden">{t["fin.cf.subtotal"]}</span>
                   </td>
                   {cash ? (
@@ -2165,7 +2185,7 @@ export default function FinancePage() {
                 </tr>
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         </div>
       );
     };
@@ -2192,11 +2212,11 @@ export default function FinancePage() {
     /** Progres: batang terbayar ÷ total (warna pos sama dengan grafik) + persen; lunas → ✓ */
     const progressCell = (b: Position) => {
       if (b.total <= 0) return <span className="text-umber">—</span>;
-      if (b.amount <= 0) return <span className="text-olive"><LineIcon name="check" stroke={2.2} /> {t["fin.w.settled"]}</span>;
+      if (b.amount <= 0) return <span className="text-olive"><LineIcon name="check" /> {t["fin.w.settled"]}</span>;
       const r = Math.min(1, Math.max(0, b.paid / b.total));
       return (
         <span className="flex items-center gap-2" title={`${fmt.money.format(b.paid)} / ${fmt.money.format(b.total)}`}>
-          <span className="h-1.5 flex-1 bg-fog/40"><span className="block h-full" style={{ width: `${r * 100}%`, background: posColor(b.pid) }} /></span>
+          <span className="h-1 flex-1 overflow-hidden rounded-full bg-fog"><span className="block h-full" style={{ width: `${r * 100}%`, background: posColor(b.pid) }} /></span>
           <span className="w-9 text-right tabular-nums text-umber">{Math.round(r * 100)}%</span>
         </span>
       );
@@ -2210,15 +2230,16 @@ export default function FinancePage() {
     };
     const liabTable = (g: LiabilityGroup) => {
       const rows = inGroup(g);
+      if (!rows.length) return emptyGroup(g);
       const tot = (f: (b: Position) => number) => rows.reduce((s, b) => s + f(b), 0);
       // Dana titipan: kolom Total/Terbayar/Sisa dibaca Diterima/Terpakai/Sisa titipan + ringkasan uang titipan vs uang pribadi
       const trust = g === "trust";
       const held = sum(rows);
       return (
-        <div key={g} className="mt-6">
-          {groupHead(g, held, "text-red-800")}
-          {trust && rows.length > 0 && cashNow != null && <p className="mb-2 text-sm">{t["fin.t.summary"].replace("{x}", fmt.money.format(held)).replace("{y}", fmt.money.format(cashNow - held))}</p>}
-          <div className="overflow-x-auto">
+        <div key={g} className="mt-8">
+          {groupHead(g)}
+          {trust && cashNow != null && <p className="mb-2 text-sm">{t["fin.t.summary"].replace("{x}", fmt.money.format(held)).replace("{y}", fmt.money.format(cashNow - held))}</p>}
+          <ScrollX>
             <table className="w-full text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[56rem]">
               <thead className="max-md:hidden">
                 <tr className="bg-fog/30 text-left text-xs">
@@ -2229,9 +2250,9 @@ export default function FinancePage() {
                   <th className={`${th} text-right`}>{t[trust ? "fin.t.used" : "fin.w.paid"]}</th>
                   <th className={`${th} text-right`}>{t["fin.w.flow"]}</th>
                   <th className={`${th} text-right`}>{t[trust ? "fin.t.left" : "fin.w.remaining"]}</th>
-                  <th className={`${th} min-w-[8rem]`}>{t["fin.w.prog"]}</th>
+                  <th className={`${th} min-w-[7rem]`}>{t["fin.w.prog"]}</th>
                   <th className={th}>{trust ? "" : t["fin.w.payoff"]}</th>
-                  <th className={`${th} min-w-[12rem]`}>{trust ? "" : t["fin.w.planDetail"]}</th>
+                  <th className={`${th} min-w-[9rem]`}>{trust ? "" : t["fin.w.planDetail"]}</th>
                   <th className="w-6" />
                 </tr>
               </thead>
@@ -2250,11 +2271,11 @@ export default function FinancePage() {
                   );
                 }, (b, i, child) => { const mo = rowOpen.has(b.pid); const dm = mo ? "" : "max-md:hidden"; return (
                   <Fragment key={b.pid}>
-                  <tr data-card data-pos={b.pid} data-child={child || undefined} className={`border-t border-fog align-top max-md:mb-2 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:border max-md:px-2 max-md:py-1.5 ${mo ? FULL_CARD : ""}`}>
+                  <tr data-card data-pos={b.pid} data-child={child || undefined} className={`border-t border-fog align-middle max-md:mb-2 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:border max-md:px-2 max-md:py-1.5 ${mo ? FULL_CARD : ""}`}>
                     {mo && <td className="max-md:col-span-2 max-md:border-0 max-md:p-0 md:hidden"><CardHead title={t[G_LABEL[g]]} label={lang === "id" ? "Kembali" : "Back"} onClose={(el) => toggleRow(b.pid, el)} /></td>}
                     <td className="px-2 py-1 text-umber max-md:hidden">{i}</td>
                     {nameCell(b, child, "max-md:border-0 max-md:p-0")}
-                    <td data-share="end" className={`px-1 max-md:border-0 max-md:p-0 md:hidden ${mo ? "max-md:text-lg max-md:font-bold" : "max-md:self-center"}`}><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 tabular-nums text-red-800" onClick={(e) => toggleRow(b.pid, e.currentTarget)}><span>{fmt.money.format(b.amount)}</span>{!mo && <Caret open={false} className="text-umber" />}</button></td>
+                    <td data-share="end" className={`px-1 max-md:border-0 max-md:p-0 md:hidden ${mo ? "max-md:text-lg max-md:font-bold" : "max-md:self-center"}`}><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 tabular-nums data-[owe]:text-red-800" data-owe={b.amount > 0 || undefined} onClick={(e) => toggleRow(b.pid, e.currentTarget)}><span>{fmt.money.format(b.amount)}</span>{!mo && <Caret open={false} className="text-umber" />}</button></td>
                     <td data-label={t["fin.cf.sub"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{textIn(b.sub, (s) => patchPos(b, { sub: s }))}</td>
                     <td data-label={t[trust ? "fin.t.received" : "fin.w.totalDebt"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{moneyIn(b.total, (n) => patchPos(b, { total: n - b.totalFlow }))}</td>
                     <td data-label={t[trust ? "fin.t.used" : "fin.w.paid"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{moneyIn(b.paid, (n) => patchPos(b, { paid: n - b.paidFlow }))}</td>
@@ -2262,7 +2283,7 @@ export default function FinancePage() {
                       {signed(b.flow)}
                       {b.adjust !== 0 && <span className="block text-[0.68rem] text-umber" title={t["fin.w.adjustNote"]}>{t["fin.w.adjust"]} {signed(b.adjust)}</span>}
                     </td>
-                    <td data-label={t["fin.w.remaining"]} className={`px-2 py-1 text-right font-bold text-red-800 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{fmt.money.format(b.amount)}</td>
+                    <td data-label={t["fin.w.remaining"]} className={`px-2 py-1 text-right font-semibold ${b.amount > 0 ? "text-red-800" : "text-umber"} max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{fmt.money.format(b.amount)}</td>
                     <td data-label={t["fin.w.prog"]} className={`px-2 py-1 text-xs max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-1 ${dm}`}>{progressCell(b)}</td>
                     <td data-label={t["fin.w.payoff"]} className={`px-2 py-1 text-xs whitespace-nowrap max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{trust ? "" : payoffCell(b)}</td>
                     <td data-label={t["fin.w.planDetail"]} className={`px-2 py-1 text-xs leading-snug text-umber max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-[0.8rem] max-md:before:self-start max-md:before:text-[0.68rem] max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-2 ${dm}`}>
@@ -2272,14 +2293,14 @@ export default function FinancePage() {
                         const own = dues.filter((d) => d.pid === b.pid);
                         if (!own.length && b.amount <= 0) return "—";
                         const next = lineOf.get(b.pid)?.nextDue;
-                        // SATU baris (tinggi baris tetap sejajar input): "16 tenggat · 15 Des 2026" … Ubah
+                        // "16 tenggat" + tanggal terdekat di bawahnya … Ubah
                         const day = (iso: string) => `${Number(iso.slice(8, 10))} ${fmt.monthShort.format(ymDate(iso.slice(0, 7)))} ${iso.slice(0, 4)}`;
                         return (
-                          <span className="flex items-baseline justify-between gap-3 whitespace-nowrap py-1">
+                          <span className="flex items-baseline justify-between gap-3 whitespace-nowrap">
                             {own.length > 0 && (
                               <span title={next ? `${t["fin.w.nextDue"]}: ${next}` : undefined}>
                                 <span className="text-ink">{t["fin.pp.count"].replace("{n}", String(own.length))}</span>
-                                {next && ` · ${day(next)}`}
+                                {next && <span className="block">{day(next)}</span>}
                               </span>
                             )}
                             <button type="button" className="text-btn !py-0 text-xs" onClick={() => openPayPlan(b)}>{t[own.length ? "fin.pp.edit" : "fin.pp.btn"]}</button>
@@ -2296,7 +2317,7 @@ export default function FinancePage() {
                 ); }, true)}
                 <tr className="border-t-2 border-fog font-bold max-md:flex max-md:items-center max-md:justify-between max-md:border-t-0">
                   <td colSpan={3} className="px-2 py-1.5 max-md:border-0 max-md:p-0 max-md:py-2">
-                    <button type="button" className="text-btn !py-0 font-normal" onClick={() => addRow(g)}>{t["fin.cf.addRow"]}</button>
+                    <button type="button" className="text-btn !py-0 font-normal" onClick={() => changeRows(() => addRow(g))}>{t["fin.cf.addRow"]}</button>
                     <span className="float-right max-md:hidden">{t["fin.cf.subtotal"]}</span>
                   </td>
                   <td className="px-2 text-right max-md:hidden">{fmt.money.format(tot((b) => b.total))}</td>
@@ -2307,15 +2328,14 @@ export default function FinancePage() {
                 </tr>
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         </div>
       );
     };
     const mix = ASSET_GROUPS.map((g, i) => ({ g, v: sum(inGroup(g)), color: seriesColor(i) })).filter((x) => x.v > 0);
     const names = [...new Set(balances.map((b) => b.name).filter((n): n is string => !!n))];
     const catList = [...new Set(balances.map((b) => b.category).filter((c): c is string => !!c))];
-    const parts: [WealthPart, DictKey, number, string][] = [["assets", "fin.assets", A, "text-olive"], ["liabilities", "fin.liabilities", Lb, "text-red-800"], ["networth", "fin.w.equity", nw, nw < 0 ? "text-red-800" : "text-olive"]];
-    // ── tab Kekayaan Bersih: tren 12 bulan (bulan tanpa data = kosong), perubahan bulan ini, rata-rata pengeluaran 3 bulan sebelumnya ──
+        // ── tab Kekayaan Bersih: tren 12 bulan (bulan tanpa data = kosong), perubahan bulan ini, rata-rata pengeluaran 3 bulan sebelumnya ──
     const trend = Array.from({ length: 12 }, (_, i) => shiftYm(month, i - 11))
       .map((m) => { const ps = posAt(m); return ps.length ? { m, a: sum(of(ps, "asset")), l: sum(of(ps, "liability")) } : { m, a: null, l: null }; });
     // ── pertumbuhan per tahun: 10 tahun terakhir s.d. tahun bulan terpilih; posisi akhir Desember (tahun itu = bulan terpilih); tanpa data = kosong ──
@@ -2332,36 +2352,39 @@ export default function FinancePage() {
     return (
       <>
         {mine.length === 0 && <p className="mb-4 text-center text-umber">{t["fin.noBalances"]}</p>}
-        <div className="grid grid-cols-2 gap-3 max-md:gap-2 max-md:[&>:last-child:nth-child(odd)]:col-span-2 sm:grid-cols-3 lg:grid-cols-5" data-shot="w-cards">
-          {card("fin.assets", fmt.money.format(A), "text-olive")}
-          {card("fin.liabilities", fmt.money.format(Lb), "text-red-800")}
-          {card("fin.netWorth", fmt.money.format(nw), nw < 0 ? "text-red-800" : "", t["fin.vsPrev"].replace("{d}", (nw - pNw >= 0 ? "+" : "−") + fmt.money.format(Math.abs(nw - pNw))))}
-          {card("fin.debtRatio", A > 0 ? fmt.pct.format(Lb / A).replace("+", "") : "—", "", t["fin.debtRatioNote"])}
-          {card("fin.w.usable", fmt.money.format(usable), "", t["fin.w.usableNote"])}
+        {/* neraca: Aset − Kewajiban = Kekayaan bersih (garis ganda di atas jumlah akhir, seperti di buku kas) · rasio utang · kas dapat dipakai */}
+        <div className="@container border border-fog bg-chrome max-md:rounded-2xl" data-shot="w-cards">
+          <div className="grid divide-fog @max-3xl:divide-y @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @3xl:divide-x">
+            <dl className="p-4 text-sm tabular-nums">
+              <div className="flex items-baseline justify-between gap-4 py-1"><dt className="text-umber">{t["fin.assets"]}</dt><dd className="text-base font-medium"><Roll>{fmt.money.format(A)}</Roll></dd></div>
+              <div className="flex items-baseline justify-between gap-4 py-1"><dt className="text-umber">{t["fin.liabilities"]}</dt><dd className={`text-base font-medium ${Lb > 0 ? "text-red-800" : ""}`}>{Lb > 0 ? "−" : ""}<Roll>{fmt.money.format(Lb)}</Roll></dd></div>
+              <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 border-t-[3px] border-double border-umber pt-3">
+                <dt className="font-semibold">{t["fin.netWorth"]}</dt>
+                <dd className={`font-display text-3xl font-semibold max-md:text-2xl ${nw < 0 ? "text-red-800" : ""}`}><Roll>{fmt.money.format(nw)}</Roll></dd>
+                <dd className="w-full text-right text-xs text-umber">{t["fin.vsPrev"].replace("{d}", (nw - pNw >= 0 ? "+" : "−") + fmt.money.format(Math.abs(nw - pNw)))}</dd>
+              </div>
+            </dl>
+            <dl className="grid divide-y divide-fog">
+              {([["fin.w.usable", fmt.money.format(usable), "fin.w.usableNote"], ["fin.debtRatio", A > 0 ? fmt.pct.format(Lb / A).replace("+", "") : "—", "fin.debtRatioNote"]] as [DictKey, string, DictKey][]).map(([k, v, note]) => (
+                <div key={k} className="content-center p-4">
+                  <dt className="text-xs text-umber">{t[k]}</dt>
+                  <dd className="text-lg font-medium tabular-nums"><Roll>{v}</Roll></dd>
+                  <dd className="text-xs text-umber">{t[note]}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
         </div>
-        <div className="max-md:hidden">
-          <p className="mt-2 text-xs text-umber">{t["fin.w.note"]}</p>
-          <p className="mt-1 text-xs text-umber">{t["fin.w.carryNote"]}</p>
-        </div>
-        {/* HP: keterangan dibuka lewat pop-up */}
-        <button type="button" className="mt-2 text-xs text-link md:hidden" onClick={() => setInfo({ title: lang === "id" ? "Keterangan" : "Notes", body: <><p>{t["fin.w.note"]}</p><p className="mt-2">{t["fin.w.carryNote"]}</p></> })}><LineIcon name="info" /> {lang === "id" ? "Keterangan" : "Notes"}</button>
+        <Notes><p>{t["fin.w.note"]}</p><p>{t["fin.w.carryNote"]}</p></Notes>
 
-        {/* dua bagian: Aset | Kewajiban (breadcrumb ikut: Sistem Kekayaan › Aset / Kewajiban) */}
-        <div role="tablist" aria-label={t["fin.w.parts"]} className="mt-8 grid grid-cols-3 border-b border-fog">
-          {parts.map(([id, k, v, tone]) => {
+        {/* tiga bagian: Aset | Kewajiban | Ekuitas (breadcrumb ikut) */}
+        <div role="tablist" aria-label={t["fin.w.parts"]} className="mt-6 flex gap-6 border-b border-fog">
+          {WEALTH_PARTS.map((id) => {
             const on = wealthPart === id;
             return (
-              <button
-                key={id}
-                type="button"
-                role="tab"
-                aria-selected={on}
-                onClick={() => setWealthPart(id)}
-                className={`-mb-px flex min-w-0 flex-wrap items-baseline justify-center gap-x-2.5 border-b-2 px-2 py-2.5 sm:px-4 ${on ? `relative border-transparent ${tone}` : "border-transparent text-umber hover:text-ink"}`}
-              >
-                {on && <TabMark group="wealth" line tone="bg-current" />}
-                <span className={`text-base ${on ? "font-bold text-ink" : ""}`}>{t[k]}</span>
-                <span className="text-sm tabular-nums"><Roll>{fmt.money.format(v)}</Roll></span>
+              <button key={id} type="button" role="tab" aria-selected={on} onClick={() => setWealthPart(id)} className={`relative -mb-px pb-3 pt-2 text-base ${on ? "font-semibold text-ink" : "text-umber hover:text-ink"}`}>
+                {on && <TabMark group="wealth" line />}
+                {t[PART_LABEL[id]]}
               </button>
             );
           })}
@@ -2393,7 +2416,7 @@ export default function FinancePage() {
               <AssetMix
                 title={t["fin.w.mix"]}
                 note={t["fin.w.mixNote"]}
-                items={mix.map((x) => ({ key: x.g, label: t[G_LABEL[x.g]], desc: t[G_DESC[x.g]], value: x.v, count: inGroup(x.g).length, color: x.color }))}
+                items={mix.map((x) => ({ key: x.g, label: t[G_LABEL[x.g]], value: x.v, count: inGroup(x.g).length, color: x.color }))}
                 total={A}
                 money={(n) => fmt.money.format(n)}
                 pct={(n) => fmt.pct.format(n).replace("+", "")}
@@ -2428,7 +2451,7 @@ export default function FinancePage() {
     );
   };
 
-  /** JURNAL TRANSAKSI — FORMAT PEMILIK: ringkasan In · Out · Variance, lalu tabel 12 kolom (Timestamp … Rekening BSI) untuk bulan terpilih.
+  /** JURNAL TRANSAKSI — FORMAT PEMILIK: ringkasan In · Out · Variance, lalu tabel (Tanggal … Waktu catat) untuk bulan terpilih.
    *  Data masuk dari tab Ledger (form catat). */
   const journalView = () => {
     const unclassified = all.filter((x) => isPurchase(x) && x.credit!.cls === "unclassified");
@@ -2437,20 +2460,19 @@ export default function FinancePage() {
     const rows = [...(onlyUnclassified ? unclassified : inMonth)].sort((a, b) => b.date.localeCompare(a.date) || (b.ts ?? "").localeCompare(a.ts ?? "") || b.id.localeCompare(a.id));
     const dmy = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
     const stamp = stampWib;
-    const money2 = new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const cols: DictKey[] = ["fin.j.timestamp", "fin.date", "fin.qty", "fin.amountRow", "fin.category", "fin.otherNote", "fin.type", "fin.account", "fin.platform"];
+    const cols: DictKey[] = ["fin.date", "fin.qty", "fin.amountRow", "fin.category", "fin.otherNote", "fin.type", "fin.j.timestamp"];
     return (
       <>
         {/* kepala: judul + bulan · filter belum diklasifikasikan · bersih bulan ini (pemasukan/pengeluaran ada di kartu atas) */}
         <div data-shot="journal">
-        <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.tab.journal"]}</h2></div>
+        <h2 className="mb-3 font-display text-lg font-semibold">{t["fin.tab.journal"]}</h2>
         <div className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-2">
           <label className="flex cursor-pointer items-center gap-2 text-sm">
             <input type="checkbox" checked={onlyUnclassified} onChange={(e) => setOnlyUnclassified(e.target.checked)} />
             {t["fin.j.unclassified"]} ({unclassified.length})
           </label>
           <span className="ml-auto text-sm tabular-nums text-umber">
-            {t["fin.net"]}: <b className={inc - out < 0 ? "text-red-800" : "text-olive"}>{money2.format(inc - out)}</b>
+            {t["fin.net"]}: <b className={inc - out < 0 ? "text-red-800" : "text-olive"}>{fmt.money.format(inc - out)}</b>
           </span>
         </div>
         </div>
@@ -2502,8 +2524,8 @@ export default function FinancePage() {
             </button>
           )}
         </div>
-        <div className="hidden overflow-x-auto md:block">
-          <table className="w-full min-w-[60rem] text-sm tabular-nums">
+        <ScrollX className="hidden md:block">
+          <table className="w-full min-w-[48rem] text-sm tabular-nums">
             <thead>
               <tr className="bg-fog/30 text-left">
                 {cols.map((k) => (
@@ -2514,10 +2536,9 @@ export default function FinancePage() {
             <tbody>
               {rows.map((x) => (
                 <tr key={x.id} className="border-t border-fog align-top">
-                  <td className="whitespace-nowrap px-2 py-1.5 text-umber">{stamp(x.ts)}</td>
                   <td className="whitespace-nowrap px-2 py-1.5">{dmy(x.date)}</td>
                   <td className="px-2 py-1.5 text-right">{x.qty ?? 1}</td>
-                  <td className={`whitespace-nowrap px-2 py-1.5 text-right font-bold ${x.type === "in" ? "text-olive" : x.type === "out" ? "text-red-800" : "text-umber"}`}>{money2.format(x.amount)}</td>
+                  <td className={`whitespace-nowrap px-2 py-1.5 text-right font-medium ${x.type === "in" ? "text-olive" : x.type === "out" ? "text-red-800" : "text-umber"}`}>{fmt.money.format(x.amount)}</td>
                   <td className="px-2 py-1.5">{x.category || "—"}</td>
                   <td className="px-2 py-1.5 text-umber">
                     {x.note || "—"}
@@ -2529,21 +2550,20 @@ export default function FinancePage() {
                       <span className="whitespace-nowrap">{t[KIND_LABEL[kindOf(x, liabSet, trustSet)]]}</span>
                       <span className="ml-auto flex shrink-0 items-baseline gap-2">
                         <button type="button" className="text-btn !py-0" onClick={() => (isPurchase(x) ? openEdit(x) : editInForm(x))}>{t["fin.j.edit"]}</button>
-                        <button type="button" aria-label={t["fin.delete"]} title={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => { if (x.id === form.editing) cancelEdit(); deleteTx(x); }}>×</button>
+                        <button type="button" aria-label={t["fin.delete"]} title={t["fin.delete"]} className="-my-1 grid h-7 w-7 place-items-center self-center rounded text-base leading-none text-umber hover:bg-hover hover:text-red-800" onClick={() => { if (x.id === form.editing) cancelEdit(); deleteTx(x); }}>×</button>
                       </span>
                     </div>
                     {debtDetail(x) && <span className="block text-xs text-umber">{debtDetail(x)}</span>}
                   </td>
-                  <td className="px-2 py-1.5">{x.account || "—"}</td>
-                  <td className="px-2 py-1.5">{x.platform || "—"}</td>
+                  <td className="whitespace-nowrap px-2 py-1.5 text-umber">{stamp(x.ts)}</td>
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={9} className="px-2 py-6 text-center text-umber/70">{t["fin.noTx"]}</td></tr>
+                <tr><td colSpan={7} className="px-2 py-6 text-center text-umber/70">{t["fin.noTx"]}</td></tr>
               )}
             </tbody>
           </table>
-        </div>
+        </ScrollX>
       </>
     );
   };
@@ -2575,6 +2595,7 @@ export default function FinancePage() {
         surplus={avgSurplus(all, thisMonth)}
         useInv={goalsInv}
         onUseInv={setGoalsInv}
+        phone={narrow}
       />
     );
   };
@@ -2615,17 +2636,18 @@ export default function FinancePage() {
       const keys = [word, ...aliases].map(looseKey);
       return spelling.find((e) => e.id !== selfId && [e.word, ...e.aliases].some((w) => keys.includes(looseKey(w))));
     };
+    const dupMsg = (at: "form" | "list", word: string) => setDictMsg({ at, bad: true, text: t["fin.d.dup"].replace("{w}", word) });
     const addEntry = (word: string, aliases: string[], note = "") => {
       const w = word.replace(/\s+/g, " ").trim();
       if (!w) return false;
       const al = aliases.filter((a) => a !== w);
       const c = clash(w, al);
       if (c) {
-        setDictMsg(t["fin.d.dup"].replace("{w}", c.word));
+        dupMsg("form", c.word);
         return false;
       }
-      setSpelling([...spelling, { id: crypto.randomUUID().slice(0, 12), word: w, aliases: al, ...(note.trim() ? { note: note.trim() } : {}) }]);
-      setDictMsg("");
+      changeRows(() => setSpelling([...spelling, { id: crypto.randomUUID().slice(0, 12), word: w, aliases: al, ...(note.trim() ? { note: note.trim() } : {}) }]));
+      setDictMsg(null);
       return true;
     };
     const setEntry = (id: string, patch: Partial<SpellEntry>) => setSpelling(spelling.map((e) => (e.id === id ? { ...e, ...patch } : e)));
@@ -2634,36 +2656,50 @@ export default function FinancePage() {
       setBudget(r.budget);
       setTxs(r.txs);
       setBalances(r.balances);
-      setDictMsg(t["fin.d.fixDone"].replace("{n}", String(r.changed)));
+      setDictMsg({ at: "list", bad: false, text: t["fin.d.fixDone"].replace("{n}", String(r.changed)) });
     };
     const q = looseKey(dictForm.q);
     // kelompok tiap entri (kata baku + variannya)
     const groupsOf = (e: SpellEntry) => new Set([e.word, ...e.aliases].flatMap((w) => [...groups.of(w)]));
     const inTab = (e: SpellEntry, tab: DictTab) => tab === "all" || (tab === "unused" ? groupsOf(e).size === 0 : groupsOf(e).has(tab));
     const removeEntry = (e: SpellEntry) => {
-      setSpelling(spelling.filter((x) => x.id !== e.id));
+      changeRows(() => setSpelling(spelling.filter((x) => x.id !== e.id)));
       setDictDeleted([...dictDeleted, e]);
-      setDictMsg("");
+      setDictMsg(null);
     };
     const undoRemove = () => {
       const e = dictDeleted.at(-1);
       if (!e) return;
       setDictDeleted(dictDeleted.slice(0, -1));
       const c = clash(e.word, e.aliases);
-      if (c) setDictMsg(t["fin.d.dup"].replace("{w}", c.word));
-      else setSpelling([...spelling, e]);
+      if (c) dupMsg("list", c.word);
+      else changeRows(() => setSpelling([...spelling, e]));
     };
     const rows = [...spelling]
       .filter((e) => inTab(e, dictTab))
       .filter((e) => !q || [e.word, ...e.aliases, e.note ?? ""].some((w) => looseKey(w).includes(q)))
       .sort((a, b) => a.word.localeCompare(b.word, "id"));
     const usedText = (id: string) => (usedBy.get(id) ?? []).map((x) => `${t[FIELD_LABEL[x.field]]} ${x.count}×`).join(" · ");
+    const msg = (at: "form" | "list") => dictMsg?.at === at && <p role={dictMsg.bad ? "alert" : "status"} className={`mb-4 text-sm ${dictMsg.bad ? "text-red-800" : ""}`}>{dictMsg.text}</p>;
+    const formField = field + " h-9.5 rounded-lg";
+    const H2 = "font-display text-xl font-semibold";
+    const count = (n: number) => <span className="text-base font-normal tabular-nums text-umber">({n})</span>;
+    // HP: tiap entri jadi kartu; nama kolom ditulis di depan isinya
+    const cardCell = "max-md:col-span-2 max-md:flex max-md:items-baseline max-md:gap-2 max-md:border-0 max-md:p-0";
+    const cardLabel = (k: DictKey) => <span className="w-20 shrink-0 text-xs text-umber md:hidden">{t[k]}</span>;
     const cell = "w-full min-w-0 border-0 border-b border-fog bg-transparent px-1 py-0.5 focus:border-brass focus:outline-none";
+    const undoNote = dictDeleted.length > 0 && (
+      <p role="status" className="mb-3 flex flex-wrap items-baseline justify-between gap-2 rounded-lg border border-fog bg-chrome px-3 py-2 text-sm">
+        <span>{t["fin.d.deleted"].replace("{w}", dictDeleted.at(-1)!.word)}</span>
+        <button type="button" className="text-btn !py-0" onClick={undoRemove}>{t["fin.d.undo"]}</button>
+      </p>
+    );
     return (
       <>
-        <p className="mx-auto mb-6 max-w-3xl text-center text-sm text-umber" data-shot="dict">{t["fin.d.intro"]}</p>
+        <p className="mb-6 max-w-3xl text-sm text-umber" data-shot="dict">{t["fin.d.intro"]}</p>
 
         {/* tambah entri */}
+        <div className="@container">
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -2672,26 +2708,30 @@ export default function FinancePage() {
               setDictTab("all"); // entri baru belum dipakai → pastikan terlihat
             }
           }}
-          className="mb-6 grid gap-3 border border-fog p-4 sm:grid-cols-12"
+          className="mb-6 grid gap-3 border border-fog bg-chrome p-4 max-md:rounded-2xl @2xl:grid-cols-12"
         >
-          <div className="sm:col-span-3"><label className={label} htmlFor="d-word">{t["fin.d.word"]}</label><input id="d-word" className={field} maxLength={80} value={dictForm.word} onChange={(e) => setDictForm({ ...dictForm, word: e.target.value })} /></div>
-          <div className="sm:col-span-4"><label className={label} htmlFor="d-al">{t["fin.d.aliases"]}</label><input id="d-al" className={field} placeholder={t["fin.d.aliasesHint"]} value={dictForm.aliases} onChange={(e) => setDictForm({ ...dictForm, aliases: e.target.value })} /></div>
-          <div className="sm:col-span-3"><label className={label} htmlFor="d-note">{t["fin.d.note"]}</label><input id="d-note" className={field} maxLength={200} value={dictForm.note} onChange={(e) => setDictForm({ ...dictForm, note: e.target.value })} /></div>
-          <div className="flex items-end sm:col-span-2"><button type="submit" disabled={!dictForm.word.trim()} className="btn btn-brass w-full justify-center">{t["fin.d.add"]}</button></div>
+          <div className="@2xl:col-span-3"><label className={label} htmlFor="d-word">{t["fin.d.word"]}</label><input id="d-word" className={formField} maxLength={80} value={dictForm.word} onChange={(e) => setDictForm({ ...dictForm, word: e.target.value })} /></div>
+          <div className="@2xl:col-span-4"><label className={label} htmlFor="d-al">{t["fin.d.aliases"]}</label><input id="d-al" className={formField} aria-describedby="d-al-hint" value={dictForm.aliases} onChange={(e) => setDictForm({ ...dictForm, aliases: e.target.value })} /><p id="d-al-hint" className="mt-1 text-xs text-umber">{t["fin.d.aliasesHint"]}</p></div>
+          <div className="@2xl:col-span-3"><label className={label} htmlFor="d-note">{t["fin.d.note"]}</label><input id="d-note" className={formField} maxLength={200} value={dictForm.note} onChange={(e) => setDictForm({ ...dictForm, note: e.target.value })} /></div>
+          <div className="@2xl:col-span-2 @2xl:pt-5"><button type="submit" disabled={!dictForm.word.trim()} className="btn btn-brass h-9.5 w-full justify-center">{t["fin.d.add"]}</button></div>
         </form>
-        {dictMsg && <p role="status" className="mb-4 text-center text-sm font-bold text-olive">{dictMsg}</p>}
+        </div>
+        {msg("form")}
 
         {/* perlu diseragamkan */}
         {toFix.length > 0 && (
-          <section className="mb-8 border border-red-900/50 p-4">
-            <div className="mb-2 flex flex-wrap items-baseline justify-between gap-3">
-              <h2 className="type-title-md font-display">{t["fin.d.fixTitle"]}</h2>
-              <button type="button" className="text-btn" onClick={fixAll}>{t["fin.d.fixAll"]}</button>
+          <section className="mb-8 border border-fog bg-chrome p-4 max-md:rounded-2xl">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-3">
+              <h2 className={H2}>{t["fin.d.fixTitle"]} {count(toFix.length)}</h2>
+              <button type="button" className="btn btn-brass" onClick={fixAll}>{t["fin.d.fixAll"]}</button>
             </div>
-            <p className="mb-2 text-xs text-umber">{t["fin.d.fixNote"]}</p>
-            <ul className="space-y-0.5 text-sm">
+            <p className="mb-3 text-xs text-umber">{t["fin.d.fixNote"]}</p>
+            <ul className="divide-y divide-fog border-t border-fog text-sm">
               {toFix.map((u) => (
-                <li key={u.field + u.text}><s className="text-red-800">{u.text}</s> → <b>{speller.canon(u.text)}</b> <span className="text-xs text-umber">({t[FIELD_LABEL[u.field]]}, {u.count}×)</span></li>
+                <li key={u.field + u.text} className="flex flex-wrap items-baseline justify-between gap-x-4 py-2">
+                  <span><s className="text-red-800">{u.text}</s> <span aria-hidden className="mx-1 text-umber">→</span> <b className="font-medium">{speller.canon(u.text)}</b></span>
+                  <span className="text-xs tabular-nums text-umber">{t[FIELD_LABEL[u.field]]} {u.count}×</span>
+                </li>
               ))}
             </ul>
           </section>
@@ -2700,10 +2740,13 @@ export default function FinancePage() {
         {/* daftar kamus */}
         <section className="mb-8">
           <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3 border-b border-fog pb-2">
-            <h2 className="type-title-lg font-display">{t["fin.tab.dictionary"]} <span className="text-base font-normal text-umber">({spelling.length})</span></h2>
-            <input aria-label={t["fin.d.search"]} placeholder={t["fin.d.search"]} className="w-48 border border-fog bg-paper px-2 py-1 text-sm" value={dictForm.q} onChange={(e) => setDictForm({ ...dictForm, q: e.target.value })} />
+            <h2 className={H2}>{t["fin.d.list"]} {count(spelling.length)}</h2>
+            {spelling.length > 0 && <input type="search" aria-label={t["fin.d.search"]} placeholder={t["fin.d.search"]} className="w-48 rounded-lg border border-fog bg-paper px-2 py-1 text-sm" value={dictForm.q} onChange={(e) => setDictForm({ ...dictForm, q: e.target.value })} />}
           </div>
-          <div role="tablist" aria-label={t["fin.tab.dictionary"]} className="mb-3 flex overflow-x-auto overflow-y-hidden border-b border-fog">
+          {msg("list")}
+          {undoNote}
+          {spelling.length === 0 ? <p className="text-sm text-umber">{t["fin.d.empty"]}</p> : <>
+          <div role="tablist" aria-label={t["fin.d.list"]} className="mb-3 flex overflow-x-auto overflow-y-hidden border-b border-fog">
             {DICT_TABS.map((tab) => (
               <button
                 key={tab}
@@ -2718,46 +2761,43 @@ export default function FinancePage() {
               </button>
             ))}
           </div>
-          {dictDeleted.length > 0 && (
-            <p role="status" className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border border-brass bg-brass/10 px-3 py-1.5 text-sm">
-              <span>{t["fin.d.deleted"].replace("{w}", dictDeleted.at(-1)!.word)}</span>
-              <button type="button" className="text-btn !py-0" onClick={undoRemove}>{t["fin.d.undo"]}</button>
-            </p>
-          )}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[48rem] text-sm">
-              <thead>
-                <tr className="bg-fog/30 text-left text-xs">
+          <ScrollX>
+            <table className="w-full text-sm max-md:block max-md:border-0 md:min-w-[48rem]">
+              <thead className="max-md:hidden">
+                <tr className="text-left text-xs">
                   <th className="w-8 px-2 py-1.5">{t["fin.cf.no"]}</th>
                   <th className="px-2">{t["fin.d.word"]}</th>
                   <th className="px-2">{t["fin.d.aliases"]}</th>
                   <th className="px-2">{t["fin.d.used"]}</th>
                   <th className="px-2">{t["fin.d.note"]}</th>
-                  <th className="w-6" />
+                  <th className="w-8"><span className="sr-only">{t["fin.delete"]}</span></th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="max-md:block">
                 {rows.map((e, i) => (
-                  <tr key={e.id} className="border-t border-fog align-top">
-                    <td className="px-2 py-1 text-umber">{i + 1}</td>
-                    <td className="px-1">
+                  <tr key={e.id} className="align-baseline max-md:mb-2 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:gap-x-2 max-md:gap-y-2 max-md:rounded-2xl max-md:border max-md:border-fog max-md:p-3">
+                    <td className="px-2 py-1 tabular-nums text-umber max-md:hidden">{i + 1}</td>
+                    <td className="px-1 max-md:border-0 max-md:p-0">
                       <input
-                        className={cell + " font-bold"}
+                        aria-label={t["fin.d.word"]}
+                        className={cell + " font-medium max-md:text-base"}
                         defaultValue={e.word}
                         onBlur={(ev) => {
                           const w = ev.target.value.replace(/\s+/g, " ").trim();
                           const c = w ? clash(w, [], e.id) : null;
                           if (!w || c) {
                             ev.target.value = e.word;
-                            if (c) setDictMsg(t["fin.d.dup"].replace("{w}", c.word));
+                            if (c) dupMsg("list", c.word);
                             return;
                           }
                           if (w !== e.word) setEntry(e.id, { word: w, aliases: e.aliases.filter((a) => a !== w) });
                         }}
                       />
                     </td>
-                    <td className="px-1">
+                    <td className={"px-1 " + cardCell}>
+                      {cardLabel("fin.d.aliases")}
                       <input
+                        aria-label={`${t["fin.d.aliases"]}: ${e.word}`}
                         className={cell}
                         defaultValue={e.aliases.join(", ")}
                         placeholder="—"
@@ -2766,46 +2806,46 @@ export default function FinancePage() {
                           const c = clash(e.word, al, e.id);
                           if (c) {
                             ev.target.value = e.aliases.join(", ");
-                            setDictMsg(t["fin.d.dup"].replace("{w}", c.word));
+                            dupMsg("list", c.word);
                             return;
                           }
                           if (al.join("|") !== e.aliases.join("|")) setEntry(e.id, { aliases: al });
                         }}
                       />
                     </td>
-                    <td className="px-2 py-1 text-xs text-umber">{usedText(e.id) || t["fin.d.none"]}</td>
-                    <td className="px-1"><input className={cell + " text-umber"} defaultValue={e.note ?? ""} onBlur={(ev) => ev.target.value.trim() !== (e.note ?? "") && setEntry(e.id, { note: ev.target.value.trim() || undefined })} /></td>
-                    <td className="px-1 text-right"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => removeEntry(e)}>×</button></td>
+                    <td className={"px-2 py-1 text-xs text-umber " + cardCell}>{cardLabel("fin.d.used")}<span className="max-md:px-1">{usedText(e.id) || t["fin.d.tab.unused"]}</span></td>
+                    <td className={"px-1 " + cardCell}>{cardLabel("fin.d.note")}<input aria-label={`${t["fin.d.note"]}: ${e.word}`} className={cell + " text-umber"} defaultValue={e.note ?? ""} onBlur={(ev) => ev.target.value.trim() !== (e.note ?? "") && setEntry(e.id, { note: ev.target.value.trim() || undefined })} /></td>
+                    <td className="px-1 text-center max-md:col-start-2 max-md:row-start-1 max-md:border-0 max-md:p-0"><button type="button" aria-label={`${t["fin.delete"]} ${e.word}`} className="px-1 text-umber hover:text-red-800 max-md:px-2 max-md:text-lg" onClick={() => removeEntry(e)}>×</button></td>
                   </tr>
                 ))}
-                {rows.length === 0 && <tr><td colSpan={6} className="px-2 py-6 text-center text-umber/70">{t[spelling.length ? "fin.d.noMatch" : "fin.d.empty"]}</td></tr>}
+                {rows.length === 0 && <tr className="max-md:block"><td colSpan={6} className="px-2 py-6 text-center text-umber max-md:block max-md:border-0">{t["fin.d.noMatch"]}</td></tr>}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
+          </>}
         </section>
 
         {/* belum terdaftar */}
-        <section>
-          <h2 className="type-title-md font-display border-b border-fog pb-1">{t["fin.d.newTitle"]} <span className="text-base font-normal text-umber">({freshList.length})</span></h2>
-          <p className="mb-2 mt-1 text-xs text-umber">{t["fin.d.newNote"]}</p>
-          <ul className="divide-y divide-fog text-sm">
+        <section className="@container">
+          <h2 className={H2 + " border-b border-fog pb-2"}>{t["fin.d.newTitle"]} {count(freshList.length)}</h2>
+          <p className="mb-2 mt-2 text-xs text-umber">{freshList.length === 0 ? t["fin.d.none"] : <>{t["fin.d.newNote"]}{freshList.some(mixed) && <> · <span className="text-red-800">{t["fin.d.newMixed"]}</span></>}</>}</p>
+          <ul className="gap-x-8 text-sm @2xl:columns-2">
             {freshList.map((g) => {
               const spellings = [...new Set(g.map((u) => u.text))];
               // ejaan yang paling sering dipakai = usulan ejaan baku, sisanya = varian
-              const count = (s: string) => g.filter((u) => u.text === s).reduce((a, u) => a + u.count, 0);
-              const best = [...spellings].sort((a, b) => count(b) - count(a))[0];
+              const times = (s: string) => g.filter((u) => u.text === s).reduce((a, u) => a + u.count, 0);
+              const best = [...spellings].sort((a, b) => times(b) - times(a))[0];
               return (
-                <li key={looseKey(best)} className="flex flex-wrap items-baseline justify-between gap-2 py-1">
+                <li key={looseKey(best)} className="flex break-inside-avoid items-baseline justify-between gap-2 border-b border-fog py-1.5">
                   <span>
-                    <b>{best}</b>
-                    {spellings.length > 1 && <span className="ml-2 text-xs font-bold text-red-800">{t["fin.d.mixed"]}: {spellings.filter((x) => x !== best).join(", ")}</span>}
+                    <b className="font-medium">{best}</b>
+                    {spellings.length > 1 && <span className="ml-2 text-xs text-red-800">{t["fin.d.mixed"]}: {spellings.filter((x) => x !== best).join(", ")}</span>}
                     <span className="ml-2 text-xs text-umber">{[...new Set(g.map((u) => t[FIELD_LABEL[u.field]]))].join(" · ")}</span>
                   </span>
-                  <button type="button" className="text-btn !py-0" onClick={() => addEntry(best, spellings.filter((x) => x !== best))}>{t["fin.d.register"]}</button>
+                  <button type="button" className="text-btn text-btn-muted !py-0" aria-label={`${t["fin.d.register"]} ${best}`} onClick={() => addEntry(best, spellings.filter((x) => x !== best))}>{t["fin.d.register"]}</button>
                 </li>
               );
             })}
-            {freshList.length === 0 && <li className="py-2 text-umber/70">{t["fin.d.none"]}</li>}
           </ul>
         </section>
       </>
@@ -2847,7 +2887,7 @@ export default function FinancePage() {
       .join(" · ");
   };
   /** Hapus transaksi (aturan di deleteTx, finance-credit.ts): pembelian yang sudah dicicil ditolak; bayar utang boleh. */
-  const deleteTx = (x: FinanceTx) => applyBooks(deleteFrom({ txs: all, balances }, x.id));
+  const deleteTx = (x: FinanceTx) => changeRows(() => applyBooks(deleteFrom({ txs: all, balances }, x.id)));
   const openEdit = (x: FinanceTx) => {
     const c = x.credit!;
     const ag = balances.find((b) => b.pid === c.assetPid && b.group)?.group;
@@ -2900,8 +2940,8 @@ export default function FinancePage() {
     const lab = "block text-xs text-umber";
     const clsOpts: CreditCls[] = x.credit.cls === "unclassified" ? ["unclassified", "consumptive", "productive"] : ["consumptive", "productive"];
     return (
-      <Pop className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/40 p-4" role="dialog" aria-modal="true" onClick={() => setEditId(null)}>
-        <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border-2 border-fog bg-paper p-5" onClick={(e) => e.stopPropagation()}>
+      <Pop className="fixed inset-0 z-[90] flex items-center justify-center p-4" role="dialog" aria-modal="true" onClick={() => setEditId(null)}>
+        <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-fog bg-paper p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
           <h3 className="type-title-md font-display">{t["fin.e.title"]}</h3>
           <p className="mt-1 text-xs text-umber">{x.date} · {fmt.money.format(x.amount)}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -2916,9 +2956,9 @@ export default function FinancePage() {
             {draft.cls === "productive" && (
               <div className="sm:col-span-2">
                 <label className={lab} htmlFor="e-ag">{t["fin.c.assetGroup"]}</label>
-                <select id="e-ag" className={fieldE} value={draft.assetGroup} onChange={(e) => setDraft({ ...draft, assetGroup: e.target.value as AssetGroup })}>
+                <Select id="e-ag" className={fieldE} value={draft.assetGroup} onChange={(e) => setDraft({ ...draft, assetGroup: e.target.value as AssetGroup })}>
                   {ASSET_GROUPS.map((g) => <option key={g} value={g}>{t[G_LABEL[g]]}</option>)}
-                </select>
+                </Select>
               </div>
             )}
             <div><label className={lab} htmlFor="e-src">{t["fin.c.source"]}</label><Combo id="e-src" options={[...DEBT_SOURCES]} className={fieldE} maxLength={40} value={draft.source} onChange={(v) => setDraft({ ...draft, source: v })} /></div>
@@ -2928,7 +2968,7 @@ export default function FinancePage() {
             <div><label className={lab} htmlFor="e-amt">{t["fin.c.principal"]}</label><input id="e-amt" disabled={locked} inputMode="numeric" className={fieldE} value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} /></div>
             <div><label className={lab} htmlFor="e-inst">{t["fin.c.installment"]}</label><input id="e-inst" disabled={locked} inputMode="numeric" className={fieldE} value={draft.installment} onChange={(e) => patchDraft({ installment: e.target.value })} /></div>
             <div><label className={lab} htmlFor="e-ten">{t["fin.c.tenor"]}</label><input id="e-ten" disabled={locked} type="number" min={1} step={1} className={fieldE} value={draft.tenor} onChange={(e) => patchDraft({ tenor: e.target.value })} /></div>
-            <div><label className={lab} htmlFor="e-fd">{t["fin.c.firstDue"]}</label><input id="e-fd" disabled={locked} type="date" className={fieldE} value={draft.firstDue} onChange={(e) => patchDraft({ firstDue: e.target.value })} /></div>
+            <div><label className={lab} htmlFor="e-fd">{t["fin.c.firstDue"]}</label><DateField id="e-fd" disabled={locked} className={fieldE} value={draft.firstDue} onChange={(e) => patchDraft({ firstDue: e.target.value })} /></div>
             <label className="sm:col-span-2 flex items-start gap-2 text-sm">
               <input type="checkbox" id="e-custom" className="mt-1" disabled={locked || !(Number(draft.tenor) >= 1)} checked={draft.custom} onChange={(e) => setDraft({ ...draft, custom: e.target.checked, sched: e.target.checked ? fitRows([], Number(draft.tenor), draft.firstDue, parseRupiah(draft.installment), pAmt) : [] })} />
               <span>{t["fin.c.custom"]}</span>
@@ -2945,9 +2985,9 @@ export default function FinancePage() {
             )}
             <p className="sm:col-span-2 text-xs text-umber">{t["fin.e.laterNote"]}</p>
           </div>
-          <div className="mt-4 flex justify-end gap-6">
-            <button type="button" className="text-btn text-btn-muted" onClick={() => setEditId(null)}>{t["fin.e.cancel"]}</button>
-            <button type="button" className="text-btn" onClick={() => saveEdit(false)}>{t["fin.e.save"]}</button>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className="btn max-md:py-2.5" onClick={() => setEditId(null)}>{t["fin.e.cancel"]}</button>
+            <button type="button" className="btn max-md:py-2.5 btn-brass" onClick={() => saveEdit(false)}>{t["fin.e.save"]}</button>
           </div>
         </div>
       </Pop>
@@ -3002,8 +3042,8 @@ export default function FinancePage() {
     const field = "w-full border border-fog bg-paper px-2 py-1 text-sm";
     const tone: Record<DueState, string> = { paid: "text-olive", partial: "text-brass", open: "text-umber", overdue: "text-red-800" };
     return (
-      <Pop className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/40 p-4" role="dialog" aria-modal="true" aria-label={t["fin.pp.title"]} onClick={() => setPayPlan(null)}>
-        <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto border-2 border-fog bg-paper p-5" onClick={(e) => e.stopPropagation()}>
+      <Pop className="fixed inset-0 z-[90] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label={t["fin.pp.title"]} onClick={() => setPayPlan(null)}>
+        <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-fog bg-paper p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
           <h3 className="type-title-md font-display">{t["fin.pp.title"]}</h3>
           <p className="mt-1 text-sm">{payPlan.label}</p>
           <p className="mt-1 text-xs text-umber">{t["fin.pp.note"]}</p>
@@ -3015,7 +3055,7 @@ export default function FinancePage() {
             </label>
             <label className="min-w-0 flex-1">
               <span className="block text-xs text-umber">{t["fin.pp.start"]}</span>
-              <input type="date" className={field} value={payPlan.start} onChange={(e) => setPayPlan({ ...payPlan, start: e.target.value })} />
+              <DateField className={field} value={payPlan.start} onChange={(e) => setPayPlan({ ...payPlan, start: e.target.value })} />
             </label>
             <button type="button" className="text-btn !py-1" disabled={!(payPlan.inst > 0) || !payPlan.start || gap <= 0} onClick={generate}>{t["fin.pp.generate"]}</button>
           </div>
@@ -3035,18 +3075,18 @@ export default function FinancePage() {
                 return (
                   <tr key={r.id} className="border-t border-fog">
                     <td className="px-2 py-1 text-umber">{i + 1}</td>
-                    <td className="px-1 py-1"><input type="date" className={field} value={r.due} onChange={(e) => patch(r.id, { due: e.target.value })} /></td>
+                    <td className="px-1 py-1"><DateField className={field} value={r.due} onChange={(e) => patch(r.id, { due: e.target.value })} /></td>
                     <td className="px-1 py-1"><MoneyInput className={`${field} text-right tabular-nums`} value={r.amount} onChange={(n) => patch(r.id, { amount: n })} /></td>
                     <td className={`whitespace-nowrap px-2 text-xs ${s ? tone[s.state] : ""}`}>{s && s.state !== "open" ? t[`fin.dd.${s.state}` as DictKey] : ""}</td>
-                    <td className="px-1 text-right"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => setRows(rows.filter((x) => x.id !== r.id))}>×</button></td>
+                    <td className="px-1 text-right"><button type="button" aria-label={t["fin.delete"]} className="text-umber hover:text-red-800" onClick={() => changeRows(() => setRows(rows.filter((x) => x.id !== r.id)))}>×</button></td>
                   </tr>
                 );
               })}
             </tbody>
           </table>
           <div className="mt-2 flex flex-wrap justify-between gap-3">
-            <button type="button" className="text-btn !py-0" onClick={() => add()}>{t["fin.pp.add"]}</button>
-            <button type="button" className="text-btn !py-0" disabled={gap <= 0} onClick={fill}>{t["fin.pp.fill"]}{gap > 0 ? ` (${fmt.money.format(gap)})` : ""}</button>
+            <button type="button" className="text-btn !py-0" onClick={() => changeRows(() => add())}>{t["fin.pp.add"]}</button>
+            <button type="button" className="text-btn !py-0" disabled={gap <= 0} onClick={() => changeRows(fill)}>{t["fin.pp.fill"]}{gap > 0 ? ` (${fmt.money.format(gap)})` : ""}</button>
           </div>
           <dl className="mt-4 grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t border-fog pt-2 text-sm tabular-nums">
             <dt className="text-umber">{t["fin.pp.remaining"]}</dt><dd className="text-right">{fmt.money.format(remaining)}</dd>
@@ -3057,9 +3097,9 @@ export default function FinancePage() {
               <><dt className="font-bold text-brass">{t["fin.pp.over"]}</dt><dd className="text-right font-bold text-brass">{fmt.money.format(-gap)}</dd></>
             )}
           </dl>
-          <div className="mt-4 flex justify-end gap-6">
-            <button type="button" className="text-btn text-btn-muted" onClick={() => setPayPlan(null)}>{t["fin.e.cancel"]}</button>
-            <button type="button" className="text-btn" onClick={save}>{t["fin.e.save"]}</button>
+          <div className="mt-4 flex justify-end gap-2">
+            <button type="button" className="btn max-md:py-2.5" onClick={() => setPayPlan(null)}>{t["fin.e.cancel"]}</button>
+            <button type="button" className="btn max-md:py-2.5 btn-brass" onClick={save}>{t["fin.e.save"]}</button>
           </div>
         </div>
       </Pop>
@@ -3132,8 +3172,28 @@ export default function FinancePage() {
   const nowData = tipsOpen ? nowCore : null;
   const openFromPanel = (target: NowTab, shot?: string) => {
     setYm(thisMonth);
-    setTab(target);
-    if (shot) for (const ms of [80, 300, 700]) setTimeout(() => document.querySelector(`[data-shot="${shot}"]`)?.scrollIntoView({ block: "start" }), ms);
+    // shared element: nama tujuan #1 dan formulir "Catat cepat" juga ada di halaman tujuannya
+    const key = target === "goals" ? `goal-${nowCore?.goal?.goal.id}` : shot === "ledger-form" ? "form" : "";
+    const from = target === tab ? null : document.querySelector<HTMLElement>(`aside [data-shared="${key}"]`);
+    const show = () => document.querySelector(`[data-shot="${shot}"]`)?.scrollIntoView({ block: "start" });
+    morph(key === "form" ? "shot" : "title", from, async () => {
+      if (target !== tab) await goTab(target);
+      if (shot) { show(); for (const ms of [80, 300, 700]) setTimeout(show, ms); }
+      else if (from) document.querySelector("main")?.scrollTo(0, 0);
+      return document.querySelector<HTMLElement>(`main [data-shared="${key}"]`);
+    });
+  };
+  /** Pindah halaman lewat menu: formulir di panel kanan berubah menjadi formulir Jurnal Umum, dan sebaliknya. */
+  const changeTab = (next: Tab) => {
+    const formIn = (root: string) => {
+      const el = document.querySelector<HTMLElement>(`${root} [data-shared="form"]`);
+      const r = el?.getBoundingClientRect();
+      return r?.height && r.top < window.innerHeight - 40 && r.bottom > 40 ? el : null;
+    };
+    const into = next === "ledger";
+    const from = next !== tab && (into || tab === "ledger") ? formIn(into ? "aside" : "main") : null;
+    if (!from) return setTab(next);
+    morph("shot", from, async () => { await goTab(next); return formIn(into ? "main" : "aside"); });
   };
   /** FORM CATAT TRANSAKSI — satu sumber untuk Jurnal Umum (penuh) dan panel kanan "Catat cepat" (compact):
    *  state, validasi & simpan SAMA (form/add); compact = huruf & jarak lebih kecil, id berawalan "q-". */
@@ -3151,7 +3211,7 @@ export default function FinancePage() {
     const noteEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("note")}>{t[form.kind === "credit" ? "fin.c.item" : "fin.otherNote"]}</label><input id={fid("note")} className={fld} maxLength={300} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></div>;
     const platEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("plat")}>{t["fin.platform"]}</label><Combo id={fid("plat")} options={opts("platform", [])} className={fld} maxLength={80} value={form.platform} onChange={(v) => setForm({ ...form, platform: v })} /></div>;
     return (
-          <section className={compact ? "min-w-0" : "tx-full flex min-w-0 flex-1 flex-col border border-fog p-4 max-md:border-0 max-md:p-0 lg:min-h-[46.75rem]"} data-shot={compact ? undefined : "ledger-form"}>
+          <section className={compact ? "min-w-0" : "tx-full flex min-w-0 flex-1 flex-col border border-fog bg-chrome p-5 max-md:border-0 max-md:bg-transparent max-md:p-0"} data-shot={compact ? undefined : "ledger-form"} data-shared="form">
             {editOrig && (
               <p className="mb-3 flex flex-wrap items-baseline justify-between gap-2 border border-brass bg-brass/10 px-3 py-1.5 text-sm">
                 <span>{t["fin.editing"].replace("{d}", editOrig.date).replace("{x}", [editOrig.category, fmt.money.format(editOrig.amount)].filter(Boolean).join(" · "))}</span>
@@ -3170,7 +3230,7 @@ export default function FinancePage() {
                     type="button"
                     role="tab"
                     aria-selected={on}
-                    onClick={() => { if (!on) setKind(tb === "debt" ? "pay" : tb); }}
+                    onClick={(e) => { if (!on) shiftFields(e.currentTarget.closest("[data-shared]"), () => setKind(tb === "debt" ? "pay" : tb)); }}
                     aria-label={t[TX_TAB_LABEL[tb]]}
                     title={t[TX_TAB_LABEL[tb]]}
                     className={`-mb-px flex-1 shrink-0 border-b-2 ${compact ? "flex justify-center px-2 py-1.5" : "px-4 py-2 text-center text-sm"} whitespace-nowrap ${on ? `relative border-transparent ${tone} font-semibold` : "border-transparent text-umber hover:text-ink"}`}
@@ -3182,7 +3242,7 @@ export default function FinancePage() {
                 );
               })}
             </div>
-            {/* TIPS jenis transaksi: ikon "?" — penjelasan muncul saat di-hover / difokus */}
+            {/* TIPS jenis transaksi: ikon "?" — penjelasan muncul di lembar bawah saat diklik */}
             <span className="flex items-center border-b border-fog pl-2">
               <HoverDetail bare title={lang === "id" ? "Penjelasan" : "Explanation"} detail={hint}>
                 <span aria-label={lang === "id" ? "Penjelasan" : "Explanation"} className="flex h-5 w-5 items-center justify-center rounded-full border border-umber/60 text-[11px] font-semibold text-umber hover:border-ink hover:text-ink">?</span>
@@ -3192,7 +3252,7 @@ export default function FinancePage() {
             {/* tab hanya ikon (panel samping / kotak sempit) → nama jenis yang aktif ditulis di bawahnya */}
             {<p className={`${compact ? "mb-2" : "tx-tab-icon -mt-3 mb-3"} text-xs font-semibold ${TAB_OF[form.kind] === "in" ? "text-olive" : TAB_OF[form.kind] === "transfer" ? "text-link" : "text-red-800"}`}>{t[TX_TAB_LABEL[TAB_OF[form.kind]]]}</p>}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className={compact ? "" : "flex flex-1 flex-col"}>
-            <div className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-3 max-md:pb-4"}`}>
+            <div className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-4 max-md:pb-4"}`}>
               {/* pilihan di dalam tab: Pengeluaran → Bayar pakai Tunai / Utang · Utang → Bayar utang / Pinjam uang */}
               {/* Transfer → Antar pos / Terima titipan / Pakai titipan (Dana titipan: uang orang lain di kas Anda) */}
               {(TAB_OF[form.kind] === "out" || TAB_OF[form.kind] === "debt" || TAB_OF[form.kind] === "transfer") && (
@@ -3200,33 +3260,33 @@ export default function FinancePage() {
                   <span className={lbl}>{t[TAB_OF[form.kind] === "out" ? "fin.m.method" : TAB_OF[form.kind] === "transfer" ? "fin.m.transferAction" : "fin.m.debtAction"]}</span>
                   <div role="radiogroup" className={`grid ${TAB_OF[form.kind] === "transfer" ? "grid-cols-3" : "grid-cols-2"} border border-fog`}>
                     {(TAB_OF[form.kind] === "out" ? (["out", "credit"] as const) : TAB_OF[form.kind] === "transfer" ? (["transfer", "trustIn", "trustOut"] as const) : (["pay", "borrow"] as const)).map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} onClick={() => { if (form.kind !== k) setKind(k); }} className={`px-1 py-1.5 text-sm leading-tight ${form.kind === k ? "relative isolate text-paper" : "hover:bg-fog/40"}`}>
-                        {form.kind === k && <TabMark group={`tx-kind-${compact}`} tone="bg-brass" />}
+                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} onClick={(e) => { if (form.kind !== k) shiftFields(e.currentTarget.closest("[data-shared]"), () => setKind(k)); }} className={`px-1 py-1.5 text-sm leading-tight ${form.kind === k ? "relative isolate font-medium" : "hover:bg-fog/40"}`}>
+                        {form.kind === k && <TabMark group={`tx-kind-${compact}`} tone="bg-fog" />}
                         {t[({ out: "fin.m.cash", credit: "fin.m.debt", pay: "fin.k.pay", borrow: "fin.k.borrow", transfer: "fin.k.between", trustIn: "fin.k.trustIn", trustOut: "fin.k.trustOut" } as const)[k]]}
                       </button>
                     ))}
                   </div>
                 </div>
               )}
-              <div className={`${row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t["fin.date"]}</label><input id={fid("date")} type="date" className={fld} value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
+              <div className={`${row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t["fin.date"]}</label><DateField id={fid("date")} className={fld} required value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
               {form.kind !== "in" && form.kind !== "credit" && (
                 <div className={row3}>
                   <label className={lbl} htmlFor={fid("from")}>{t[form.kind === "borrow" ? "fin.k.lender" : form.kind === "trustIn" ? "fin.k.trustOwner" : "fin.from"]}</label>
-                  <select id={fid("from")} className={fld} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, ...(e.target.value === "new" ? { liabGroup: (form.kind === "trustIn" ? "trust" : "debt") as LiabilityGroup } : {}) })}>
+                  <Select id={fid("from")} className={fld} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, ...(e.target.value === "new" ? { liabGroup: (form.kind === "trustIn" ? "trust" : "debt") as LiabilityGroup } : {}) })}>
                     <option value="">{t["fin.pickPos"]}</option>
                     {posOptions(fromOpts)}
                     {form.kind === "borrow" && <option value="new">{t["fin.c.newPos"]}</option>}
                     {form.kind === "trustIn" && <option value="new">{t["fin.k.trustNew"]}</option>}
-                  </select>
+                  </Select>
                 </div>
               )}
               {form.kind !== "out" && form.kind !== "credit" && !tAlready && (
                 <div className={row3}>
                   <label className={lbl} htmlFor={fid("to")}>{t["fin.to"]}</label>
-                  <select id={fid("to")} className={fld} value={form.to} onChange={(e) => (form.kind === "pay" ? pickPayTarget(e.target.value) : setForm({ ...form, to: e.target.value }))}>
+                  <Select id={fid("to")} className={fld} value={form.to} onChange={(e) => (form.kind === "pay" ? pickPayTarget(e.target.value) : setForm({ ...form, to: e.target.value }))}>
                     <option value="">{t["fin.pickPos"]}</option>
                     {posOptions(toOpts)}
-                  </select>
+                  </Select>
                 </div>
               )}
               {bNewLiab && newLiabFields()}
@@ -3244,11 +3304,11 @@ export default function FinancePage() {
                 <>
                   <div className="sm:col-span-3">
                     <label className={lbl} htmlFor={fid("liab")}>{t["fin.c.liab"]}</label>
-                    <select id={fid("liab")} className={fld} value={form.liab} onChange={(e) => setForm({ ...form, liab: e.target.value, ...(e.target.value === "new" ? { liabGroup: "paylater" as LiabilityGroup } : {}) })}>
+                    <Select id={fid("liab")} className={fld} value={form.liab} onChange={(e) => setForm({ ...form, liab: e.target.value, ...(e.target.value === "new" ? { liabGroup: "paylater" as LiabilityGroup } : {}) })}>
                       <option value="">{t["fin.pickPos"]}</option>
                       {posOptions(liabOpt)}
                       <option value="new">{t["fin.c.newPos"]}</option>
-                    </select>
+                    </Select>
                   </div>
                   {cNewLiab && newLiabFields()}
                   <label className="sm:col-span-6 flex items-start gap-2 text-sm">
@@ -3258,9 +3318,9 @@ export default function FinancePage() {
                   {form.cls === "productive" && (
                     <div className="sm:col-span-6">
                       <label className={lbl} htmlFor={fid("ag")}>{t["fin.c.assetGroup"]}</label>
-                      <select id={fid("ag")} className={fld} value={form.assetGroup} onChange={(e) => setForm({ ...form, assetGroup: e.target.value as AssetGroup })}>
+                      <Select id={fid("ag")} className={fld} value={form.assetGroup} onChange={(e) => setForm({ ...form, assetGroup: e.target.value as AssetGroup })}>
                         {ASSET_GROUPS.map((g) => <option key={g} value={g}>{t[G_LABEL[g]]}</option>)}
-                      </select>
+                      </Select>
                     </div>
                   )}
                   {/* jadwal cicilan OPSIONAL (kosong semua = tanpa jadwal) */}
@@ -3269,7 +3329,7 @@ export default function FinancePage() {
                     <div className="grid gap-3 p-2 sm:grid-cols-6">
                       <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("inst")}>{t["fin.c.installment"]}</label><input id={fid("inst")} inputMode="numeric" className={fld} value={form.installment} onChange={(e) => patchPlanForm({ installment: e.target.value })} /></div>
                       <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("ten")}>{t["fin.c.tenor"]}</label><input id={fid("ten")} type="number" min={1} step={1} className={fld} value={form.tenor} onChange={(e) => patchPlanForm({ tenor: e.target.value })} /></div>
-                      <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("fd")}>{t["fin.c.firstDue"]}</label><input id={fid("fd")} type="date" className={fld} value={form.firstDue} onChange={(e) => patchPlanForm({ firstDue: e.target.value })} /></div>
+                      <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("fd")}>{t["fin.c.firstDue"]}</label><DateField id={fid("fd")} className={fld} value={form.firstDue} onChange={(e) => patchPlanForm({ firstDue: e.target.value })} /></div>
                       {/* JADWAL TIDAK RATA: tiap cicilan punya tanggal & jumlah sendiri (mis. 450.000 lalu 150.000) */}
                       <label className="sm:col-span-6 flex items-start gap-2 text-sm">
                         <input type="checkbox" id={fid("custom")} className="mt-1" checked={form.custom} disabled={!(cTenor >= 1)} onChange={(e) => {
@@ -3306,10 +3366,10 @@ export default function FinancePage() {
                   {payPlans.length >= 1 && (
                     <div className="sm:col-span-6">
                       <label className={lbl} htmlFor={fid("plan")}>{t["fin.p.plan"]}</label>
-                      <select id={fid("plan")} className={fld} value={form.planTx} onChange={(e) => setForm({ ...form, planTx: e.target.value, ...autofill(form.to, e.target.value) })}>
+                      <Select id={fid("plan")} className={fld} value={form.planTx} onChange={(e) => setForm({ ...form, planTx: e.target.value, ...autofill(form.to, e.target.value) })}>
                         <option value="">{t["fin.p.noPlan"]}</option>
                         {payPlans.map((p) => <option key={p.id} value={p.id}>{p.date} · {p.note || p.category || p.credit?.source} · {fmt.money.format(p.amount)}</option>)}
-                      </select>
+                      </Select>
                     </div>
                   )}
                   {(() => {
@@ -3322,7 +3382,7 @@ export default function FinancePage() {
                     ) : null;
                   })()}
                   {/* Pokok · Bunga · Denda · Kuantitas satu baris (Bayar utang tidak punya kolom Jumlah) */}
-                  <div className={`sm:col-span-6 grid grid-cols-2 sm:grid-cols-4 q-four ${compact ? "gap-2" : "gap-3"}`}>
+                  <div className={`sm:col-span-6 grid grid-cols-2 sm:grid-cols-4 q-four ${compact ? "gap-2" : "gap-4"}`}>
                     <div><label className={lbl} htmlFor={fid("pp")}>{t["fin.p.principal"]}</label><input id={fid("pp")} inputMode="numeric" className={fld} value={form.principal} onChange={(e) => setForm({ ...form, principal: e.target.value })} /></div>
                     <div><label className={lbl} htmlFor={fid("pi")}>{t["fin.p.interest"]}</label><input id={fid("pi")} inputMode="numeric" className={fld} value={form.interest} onChange={(e) => setForm({ ...form, interest: e.target.value })} /></div>
                     <div><label className={lbl} htmlFor={fid("pf")}>{t["fin.p.fee"]}</label><input id={fid("pf")} inputMode="numeric" className={fld} value={form.fee} onChange={(e) => setForm({ ...form, fee: e.target.value })} /></div>
@@ -3356,7 +3416,7 @@ export default function FinancePage() {
                 </>
               ) : (
                 // Keterangan satu baris penuh · lalu Kategori · Jumlah · Kuantitas sebaris (panel samping: lihat .form-compact di globals.css)
-                <div className={`sm:col-span-6 grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5rem] ${compact ? "gap-2" : "gap-3"} q-line`}>
+                <div className={`sm:col-span-6 grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5rem] ${compact ? "gap-2" : "gap-4"} q-line`}>
                   {noteEl("q-wide sm:col-span-3")}
                   {catEl("q-full")}
                   <div><label className={lbl} htmlFor={fid("amt")}>{t["fin.amount"]}{form.kind === "credit" && form.custom && form.amtAuto && <span className="text-olive"> · {t["fin.c.amtAuto"]}</span>}</label><input id={fid("amt")} inputMode="numeric" className={fld} value={form.amount} onChange={(e) => { const v = e.target.value; setForm(form.kind === "credit" && form.custom && !v.trim() ? withAutoAmt({ ...form, amtAuto: true }) : { ...form, amount: v, amtAuto: false }); }} placeholder="50000" />{form.kind === "credit" && form.custom && form.amtAuto && <p className="mt-0.5 text-xs text-umber">{t["fin.c.amtAutoHint"]}</p>}</div>
@@ -3379,8 +3439,8 @@ export default function FinancePage() {
                 </>
               )}
             </div>
-            {/* AKSI: form Jurnal Umum → menempel di dasar kotak (rata kanan, "Lengkapi dulu" di kirinya); panel samping → tombol selebar form */}
-            <div className={compact ? "mt-2" : "mt-auto flex items-center justify-end gap-4 pt-4 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:mt-auto max-md:border-t max-md:border-fog max-md:bg-paper max-md:px-4 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"}>
+            {/* AKSI: form Jurnal Umum → tepat di bawah isian, di HP menempel di dasar layar (rata kanan, "Lengkapi dulu" di kirinya); panel samping → tombol selebar form */}
+            <div className={compact ? "mt-2" : "mt-5 flex items-center justify-end gap-4 max-md:sticky max-md:bottom-0 max-md:z-10 max-md:-mx-4 max-md:mt-auto max-md:border-t max-md:border-fog max-md:bg-paper max-md:px-4 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))]"}>
               {!formOk && !compact && (
                 <p className="text-right text-xs text-umber" data-missing>{t["fin.need.prefix"]} <b className="text-ink">{missing.map((k) => t[k]).join(" · ")}</b></p>
               )}
@@ -3406,60 +3466,71 @@ export default function FinancePage() {
   /** dari halaman Belajar: buka Panduan/Glosarium; bila ada bagian, gulir ke bagian itu setelah tab tergambar.
    *  Gambar screenshot di atas bagian itu baru termuat SESUDAH digulir dan mendorong isi ke bawah → gulir langsung (tanpa animasi)
    *  lalu ulangi beberapa kali selama ±1,5 dtk; berhenti lebih awal bila pengguna sudah menggulir sendiri. */
-  const openDoc = (target: DocTarget, section?: string) => {
-    setTab(target);
-    if (!section) return;
-    const main = () => document.querySelector("main");
+  /** Titik morph sebuah tautan: di halaman Belajar, dan pasangannya di Panduan/Glosarium. */
+  const learnSpot = (d: DocLink) => document.querySelector<HTMLElement>(`[data-doc="${d.kind}-${d.section ?? d.target}"]`);
+  const docSpot = (d: DocLink) => document.querySelector<HTMLElement>(d.section ? `#guide-${d.section} ${d.kind === "shot" ? "[data-doc-shot]" : "h3"}` : "main h1");
+  const openDoc = (d: DocLink) => {
+    lastDoc.current = d;
     let last: number | null = null;
-    for (const ms of [60, 200, 450, 800, 1500]) {
-      setTimeout(() => {
-        const el = document.getElementById(`guide-${section}`);
-        const m = main();
-        if (!el || !m) return;
-        if (last != null && Math.abs(m.scrollTop - last) > 4) return; // pengguna menggulir sendiri → jangan ditarik
-        el.scrollIntoView({ block: "start" });
-        last = m.scrollTop;
-      }, ms);
-    }
+    const scroll = () => {
+      const el = document.getElementById(`guide-${d.section}`);
+      const m = document.querySelector("main");
+      if (!el || !m) return;
+      if (last != null && Math.abs(m.scrollTop - last) > 4) return; // pengguna menggulir sendiri → jangan ditarik
+      el.scrollIntoView({ block: "start" });
+      last = m.scrollTop;
+    };
+    morph(d.kind, learnSpot(d), async () => {
+      await goTab(d.target);
+      const spot = docSpot(d);
+      if (!d.section) { document.querySelector("main")?.scrollTo(0, 0); return spot; }
+      for (const ms of [60, 200, 450, 800, 1500]) setTimeout(scroll, ms);
+      if (isMorphing() && spot) {
+        // gambar sampai bagian ini harus sudah punya tinggi supaya morph mendarat di tempat yang benar; paling lama 400 ms
+        const imgs = [...document.querySelectorAll<HTMLImageElement>("main img")].filter((i) => spot.contains(i) || i.compareDocumentPosition(spot) & Node.DOCUMENT_POSITION_FOLLOWING);
+        await Promise.race([
+          Promise.all(imgs.map((i) => { i.loading = "eager"; return i.decode().catch(() => {}); })),
+          new Promise((r) => setTimeout(r, 400)),
+        ]);
+      }
+      scroll();
+      return spot;
+    });
   };
-  const menus: ShellMenu[] = [
-    { label: "File", items: [
-      // Simpan (dulu tombol di title bar): status tersimpan/belum tetap terlihat di status bar
-      { label: t["fin.save"], hint: "Ctrl+S", disabled: status === "stale" || status === "loading", onClick: saveNow },
-      "sep",
-      { label: t["fin.export"], onClick: () => setExportOpen(true) },
-      { label: t["fin.cf.confirmAll"], hint: pendingKeys.length ? String(pendingKeys.length) : undefined, disabled: pendingKeys.length === 0, onClick: () => confirmKeys(pendingKeys) },
-      "sep",
-      { label: lang === "id" ? "Backup vault (.zip)" : "Back up vault (.zip)", onClick: () => { vaultApi.backup().catch((e: Error) => setNotice(e.message)); } },
-      { label: lang === "id" ? "Google Drive (backup & sinkron)" : "Google Drive (backup & sync)", onClick: () => setTab("drive") },
-      ...(desktop && !isWeb && vault ? [{ label: lang === "id" ? "Buka folder vault" : "Open vault folder", onClick: () => void desktop!.revealFolder(vault.path) }] : []),
-      { label: lang === "id" ? "Ganti vault…" : "Switch vault…", onClick: () => { vaultApi.close().finally(() => navigate("/")); } },
-    ] },
-    { label: "View", items: TABS.map((id) => ({ label: t[TAB_LABEL[id]], onClick: () => setTab(id) })) },
-    { label: "Go", items: [
-      { label: t["fin.prevMonth"], onClick: () => setYm(shiftYm(month, -1)) },
-      { label: t["fin.nextMonth"], onClick: () => setYm(shiftYm(month, 1)) },
-      "sep",
-      { label: t["tl.prevYear"], onClick: () => setYm(shiftYm(month, -12)) },
-      { label: t["tl.nextYear"], onClick: () => setYm(shiftYm(month, 12)) },
-      "sep",
-      { label: t["fin.thisMonth"], disabled: month === thisMonth, onClick: () => setYm(null) },
-    ] },
-    { label: "Help", items: [{ label: t["fin.tab.learn"], onClick: () => setTab("learn") }, { label: t["fin.tab.guide"], onClick: () => setTab("guide") }, { label: t["fin.tab.glossary"], onClick: () => setTab("glossary") }] },
+  const closeDoc = () => {
+    const d = lastDoc.current;
+    const from = d && docSpot(d);
+    const r = from?.getBoundingClientRect();
+    morph(d?.kind ?? "title", r && r.bottom > 0 && r.top < window.innerHeight ? from : null, async () => {
+      await goTab("learn");
+      const spot = d && learnSpot(d);
+      if (d?.section) spot?.scrollIntoView({ block: "center" });
+      else document.querySelector("main")?.scrollTo(0, 0);
+      return spot;
+    });
+  };
+  const storage: StorageItem[] = [
+    // Simpan langsung: status tersimpan/belum tetap terlihat di status bar
+    { label: t["fin.save"], hint: "Ctrl+S", disabled: status === "stale" || status === "loading", onClick: saveNow },
+    { label: t["fin.export"], onClick: () => setExportOpen(true) },
+    { label: t["fin.cf.confirmAll"], hint: pendingKeys.length ? String(pendingKeys.length) : undefined, disabled: pendingKeys.length === 0, onClick: () => confirmKeys(pendingKeys) },
+    { label: lang === "id" ? "Backup vault (.zip)" : "Back up vault (.zip)", onClick: () => { vaultApi.backup().catch((e: Error) => setNotice(e.message)); } },
+    { label: lang === "id" ? "Google Drive (backup & sinkron)" : "Google Drive (backup & sync)", onClick: () => setTab("drive") },
+    ...(desktop && !isWeb && vault ? [{ label: lang === "id" ? "Buka folder vault" : "Open vault folder", onClick: () => void desktop!.revealFolder(vault.path) }] : []),
+    { label: lang === "id" ? "Ganti vault…" : "Switch vault…", onClick: () => { void Promise.resolve((window as unknown as { __moneteaFlush?: () => Promise<void> }).__moneteaFlush?.()).then(() => vaultApi.close()).finally(() => navigate("/")); } },
   ];
   return (
     <Shell
-      menus={menus}
+      storage={storage}
       root={vault?.name ?? BRAND}
       crumb={tab === "wealth" ? t[PART_LABEL[wealthPart]] : undefined}
-      title={`${vault?.name ?? BRAND} — ${t[TAB_LABEL[tab]]} — ${fmt.monthYear.format(ymDate(month))}`}
       tabs={TABS.filter((id) => !DOC_TABS.includes(id) && !TOOL_TABS.includes(id)).map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id], badge: id === "invest" ? "Beta" : undefined, mobileHidden: id === "drive" }))}
       tools={TOOL_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docs={DOC_TABS.map((id) => ({ id, label: t[TAB_LABEL[id]], icon: TAB_ICON[id] }))}
       docsLabel={t["fin.tab.learn"]}
       active={tab}
-      onTab={(id) => setTab(id as Tab)}
-      // sidebar kanan = Saran untukmu (toggle di title bar; titik merah bila ada saran penting). Simpan ada di File → Simpan (Ctrl+S).
+      onTab={(id) => changeTab(id as Tab)}
+      // sidebar kanan = Saran untukmu (toggle di title bar; titik merah bila ada saran penting). Simpan ada di Penyimpanan → Simpan (Ctrl+S).
       aside={
         <TipsPanel lang={tipsLang} tips={shownTips} hiddenCount={hiddenNow} onDismiss={hideTip} onRestore={restoreTips} onAction={tipAction} onClose={toggleTips}>
           {nowData && (
@@ -3501,8 +3572,8 @@ export default function FinancePage() {
               todayIso={todayIso}
               selected={form.date || todayIso}
               marked={calMarks}
-              onMonth={(v) => setYm(v === thisMonth ? null : v)}
-              onPick={(d) => { setForm((f) => ({ ...f, date: d })); setYm(d.slice(0, 7) === thisMonth ? null : d.slice(0, 7)); }}
+              onMonth={(v) => shiftDay(() => setYm(v === thisMonth ? null : v))}
+              onPick={(d) => shiftDay(() => { setForm((f) => ({ ...f, date: d })); setYm(d.slice(0, 7) === thisMonth ? null : d.slice(0, 7)); })}
               labels={{ prevYear: t["tl.prevYear"], nextYear: t["tl.nextYear"], prevMonth: t["fin.prevMonth"], nextMonth: t["fin.nextMonth"] }}
             />
           </SideSection>
@@ -3523,15 +3594,15 @@ export default function FinancePage() {
               <SideSection className="flex min-h-40 !shrink flex-1 flex-col" title={`${L({ en: "Summary", id: "Ringkasan" })} · ${dayFmt.format(Date.parse(`${day}T00:00:00Z`))}`}>
                 <div className="flex min-h-0 flex-1 flex-col px-4 text-[13px]">
                   {rows.length === 0 ? (
-                    <p className="text-umber">{L({ en: "No transactions", id: "Tidak ada transaksi" })}</p>
+                    <div data-day-rows><p className="text-umber">{L({ en: "No transactions", id: "Tidak ada transaksi" })}</p></div>
                   ) : (
                     <>
-                      <dl className="grid grid-cols-[auto_1fr] gap-x-3 tabular-nums">
-                        <dt className="text-umber">{L({ en: "In", id: "Masuk" })}</dt><dd className="text-right text-olive">+{fmt.money.format(inSum)}</dd>
-                        <dt className="text-umber">{L({ en: "Out", id: "Keluar" })}</dt><dd className="text-right text-red-800">−{fmt.money.format(outSum)}</dd>
-                        <dt className="text-umber">{L({ en: "Net", id: "Bersih" })}</dt><dd className={`text-right font-semibold ${inSum - outSum < 0 ? "text-red-800" : ""}`}>{inSum - outSum < 0 ? "−" : "+"}{fmt.money.format(Math.abs(inSum - outSum))}</dd>
+                      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 tabular-nums">
+                        <dt className="text-umber">{L({ en: "In", id: "Masuk" })}</dt><dd className={`text-right ${inSum ? "text-olive" : "text-umber"}`}>{inSum ? "+" : ""}<Roll>{fmt.money.format(inSum)}</Roll></dd>
+                        <dt className="text-umber">{L({ en: "Out", id: "Keluar" })}</dt><dd className={`text-right ${outSum ? "text-red-800" : "text-umber"}`}>{outSum ? "−" : ""}<Roll>{fmt.money.format(outSum)}</Roll></dd>
+                        <dt className="text-umber">{L({ en: "Net", id: "Bersih" })}</dt><dd className={`text-right font-semibold ${inSum - outSum < 0 ? "text-red-800" : ""}`}>{inSum === outSum ? "" : inSum < outSum ? "−" : "+"}<Roll>{fmt.money.format(Math.abs(inSum - outSum))}</Roll></dd>
                       </dl>
-                      <ul className="mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto border-t border-fog pt-2 pr-1" data-summary-list>
+                      <ul className="-mx-4 mt-3 min-h-0 flex-1 space-y-1 overflow-y-auto px-4 pt-2 shadow-[inset_0_1px_0_var(--color-fog)]" data-summary-list data-day-rows>
                         {rows.map((x) => (
                           <li key={x.id} className="flex items-baseline gap-2">
                             <span aria-hidden className={`w-3 shrink-0 text-center ${tone(x)}`}>{sign(x)}</span>
@@ -3575,26 +3646,24 @@ export default function FinancePage() {
           {trendTable("fin.incomeTrend", "in")}
           {trendTable("fin.outcomeTrend", "out")}
 
-          <Ornament />
-
-          {/* 4. ringkasan bulan terpilih */}
-          <section>
-            <h2 className="type-title-lg font-display text-center">{t["fin.summary"].replace("{month}", fmt.monthYear.format(ymDate(sMonth)))}</h2>
-            <div className="mx-auto mt-5 grid max-w-2xl gap-4 sm:grid-cols-2">
-              <div className="border border-fog p-4">
-                <p className="kicker !text-[0.62rem]">{t["fin.status"]}</p>
-                <p className={`mt-1 font-display text-2xl font-black ${sNet > 0 ? "text-olive" : sNet < 0 ? "text-red-800" : ""}`}>
-                  {t[sNet > 0 ? "fin.surplus" : sNet < 0 ? "fin.deficit" : "fin.balanced"]} · <span className="tabular-nums"><Roll>{fmt.money.format(sNet)}</Roll></span>
-                </p>
-                <p className="mt-1 text-xs text-umber">{t["fin.vsPrev"].replace("{d}", (sNet - prevNet >= 0 ? "+" : "−") + fmt.money.format(Math.abs(sNet - prevNet)))}</p>
-              </div>
-              <div className="border border-fog p-4">
-                <p className="kicker !text-[0.62rem]">{t["fin.ratio"]}</p>
-                <p className="mt-1 font-display text-2xl font-black tabular-nums">{sOut > 0 ? `${fmt.ratio.format(sIn / sOut)} : 1` : "—"}</p>
-                <p className="mt-1 text-xs text-umber">
-                  {t["fin.ratioNote"]} · {fmt.money.format(sIn)} / {fmt.money.format(sOut)}
-                </p>
-              </div>
+          {/* 4. ringkasan bulan terpilih: Pemasukan − Pengeluaran = Surplus/Defisit */}
+          <section className="@container mt-10">
+            {sectionHead(t["fin.summary"].replace("{month}", fmt.monthYear.format(ymDate(sMonth))), null)}
+            <div className="grid divide-fog border border-fog bg-chrome divide-y max-md:rounded-2xl @xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] @xl:divide-x @xl:divide-y-0">
+              <dl className="p-4 text-sm tabular-nums">
+                <div className="flex items-baseline justify-between gap-4 py-1"><dt className="text-umber">{t["fin.in"]}</dt><dd className="text-base font-medium"><Roll>{fmt.money.format(sIn)}</Roll></dd></div>
+                <div className="flex items-baseline justify-between gap-4 py-1"><dt className="text-umber">{t["fin.out"]}</dt><dd className="text-base font-medium">{sOut > 0 ? "−" : ""}<Roll>{fmt.money.format(sOut)}</Roll></dd></div>
+                <div className="mt-2 flex flex-wrap items-baseline justify-between gap-x-4 border-t-[3px] border-double border-umber pt-3">
+                  <dt className="font-semibold">{t[sNet > 0 ? "fin.surplus" : sNet < 0 ? "fin.deficit" : "fin.balanced"]}</dt>
+                  <dd className={`font-display text-3xl font-semibold max-md:text-2xl ${sNet < 0 ? "text-red-800" : ""}`}>{sNet < 0 ? "−" : ""}<Roll>{fmt.money.format(Math.abs(sNet))}</Roll></dd>
+                  <dd className="w-full text-right text-xs text-umber">{t["fin.vsPrev"].replace("{d}", (sNet - prevNet >= 0 ? "+" : "−") + fmt.money.format(Math.abs(sNet - prevNet)))}</dd>
+                </div>
+              </dl>
+              <dl className="content-center p-4">
+                <dt className="text-xs text-umber">{t["fin.ratio"]}</dt>
+                <dd className="text-lg font-medium tabular-nums">{sOut > 0 ? `${fmt.ratio.format(sIn / sOut)} : 1` : "—"}</dd>
+                <dd className="text-xs text-umber">{t["fin.ratioNote"]}</dd>
+              </dl>
             </div>
           </section>
 
@@ -3611,12 +3680,9 @@ export default function FinancePage() {
 
           {/* 6. neraca saldo (saldo akumulatif) tahun terpilih */}
           <section className="mt-10">
-            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-3 border-b border-fog pb-2">
-              <h2 className="type-title-lg font-display">{t["fin.balanceSheet"]}</h2>
-              <span className="text-sm text-olive">{yr}</span>
-            </div>
+            {sectionHead(t["fin.balanceSheet"], yr)}
             <p className="mb-3 text-xs text-umber">{t[debtMode === "pay" ? "fin.balanceSheetNoteP" : "fin.balanceSheetNote"]}</p>
-            <div className="overflow-x-auto">
+            <ScrollX>
               <table className="w-full text-sm tabular-nums max-md:text-xs md:min-w-[36rem]">
                 <thead>
                   <tr className="bg-fog/30 text-right">
@@ -3631,24 +3697,23 @@ export default function FinancePage() {
                   {sheet.map((r, i) => (
                     <tr key={i} className="border-t border-fog text-right">
                       <td className="px-2 py-1.5 text-left capitalize max-md:px-1.5 max-md:py-1"><span className="md:hidden">{fmt.monthShort.format(Date.UTC(yr, i, 1))}</span><span className="max-md:hidden">{fmt.monthYear.format(Date.UTC(yr, i, 1))}</span></td>
-                      <td className="px-2 max-md:hidden">{fmt.money.format(r.opening)}</td>
-                      <td className="px-2 text-olive max-md:px-1.5">{r.income ? tm(r.income) : "—"}</td>
-                      <td className="px-2 text-red-800 max-md:px-1.5">{r.expense ? tm(r.expense) : "—"}</td>
-                      <td className={`px-2 font-bold max-md:px-1.5 ${r.closing < 0 ? "text-red-800" : ""}`}>{tm(r.closing)}</td>
+                      <td className="px-2 max-md:hidden">{tm(r.opening)}</td>
+                      <td className="px-2 max-md:px-1.5">{r.income ? tm(r.income) : "—"}</td>
+                      <td className="px-2 max-md:px-1.5">{r.expense ? tm(r.expense) : "—"}</td>
+                      <td className={`px-2 font-semibold max-md:px-1.5 ${r.closing < 0 ? "text-red-800" : ""}`}>{tm(r.closing)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </ScrollX>
           </section>
 
-          {/* 7–8. aset & kewajiban: diagram batang + garis + pertumbuhan per bulan */}
+          {/* 7–8. aset & kewajiban: rincian, perubahan, dan diagram batang per bulan */}
           {stockSection("asset")}
           {stockSection("liability")}
         </>
       )}
 
-      {info && <Sheet title={info.title} onClose={() => setInfo(null)}>{info.body}</Sheet>}
       {notice && (
         <p role="alert" className="mb-4 flex items-baseline justify-between gap-3 border border-red-800 bg-red-800/5 px-3 py-1.5 text-sm text-red-800">
           <span>{notice}</span>
@@ -3674,14 +3739,17 @@ export default function FinancePage() {
       )}
       {tab === "goals" && goalsView()}
       {tab === "drive" && <DrivePage lang={lang} />}
-      {tab === "dictionary" && dictionaryView()}
+      {tab === "dictionary" && <>{pageHead("fin.tab.dictionary", false)}{dictionaryView()}</>}
       {tab === "learn" && <LearnView lang={lang} onOpen={openDoc} />}
-      {tab === "guide" && <GuideView lang={lang} onBack={() => setTab("learn")} />}
-      {tab === "glossary" && <GlossaryView lang={lang} onBack={() => setTab("learn")} />}
+      {tab === "guide" && <GuideView lang={lang} onBack={closeDoc} />}
+      {tab === "glossary" && <GlossaryView lang={lang} onBack={closeDoc} />}
 
       {tab === "ledger" && (
         <>
-          {pageHead("fin.tab.ledger")}
+          <div className="mt-6 mb-6 flex flex-wrap items-baseline justify-between gap-3 border-b border-fog pb-4">
+            <h1 className="font-display text-3xl font-semibold">{t["fin.tab.ledger"]}</h1>
+            <span className="text-sm capitalize text-umber">{fmt.monthYear.format(ymDate(month))}</span>
+          </div>
 
           {/* HP: tombol jenis transaksi (ikon bulat + nama) → form muncul sebagai pop-up */}
           <div className="mb-6 grid grid-cols-4 gap-2 rounded-2xl border border-fog bg-chrome p-3 md:hidden" role="group" aria-label={t["fin.record"]}>
@@ -3696,70 +3764,69 @@ export default function FinancePage() {
             })}
           </div>
 
-          {/* RINGKASAN (kiri, ringkas ±40 %) · CATAT TRANSAKSI (kanan, ±60 %) berdampingan di layar lebar */}
-          <div className="mb-10 grid gap-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-          {/* kedua kolom setinggi yang paling tinggi → ujung bawah ringkasan & form satu garis */}
-          <div className="flex min-w-0 flex-col">
-          <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.j.monthSummary"]}</h2></div>
-          <div className="mb-2 grid grid-cols-2 gap-2">
-            {cashNow != null ? (
-              <div className="col-span-2 border border-fog px-2.5 py-2">
-                <p className="kicker !text-[0.6rem]">{t["fin.cashNow"]}</p>
-                <p className={`font-display font-bold text-xl tabular-nums ${cashNow < 0 ? "text-red-800" : ""}`}><Roll>{fmt.money.format(cashNow)}</Roll></p>
-                <p className="text-[11px] text-umber">{t["fin.cashNowNote"]}</p>
-              </div>
-            ) : (
-              <div className="col-span-2 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.balanceAll"]}</p><p className={`font-display font-bold text-xl tabular-nums ${balance < 0 ? "text-red-800" : ""}`}><Roll>{fmt.money.format(balance)}</Roll></p></div>
-            )}
-            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.incomeMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-olive"><Roll>{fmt.money.format(inc)}</Roll></p></div>
-            <div className="min-w-0 border border-fog px-2.5 py-2"><p className="kicker !text-[0.6rem]">{t["fin.expenseMonth"]}</p><p className="font-display font-bold text-base tabular-nums text-red-800"><Roll>{fmt.money.format(out)}</Roll></p></div>
+          {/* RINGKASAN (kiri, satu panel ±40 %) · CATAT TRANSAKSI (kanan, ±60 %) berdampingan di layar lebar; tinggi masing-masing mengikuti isinya */}
+          {/* md: karena form Catat menutup layar di HP (fixed) */}
+          <div className="mb-10 md:@container">
+          <div className="grid items-start gap-8 @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+          <div className="min-w-0">
+          <h2 className="mb-3 font-display text-lg font-semibold">{t["fin.j.monthSummary"]}</h2>
+          <div className="divide-y divide-fog border border-fog bg-chrome max-md:rounded-2xl">
+            <div className="p-4">
+              <p className="text-xs text-umber">{t[cashNow != null ? "fin.cashNow" : "fin.balanceAll"]}</p>
+              <p className={`font-display text-3xl font-semibold tabular-nums ${(cashNow ?? balance) < 0 ? "text-red-800" : ""}`}><Roll>{fmt.money.format(cashNow ?? balance)}</Roll></p>
+              {cashNow != null && <p className="text-xs text-umber">{t["fin.cashNowNote"]}</p>}
+            </div>
+            <div className="grid grid-cols-2 divide-x divide-fog">
+              <div className="min-w-0 p-4"><p className="text-xs text-umber">{t["fin.incomeMonth"]}</p><p className="text-base font-medium tabular-nums text-olive"><Roll>{fmt.money.format(inc)}</Roll></p></div>
+              <div className="min-w-0 p-4"><p className="text-xs text-umber">{t["fin.expenseMonth"]}</p><p className="text-base font-medium tabular-nums text-red-800"><Roll>{fmt.money.format(out)}</Roll></p></div>
+            </div>
             {debtMode === "pay" ? (
-              // SAAT BAYAR: kartu = indikator utang (sisa akhir bulan, utang baru, pokok dibayar) + transfer kekayaan
-              <div className="col-span-2 border border-fog px-2.5 py-2 text-xs text-umber">
-                <p className="kicker !text-[0.6rem]">{t["fin.moveDebt"]}</p>
-                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.dm.left"]}</span><span className="font-semibold tabular-nums text-red-800"><Roll>{fmt.money.format(debtLeft)}</Roll></span></p>
+              // SAAT BAYAR: indikator utang (sisa akhir bulan, utang baru, pokok dibayar) + transfer kekayaan
+              <div className="space-y-1 p-4 text-sm text-umber">
+                <p className="text-xs">{t["fin.moveDebt"]}</p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.left"]}</span><span className="tabular-nums font-medium text-red-800"><Roll>{fmt.money.format(debtLeft)}</Roll></span></p>
                 <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.added"]}</span><span className="tabular-nums text-ink">+<Roll>{fmt.money.format(dFlow.added)}</Roll></span></p>
                 <p className="flex items-baseline justify-between gap-2"><span>{t["fin.dm.paid"]}</span><span className="tabular-nums text-ink">−<Roll>{fmt.money.format(dFlow.paid)}</Roll></span></p>
-                <p className="mt-0.5 flex items-baseline justify-between gap-2 border-t border-fog pt-0.5"><span>{t["fin.moveWealth"]}</span><span className="tabular-nums text-ink"><Roll>{fmt.money.format(moves.transfer)}</Roll></span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.moveWealth"]}</span><span className="tabular-nums text-ink"><Roll>{fmt.money.format(moves.transfer)}</Roll></span></p>
               </div>
             ) : (
-              <div className="col-span-2 border border-fog px-2.5 py-2 text-xs text-umber">
-                <p className="kicker !text-[0.6rem]">{t["fin.moveMonth"]}</p>
-                <p className="mt-0.5 flex items-baseline justify-between gap-2"><span>{t["fin.moveDebt"]}</span><span className="font-semibold tabular-nums text-ink"><Roll>{fmt.money.format(moves.debt)}</Roll></span></p>
-                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.moveWealth"]}</span><span className="font-semibold tabular-nums text-ink"><Roll>{fmt.money.format(moves.transfer)}</Roll></span></p>
+              <div className="space-y-1 p-4 text-sm text-umber">
+                <p className="text-xs">{t["fin.moveMonth"]}</p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.moveDebt"]}</span><span className="tabular-nums text-ink"><Roll>{fmt.money.format(moves.debt)}</Roll></span></p>
+                <p className="flex items-baseline justify-between gap-2"><span>{t["fin.moveWealth"]}</span><span className="tabular-nums text-ink"><Roll>{fmt.money.format(moves.transfer)}</Roll></span></p>
               </div>
             )}
-          </div>
-
-          {/* ringkasan per kategori bulan ini: pemasukan · pengeluaran */}
-          <div className="grid flex-1 gap-2 text-xs sm:grid-cols-2">
+            {/* per kategori bulan ini: pemasukan · pengeluaran */}
+            <div className="grid divide-fog max-sm:divide-y sm:grid-cols-2 sm:divide-x">
               {(["in", "out"] as const).map((type) => {
                 const rows = sumBy(inMonth, type, t["fin.noCat"]);
                 const total = rows.reduce((s, [, v]) => s + v, 0);
                 return (
-                  <div key={type} className="flex min-w-0 flex-col border border-fog px-2.5 py-2">
-                    <p className="kicker !text-[0.6rem]">{t[type === "out" ? "fin.byCatOut" : "fin.byCatIn"]}</p>
-                    {/* sebanyak yang muat di kotak; sisanya "+N kategori lain" (hover) */}
-                    <FitCatList rows={rows} total={total} tone={type} lang={lang} money={(n) => fmt.money.format(n)} />
+                  <div key={type} className="min-w-0 p-4 text-xs">
+                    <p className="mb-2 text-umber">{t[type === "out" ? "fin.byCatOut" : "fin.byCatIn"]}</p>
+                    <CatList rows={rows} total={total} tone={type} lang={lang} money={(n) => fmt.money.format(n)} />
                     {rows.length > 1 && (
-                      <p className={`mt-auto flex justify-between gap-2 border-t border-fog pt-1 font-bold tabular-nums ${type === "in" ? "text-olive" : "text-red-800"}`}>
+                      // garis ganda di atas jumlah akhir, seperti di buku kas
+                      <p className={`mt-3 flex justify-between gap-2 border-t-[3px] border-double border-umber pt-2 font-semibold tabular-nums ${type === "in" ? "text-olive" : "text-red-800"}`}>
                         <span>{t["fin.debt.total"]}</span><span>{fmt.money.format(total)}</span>
                       </p>
                     )}
                   </div>
                 );
               })}
+            </div>
           </div>
           </div>
 
           <div ref={txBox} className={txSheet ? "app-no-drag fixed inset-0 z-50 flex flex-col overflow-y-auto bg-paper px-4 md:static md:z-auto md:min-w-0 md:overflow-visible md:bg-transparent md:p-0" : "hidden min-w-0 flex-col md:flex"}>
-            <div data-tx-head className="mb-3 flex items-center gap-3 border-b-2 border-fog pb-1 max-md:h-14 max-md:border-b-0 max-md:pb-0">
+            <div data-tx-head className="mb-3 flex items-center gap-3 max-md:h-14">
               <button type="button" aria-label={lang === "id" ? "Tutup" : "Close"} onClick={closeTxSheet} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink md:hidden">
                 <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
               </button>
-              <h2 className="type-title-lg font-display max-md:text-2xl max-md:font-bold">{t[editOrig ? "fin.editTx" : "fin.record"]}</h2>
+              <h2 className="font-display text-lg font-semibold max-md:text-2xl">{t[editOrig ? "fin.editTx" : "fin.record"]}</h2>
             </div>
             {txForm(false)}
+          </div>
           </div>
           </div>
 

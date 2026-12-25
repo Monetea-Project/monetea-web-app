@@ -35,18 +35,17 @@ function AskDialog({ q }: { q: Question }) {
       if (from?.isConnected) from.focus({ preventScroll: true });
     };
   }, [q]);
-  const btn = "border px-4 py-1.5 text-sm font-semibold max-md:py-2.5";
   return (
-    <Pop className="app-no-drag fixed inset-0 z-[100] grid place-items-center bg-black/45 p-4" onMouseDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { if (e.target === e.currentTarget) answer(false); }}>
-      <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby={q.body ? "ask-body" : undefined} className={`flex max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col border-t-4 ${q.danger ? "border-red-600" : "border-amber-500"} bg-paper p-4 text-left shadow-xl`}>
+    <Pop className="app-no-drag fixed inset-0 z-[100] grid place-items-center p-4" onMouseDown={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { if (e.target === e.currentTarget) answer(false); }}>
+      <div ref={box} role="alertdialog" aria-modal="true" aria-labelledby="ask-title" aria-describedby={q.body ? "ask-body" : undefined} className="flex max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] flex-col rounded-2xl border border-fog bg-paper p-5 shadow-xl text-left">
         <div className="mb-2 flex items-center gap-2">
           <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm text-white ${q.danger ? "bg-red-600" : "bg-amber-500"}`}><LineIcon name="bang" stroke={3} /></span>
           <h3 id="ask-title" className="type-title-md min-w-0 break-words font-display">{q.title}</h3>
         </div>
         {q.body && <p id="ask-body" className="min-h-0 overflow-y-auto whitespace-pre-line break-words text-sm">{q.body}</p>}
         <div className="mt-4 flex shrink-0 justify-end gap-2">
-          {!q.notice && <button type="button" className={`${btn} border-fog hover:bg-hover`} onClick={() => answer(false)}>{lang === "id" ? "Batal" : "Cancel"}</button>}
-          <button type="button" className={`${btn} ${q.danger ? "border-red-600 bg-red-600 text-white" : "border-brass bg-brass text-on-brass"} hover:opacity-90`} onClick={() => answer(true)}>{q.yes}</button>
+          {!q.notice && <button type="button" className="btn max-md:py-2.5" onClick={() => answer(false)}>{lang === "id" ? "Batal" : "Cancel"}</button>}
+          <button type="button" className={`btn max-md:py-2.5 ${q.danger ? "btn-danger" : "btn-brass"}`} onClick={() => answer(true)}>{q.yes}</button>
         </div>
       </div>
     </Pop>

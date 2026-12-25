@@ -1,3 +1,6 @@
+import { changeRows } from "@/lib/unfold";
+import { DateField } from "@/components/Picker";
+import { ScrollX } from "@/components/ScrollX";
 import { ask } from "@/lib/ask";
 import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
@@ -32,24 +35,17 @@ type Props = {
   /** ikutkan Investasi ke kas bebas (state di FinancePage supaya panel kanan ikut berubah) */
   useInv: boolean;
   onUseInv: (v: boolean) => void;
+  phone: boolean;
 };
 
 type TabId = "all" | "run" | "done";
 const STATUSES: GoalStatus[] = ["covered", "ontrack", "off", "open", "done"];
 const S_LABEL: Record<GoalStatus, DictKey> = { covered: "fin.g.s.covered", ontrack: "fin.g.s.ontrack", off: "fin.g.s.off", open: "fin.g.s.open", done: "fin.g.s.done" };
-/** warna pill status (ikut tema: var warna situs) */
-const S_PILL: Record<GoalStatus, string> = {
-  covered: "bg-olive/15 text-olive",
-  ontrack: "bg-brass/15 text-link",
-  off: "bg-red-800/10 text-red-800",
-  open: "bg-fog/60 text-umber",
-  done: "bg-fog/60 text-ink",
-};
 const S_DOT: Record<GoalStatus, string> = { covered: "bg-olive", ontrack: "bg-brass", off: "bg-red-800", open: "bg-umber", done: "bg-ink" };
 
 const blankForm = { name: "", note: "", amount: "", target: "" };
 
-export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goals, onChange, cash, surplus, useInv, onUseInv }: Props) {
+export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goals, onChange, cash, surplus, useInv, onUseInv, phone }: Props) {
   const { lang } = useLang();
   const [tab, setTab] = useState<TabId>("all");
   const [q, setQ] = useState("");
@@ -95,8 +91,6 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
     .filter((r) => !needle || `${r.goal.name} ${r.goal.note ?? ""}`.toLowerCase().includes(needle));
   const nOn = STATUSES.filter((s) => show[s]).length;
 
-  const toggleInv = () => onUseInv(!useInv);
-
   // ── form tambah / ubah ──
   const openNew = () => { setEditing("new"); setForm(blankForm); setFormErr(false); };
   const openEdit = (g: Goal) => { setEditing(g.id); setForm({ name: g.name, note: g.note ?? "", amount: String(g.amount), target: g.target ?? "" }); setFormErr(false); setRowMenu(null); };
@@ -109,19 +103,20 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
     const note = form.note.trim().slice(0, 120);
     const target = /^\d{4}-\d{2}$/.test(form.target) ? form.target : undefined;
     const patch = { name, amount, ...(note ? { note } : { note: undefined }), target };
+    changeRows(() => {
     if (editing === "new") onChange([...goals, { id: crypto.randomUUID().slice(0, 12), createdAt: todayIso, ...patch }]);
     else onChange(goals.map((g) => (g.id === editing ? { ...g, ...patch } : g)));
     closeForm();
+    });
   };
-  const markDone = (g: Goal) => { onChange(goals.map((x) => (x.id === g.id ? (x.doneAt ? { ...x, doneAt: undefined } : { ...x, doneAt: todayIso }) : x))); setRowMenu(null); };
+  const markDone = (g: Goal) => { changeRows(() => onChange(goals.map((x) => (x.id === g.id ? (x.doneAt ? { ...x, doneAt: undefined } : { ...x, doneAt: todayIso }) : x)))); setRowMenu(null); };
   const remove = async (g: Goal) => {
     setRowMenu(null);
     if (!(await ask({ title: t["fin.g.confirmDel"].replace("{x}", g.name), yes: t["fin.delete"], danger: true }))) return;
-    latest.current.onChange(latest.current.goals.filter((x) => x.id !== g.id));
+    changeRows(() => latest.current.onChange(latest.current.goals.filter((x) => x.id !== g.id)));
   };
 
-  const tile = "flex flex-col gap-1.5 border border-fog p-4";
-  const tileHead = "text-xs font-semibold text-umber";
+  const h2 = "mb-3 font-display text-lg font-semibold";
   const tool = "inline-flex h-9 items-center gap-2 rounded-lg border border-fog bg-paper px-3 text-[13px] text-ink hover:bg-hover";
   const iconBtn = "inline-flex size-7 items-center justify-center rounded-md border border-fog bg-paper text-ink hover:bg-hover disabled:cursor-default disabled:opacity-30";
   const fieldCls = "w-full rounded-md border border-fog bg-paper px-2 py-1.5 text-sm";
@@ -129,52 +124,60 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
   return (
     <section>
-      {/* judul halaman (H1) · tiap bagian = H2 + garis, seperti Jurnal Umum */}
-      <header className="mt-6 mb-8 border-b-2 border-fog pb-2">
+      <header className="mt-6 mb-6 border-b border-fog pb-4">
         <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h1 className="font-display text-3xl font-bold">{t["fin.tab.goals"]}</h1>
-          <span className="text-sm text-olive">{t["fin.g.asOf"].replace("{d}", asOf)}</span>
+          <h1 className="font-display text-3xl font-semibold">{t["fin.tab.goals"]}</h1>
+          <span className="text-sm text-umber">{t["fin.g.asOf"].replace("{d}", asOf)}</span>
         </div>
         <p className="mt-1 text-sm text-umber">{t["fin.g.lead"]}</p>
       </header>
 
-      {/* ringkasan */}
-      <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.summary"]}</h2></div>
-      <div className="mb-10 grid gap-3.5 [grid-template-columns:repeat(auto-fit,minmax(14rem,1fr))]">
-        <div className={tile}>
-          <p className={tileHead}>{t["fin.g.kas"]}</p>
-          <p className={`text-2xl font-bold tabular-nums ${kas < 0 ? "text-red-800" : ""}`}>{kas < 0 ? "−" : ""}<Roll>{money(Math.abs(kas))}</Roll></p>
-          <p className="text-xs leading-relaxed text-umber">
-            {t["fin.g.kasNote"].replace("{a}", money(cash.usable)).replace("{b}", money(cash.bills)).replace("{c}", money(cash.budget))}
-            {useInv && ` ${t["fin.g.kasInv"].replace("{x}", money(cash.inv))}`}
-          </p>
-        </div>
-        <div className={tile}>
-          <p className={tileHead}>{t["fin.g.surplus"]}</p>
-          <p className={`text-2xl font-bold tabular-nums ${surplus.avg > 0 ? "text-olive" : surplus.avg < 0 ? "text-red-800" : ""}`}>{surplus.avg < 0 ? "−" : ""}<Roll>{money(Math.abs(surplus.avg))}</Roll></p>
-          <p className="text-xs leading-relaxed text-umber">
-            {surplus.months.length ? t["fin.g.surplusNote"].replace("{n}", String(surplus.months.length)).replace("{r}", surplusRange) : t["fin.g.surplusNone"]}
-          </p>
-        </div>
-        <div className={tile}>
-          <p className={tileHead}>{t["fin.g.total"]}</p>
-          <p className="text-2xl font-bold tabular-nums"><Roll>{money(totalTarget)}</Roll></p>
-          <div className="h-1.5 overflow-hidden rounded-full bg-fog"><div className="h-full bg-olive" style={{ width: `${totalPct}%` }} /></div>
-          <p className="text-xs text-umber">{t["fin.g.allocated"].replace("{x}", money(totalAlloc)).replace("{p}", String(totalPct))}</p>
-        </div>
-        <div className={tile}>
-          <p className={tileHead}>{t["fin.g.coveredNow"]}</p>
-          <p className="text-2xl font-bold tabular-nums"><Roll>{covered}</Roll> <span className="text-base font-medium text-umber">{t["fin.g.ofN"].replace("{n}", String(active.length))}</span></p>
-          <p className={`text-xs ${off ? "text-red-800" : "text-umber"}`}>{off ? t["fin.g.offN"].replace("{n}", String(off)) : t["fin.g.allOk"]}</p>
+      {/* ringkasan: satu panel, kas bebas paling besar; saklar Investasi di sini karena mengubah kas bebas, grafik, dan daftar */}
+      <h2 className={h2}>{t["fin.g.sec.summary"]}</h2>
+      <div className="@container mb-10 border border-fog bg-chrome max-md:rounded-2xl">
+        <div className="grid divide-fog @max-4xl:divide-y @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl:divide-x">
+          <div className="p-4">
+            <p className="text-xs text-umber">{t["fin.g.kas"]}</p>
+            <p className={`font-display text-3xl font-semibold tabular-nums ${kas < 0 ? "text-red-800" : ""}`}>{kas < 0 ? "−" : ""}<Roll>{money(Math.abs(kas))}</Roll></p>
+            <p className="mt-1 text-xs leading-relaxed text-umber">
+              {t["fin.g.kasNote"].replace("{a}", money(cash.usable)).replace("{b}", money(cash.bills)).replace("{c}", money(cash.budget))}
+              {useInv && ` ${t["fin.g.kasInv"].replace("{x}", money(cash.inv))}`}
+            </p>
+            <button type="button" role="switch" aria-checked={useInv} className="mt-3 inline-flex items-center gap-2 py-1 text-left text-[13px] text-ink" onClick={() => onUseInv(!useInv)}>
+              <span aria-hidden className={`relative inline-block h-5 w-8 shrink-0 rounded-full transition-colors ${useInv ? "bg-olive" : "bg-fog"}`}>
+                <span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-paper transition-transform ${useInv ? "translate-x-3" : ""}`} />
+              </span>
+              {t["fin.g.useInv"].replace("{x}", money(cash.inv))}
+            </button>
+          </div>
+          <div className="grid divide-fog @max-2xl:divide-y @2xl:grid-cols-3 @2xl:divide-x">
+            <div className="min-w-0 p-4">
+              <p className="text-xs text-umber">{t["fin.g.surplus"]}</p>
+              <p className={`text-lg font-medium tabular-nums ${surplus.avg > 0 ? "text-olive" : surplus.avg < 0 ? "text-red-800" : ""}`}>{surplus.avg < 0 ? "−" : ""}<Roll>{money(Math.abs(surplus.avg))}</Roll></p>
+              <p className="mt-1 text-xs leading-relaxed text-umber">
+                {surplus.months.length ? t["fin.g.surplusNote"].replace("{n}", String(surplus.months.length)).replace("{r}", surplusRange) : t["fin.g.surplusNone"]}
+              </p>
+            </div>
+            <div className="min-w-0 p-4">
+              <p className="text-xs text-umber">{t["fin.g.total"]}</p>
+              <p className="text-lg font-medium tabular-nums"><Roll>{money(totalTarget)}</Roll></p>
+              <p className="mt-1 text-xs leading-relaxed text-umber">{t["fin.g.allocated"].replace("{x}", money(totalAlloc)).replace("{p}", String(totalPct))}</p>
+            </div>
+            <div className="min-w-0 p-4">
+              <p className="text-xs text-umber">{t["fin.g.coveredNow"]}</p>
+              <p className="text-lg font-medium tabular-nums"><Roll>{covered}</Roll> <span className="text-sm text-umber">{t["fin.g.ofN"].replace("{n}", String(active.length))}</span></p>
+              <p className={`mt-1 text-xs leading-relaxed ${off ? "text-red-800" : "text-umber"}`}>{off ? t["fin.g.offN"].replace("{n}", String(off)) : t["fin.g.allOk"]}</p>
+            </div>
+          </div>
         </div>
       </div>
 
-      {/* grafik: timeline · proyeksi tabungan · riwayat surplus */}
-      <div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.charts"]}</h2></div>
-      <GoalsCharts money={money} monthLabel={monthLabel} thisMonth={thisMonth} rows={active} kas={kas} surplus={surplus} />
+      {/* grafik: timeline (utama) · proyeksi tabungan · riwayat surplus */}
+      <h2 className={h2}>{t["fin.g.sec.charts"]}</h2>
+      <GoalsCharts money={money} monthLabel={monthLabel} thisMonth={thisMonth} rows={active} kas={kas} surplus={surplus} phone={phone} />
 
       {/* daftar tujuan: tab · toolbar · form · tabel */}
-      <div className="mt-10"><div className="mb-3 border-b-2 border-fog pb-1"><h2 className="type-title-lg font-display">{t["fin.g.sec.list"]}</h2></div></div>
+      <h2 className={h2}>{t["fin.g.sec.list"]}</h2>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-fog">
         <div role="tablist" aria-label={t["fin.tab.goals"]} className="flex gap-6">
           {([["all", "fin.g.tab.all", rows.length], ["run", "fin.g.tab.run", active.length], ["done", "fin.g.tab.done", done.length]] as const).map(([id, key, n]) => (
@@ -194,7 +197,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       </div>
 
       {/* toolbar */}
-      <div className="mb-4 flex flex-wrap items-center gap-2.5">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <label className="flex h-9 w-56 items-center gap-2 rounded-lg border border-fog bg-paper px-3 text-umber">
           <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <span className="sr-only">{t["fin.g.search"]}</span>
@@ -219,15 +222,8 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
           )}
         </div>
 
-        <button type="button" role="switch" aria-checked={useInv} className={tool} onClick={toggleInv}>
-          <span aria-hidden className={`relative inline-block h-[18px] w-[30px] rounded-full transition-colors ${useInv ? "bg-olive" : "bg-fog"}`}>
-            <span className={`absolute top-[2px] size-[14px] rounded-full bg-paper shadow transition-[left] ${useInv ? "left-[14px]" : "left-[2px]"}`} />
-          </span>
-          {t["fin.g.useInv"].replace("{x}", money(cash.inv))}
-        </button>
-
         <button type="button" className="btn btn-brass ml-auto !h-9 !px-4 !text-[13px] !font-semibold" onClick={openNew}>
-          <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
           {t["fin.g.add"]}
         </button>
       </div>
@@ -244,7 +240,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.amount"]}</span>
               <input inputMode="numeric" className={fieldCls + " tabular-nums"} value={form.amount} placeholder="0" onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.target"]}</span>
-              <input type="month" className={fieldCls} value={form.target} min={editing === "new" ? thisMonth : undefined} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
+              <DateField type="month" className={fieldCls} value={form.target} min={editing === "new" ? thisMonth : undefined} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
           </div>
           {formErr && <p role="alert" className="mt-2 text-xs text-red-800">{t["fin.g.f.invalid"]}</p>}
           <div className="mt-3 flex gap-2">
@@ -255,15 +251,14 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       )}
 
       {/* tabel */}
-      <div className="overflow-x-auto">
-        <table className="w-full text-[13px] tabular-nums max-md:block max-md:border-0 md:min-w-[70rem]">
+      <ScrollX>
+        <table className="w-full text-[13px] tabular-nums max-md:block max-md:border-0 md:min-w-[52rem]">
           <thead className="max-md:hidden">
             <tr className="bg-chrome text-left text-xs text-umber">
               <th scope="col" className="w-24 px-3 py-2.5 font-semibold">{t["fin.g.col.priority"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.goal"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.progress"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.status"]}</th>
-              <th scope="col" className="px-3 text-right font-semibold">{t["fin.g.col.target"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.deadline"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.eta"]}</th>
               <th scope="col" className="px-3 text-right font-semibold">{t["fin.g.col.need"]}</th>
@@ -293,7 +288,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
           </tbody>
         </table>
         {shown.length === 0 && <p className="p-7 text-center text-sm text-umber">{goals.length ? t["fin.g.emptyFilter"] : t["fin.g.empty"]}</p>}
-      </div>
+      </ScrollX>
       {/* dasar perkiraan: kenapa kolom Estimasi berisi tanggal (atau belum) */}
       {active.some((r) => r.status !== "covered") && (
         <InfoNote title={lang === "id" ? "Dasar perkiraan" : "Estimate basis"} label={lang === "id" ? "Dasar perkiraan" : "Estimate basis"} className={`mt-3 text-xs leading-relaxed ${surplus.months.length && surplus.avg <= 0 ? "text-red-800" : "text-umber"}`}><p>
@@ -308,44 +303,17 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
       {/* cara hitung (HP: tombol ⓘ → pop-up) */}
       <InfoNote title={t["fin.g.sec.how"]} label={t["fin.g.sec.how"]}>
-        <div className="mt-10 max-md:mt-0"><div className="mb-3 border-b-2 border-fog pb-1 max-md:hidden"><h2 className="type-title-lg font-display">{t["fin.g.sec.how"]}</h2></div></div>
-        <div className="grid gap-4 bg-chrome p-5 max-md:p-0 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
+        <h2 className={`${h2} mt-10 max-md:hidden`}>{t["fin.g.sec.how"]}</h2>
+        <div className="grid gap-4 border border-fog bg-chrome p-4 max-md:border-0 max-md:p-0 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
           {(["1", "2", "3"] as const).map((n) => (
             <div key={n}>
-              <p className="text-[13px] font-bold">{t[`fin.g.how${n}t`]}</p>
+              <p className="text-[13px] font-semibold">{t[`fin.g.how${n}t`]}</p>
               <p className="mt-1 text-[13px] leading-relaxed text-umber">{t[`fin.g.how${n}`]}</p>
             </div>
           ))}
         </div>
       </InfoNote>
     </section>
-  );
-}
-
-/** Progres alokasi: 4 titik (Mulai · 33% · 66% · 100%) disambung garis yang terisi sesuai persen. */
-function Steps({ pct, status, startLabel }: { pct: number; status: GoalStatus; startLabel: string }) {
-  const th = [0, 33, 66, 100];
-  const on = status === "covered" ? "bg-olive" : "bg-ink";
-  return (
-    <div aria-hidden className="flex w-36 items-center">
-      {th.map((x, k) => {
-        const reached = x === 0 ? pct > 0 : pct >= x;
-        const prev = k === 0 ? 0 : th[k - 1];
-        const frac = k === 0 ? 0 : Math.max(0, Math.min(1, (pct - prev) / (x - prev)));
-        return (
-          <div key={x} className={`flex items-center ${k ? "flex-1" : ""}`}>
-            {k > 0 && <div className="relative h-[3px] flex-1 bg-fog"><div className={`absolute inset-y-0 left-0 ${on}`} style={{ width: `${frac * 100}%` }} /></div>}
-            <div title={k === 0 ? startLabel : `${x}%`} className={`flex size-[22px] shrink-0 items-center justify-center rounded-full ${reached ? `${on} text-paper` : "border-[1.5px] border-fog bg-paper text-umber/60"}`}>
-              {k === 3 ? (
-                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 5 5 9-10" /></svg>
-              ) : (
-                <span className="size-[5px] rounded-full bg-current" />
-              )}
-            </div>
-          </div>
-        );
-      })}
-    </div>
   );
 }
 
@@ -358,7 +326,7 @@ function Row(p: {
   const g = r.goal;
   const isDone = r.status === "done";
   const eta = r.status === "covered" ? t["fin.g.now"] : r.eta ? (isDone ? monthLabel(r.eta) : `± ${monthLabel(r.eta)}`) : "—";
-  const needSub = r.need == null ? "" : p.surplus <= 0 ? t["fin.g.noSurplus"] : r.need > p.surplus ? t["fin.g.needOver"].replace("{x}", money(p.surplus)) : r.rank > 1 ? t["fin.g.needQueue"] : "";
+  const needSub = r.need == null ? "" : p.surplus <= 0 ? t["fin.g.noSurplus"] : r.need > p.surplus ? t["fin.g.needOver"] : r.rank > 1 ? t["fin.g.needQueue"] : "";
   const menuItem = "block w-full rounded-md px-3 py-2 text-left text-[13px] hover:bg-hover";
   // menu memakai position: fixed (dihitung dari tombol) supaya tidak terpotong kotak gulir tabel
   const btnRef = useRef<HTMLButtonElement>(null);
@@ -377,18 +345,18 @@ function Row(p: {
   }, [p.menuOpen]);
   return (
     <tr className="border-t border-fog hover:bg-hover/40 max-md:relative max-md:mb-3 max-md:block max-md:border max-md:p-3">
-      <td className="px-3 py-3.5 max-md:block max-md:border-0 max-md:p-0">
+      <td className="px-3 py-3 max-md:block max-md:border-0 max-md:p-0">
         <div className="flex items-center gap-1.5">
           {isDone ? (
-            <span className="w-6 text-sm font-bold" role="img" aria-label={t["fin.g.s.done"]}><LineIcon name="check" size={16} stroke={2.4} /></span>
+            <span className="w-6 text-sm font-semibold" role="img" aria-label={t["fin.g.s.done"]}><LineIcon name="check" size={16} stroke={2} /></span>
           ) : (
             <>
-              <span className="w-6 text-sm font-bold">#{r.rank}</span>
+              <span className="w-6 text-sm font-semibold">#{r.rank}</span>
               <button type="button" className={p.iconBtn} disabled={p.isFirst} aria-label={t["fin.g.up"].replace("{x}", g.name)} onClick={() => p.onMove(-1)}>
-                <svg aria-hidden width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="m6 15 6-6 6 6" /></svg>
+                <svg aria-hidden width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 15 6-6 6 6" /></svg>
               </button>
               <button type="button" className={p.iconBtn} disabled={p.isLast} aria-label={t["fin.g.down"].replace("{x}", g.name)} onClick={() => p.onMove(1)}>
-                <svg aria-hidden width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg>
+                <svg aria-hidden width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="m6 9 6 6 6-6" /></svg>
               </button>
             </>
           )}
@@ -399,37 +367,26 @@ function Row(p: {
         {g.note && <p className="text-xs text-umber">{g.note}</p>}
       </td>
       <td className="px-3 max-md:block max-md:border-0 max-md:px-0 max-md:py-2">
-        <div className="flex items-center gap-3">
-          <Steps pct={r.pct} status={r.status} startLabel={t["fin.g.start"]} />
-          <div className="whitespace-nowrap">
-            <p className="font-semibold">{r.pct}%</p>
-            <p className="text-xs text-umber">{t["fin.g.ofTarget"].replace("{a}", money(r.alloc)).replace("{b}", money(g.amount))}</p>
-          </div>
-        </div>
+        <p className="flex items-baseline justify-between gap-3 whitespace-nowrap">
+          <span className="font-semibold">{r.pct}%</span>
+          <span className="text-xs text-umber">{t["fin.g.ofTarget"].replace("{a}", money(r.alloc)).replace("{b}", money(g.amount))}</span>
+        </p>
+        <div aria-hidden className="mt-1 h-1 overflow-hidden rounded-full bg-fog"><div className={`h-full ${r.status === "covered" ? "bg-olive" : "bg-ink"}`} style={{ width: `${r.pct}%` }} /></div>
       </td>
       <td data-label={t["fin.g.col.status"]} className="px-3 max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">
-        <span className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${S_PILL[r.status]}`}>
-          <span aria-hidden className={`size-[7px] rounded-full ${S_DOT[r.status]}`} />
-          {t[S_LABEL[r.status]]}
+        <span className={`inline-flex items-center gap-2 whitespace-nowrap ${r.status === "off" ? "text-red-800" : "text-ink"}`}>
+          <span aria-hidden className={`size-2 rounded-full ${S_DOT[r.status]}`} />
+          {r.late > 0 ? t["fin.g.late"].replace("{n}", String(r.late)) : t[S_LABEL[r.status]]}
         </span>
       </td>
-      <td data-label={t["fin.g.col.target"]} className="whitespace-nowrap px-3 text-right font-semibold max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">{money(g.amount)}</td>
       <td data-label={t["fin.g.col.deadline"]} className="whitespace-nowrap px-3 max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">{g.target ? monthLabel(g.target) : "—"}</td>
       <td data-label={t["fin.g.col.eta"]} className="whitespace-nowrap px-3 max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">
-        <div>
-        <span>{eta}</span>
-        {r.late > 0 && (
-          <span className="ml-2 inline-flex items-center gap-1 rounded-md bg-red-800/10 px-1.5 py-0.5 text-[11px] font-semibold text-red-800">
-            <svg aria-hidden width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round"><path d="M12 9v4M12 17h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" /></svg>
-            {t["fin.g.late"].replace("{n}", String(r.late))}
-          </span>
-        )}
-        </div>
+        {eta}
       </td>
       <td data-label={t["fin.g.col.need"]} className="whitespace-nowrap px-3 text-right max-md:flex max-md:items-center max-md:justify-between max-md:border-0 max-md:gap-3 max-md:px-0 max-md:py-1 max-md:text-right before:text-xs before:text-umber before:content-[attr(data-label)] md:before:content-none">
         <div>
-        <p className={`font-semibold ${r.need != null && r.need > p.surplus ? "text-red-800" : ""}`}>{r.need != null ? money(Math.ceil(r.need)) : "—"}</p>
-        {needSub && <p className="text-[11px] text-umber">{needSub}</p>}
+        <p className="font-semibold">{r.need != null ? money(Math.ceil(r.need)) : "—"}</p>
+        {needSub && <p className="text-xs text-umber">{needSub}</p>}
         </div>
       </td>
       <td className="px-2 max-md:absolute max-md:right-1 max-md:top-1 max-md:block max-md:border-0 max-md:p-0">

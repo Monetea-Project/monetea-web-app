@@ -4,6 +4,8 @@ import type { ReactNode } from "react";
 import type { DictKey } from "@/lib/i18n";
 import type { DebtForecast } from "@/lib/finance-debt";
 import type { LiabilityGroup } from "@/lib/finance";
+import { LANG_HTML } from "@/lib/i18n";
+import { useLang } from "@/components/i18n/lang-context";
 import { DetailRow, HoverDetail } from "./HoverDetail";
 
 /** Warna per pos utang (urut tabel); terbaca di tema terang & gelap, beda kecerahan supaya tumpukan tetap terpisah. */
@@ -33,6 +35,8 @@ export function DebtOverview(p: {
   year: string;
 }) {
   const { t, forecast, money } = p;
+  const { lang } = useLang();
+  const compact = new Intl.NumberFormat(LANG_HTML[lang] === "en" ? "en-GB" : LANG_HTML[lang], { notation: "compact", maximumFractionDigits: 1 });
   const color = (pid: string) => seriesColor(Math.max(0, p.order.indexOf(pid)));
   const lines = [...forecast.lines].sort((a, b) => p.order.indexOf(a.pid) - p.order.indexOf(b.pid));
   const cols = forecast.months.map((m, i) => ({ m, parts: lines.filter((l) => l.values[i] > 0).map((l) => ({ pid: l.pid, v: l.values[i] })) }));
@@ -52,10 +56,10 @@ export function DebtOverview(p: {
     .map(({ l, i }) => ({ pid: l.pid, at: forecast.months[i + 1], amount: Math.max(l.values[i], i > 0 ? l.values[i - 1] : 0) }));
 
   const kpi = (label: string, value: ReactNode, note: ReactNode, tone = "") => (
-    <div className="border border-fog p-3">
-      <p className="kicker !text-[0.62rem]">{label}</p>
-      <p className={`mt-1 font-display text-xl font-black tabular-nums ${tone}`}><Roll>{value}</Roll></p>
-      <div className="mt-0.5 text-xs text-umber">{note}</div>
+    <div className="min-w-0 p-4">
+      <p className="text-xs text-umber">{label}</p>
+      <p className={`text-lg font-medium tabular-nums ${tone}`}><Roll>{value}</Roll></p>
+      <p className="mt-1 text-xs text-umber">{note}</p>
     </div>
   );
   const share = p.total > 0 ? p.paid / p.total : 0;
@@ -63,7 +67,8 @@ export function DebtOverview(p: {
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="@container border border-fog bg-chrome max-md:rounded-2xl">
+      <div className="grid grid-cols-2 divide-fog @max-3xl:[&>:nth-child(even)]:border-l @max-3xl:[&>:nth-child(n+3)]:border-t @max-3xl:*:border-fog @3xl:grid-cols-4 @3xl:divide-x">
         {kpi(
           t["fin.debt.month"],
           p.bills.amount > 0 ? money(p.bills.amount) : "—",
@@ -73,10 +78,7 @@ export function DebtOverview(p: {
         {kpi(
           t["fin.debt.paidShare"],
           `${Math.round(share * 100)}%`,
-          <>
-            <div className="mt-1 h-1.5 bg-fog/40"><div className="h-full bg-olive" style={{ width: `${share * 100}%` }} /></div>
-            <p className="mt-1">{t["fin.debt.paidNote"].replace("{paid}", money(p.paid)).replace("{total}", money(p.total))}</p>
-          </>,
+          t["fin.debt.paidNote"].replace("{paid}", money(p.paid)).replace("{total}", money(p.total)),
         )}
         {kpi(t["fin.debt.cost"].replace("{year}", p.year), money(p.cost), t["fin.debt.costNote"], p.cost > 0 ? "text-red-800" : "")}
         {kpi(
@@ -85,15 +87,16 @@ export function DebtOverview(p: {
           all === null || pl === null ? t["fin.debt.freeUnknown"] : all === "" ? t["fin.debt.none"] : t["fin.debt.freeAll"].replace("{m}", p.monthLabel(all)),
         )}
       </div>
+      </div>
 
-      <section className="mt-6 border border-fog p-4" data-shot="w-debt-chart">
+      <section className="mt-4 border border-fog p-4 max-md:rounded-2xl" data-shot="w-debt-chart">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-          <h3 className="kicker !text-[0.62rem]">{t["fin.debt.chart"]}</h3>
+          <h2 className="text-sm font-semibold">{t["fin.debt.chart"]}</h2>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-umber">
             {lines.filter((l) => l.values.some((v) => v > 0)).map((l) => (
               <li key={l.pid} className="flex items-center gap-1.5">
                 <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-sm" style={{ background: color(l.pid) }} />
-                {p.nameOf(l.pid)}{l.estimated && <span className="italic">({t["fin.debt.est"]})</span>}
+                {p.nameOf(l.pid)}{l.estimated && <span>({t["fin.debt.est"]})</span>}
               </li>
             ))}
           </ul>
@@ -109,7 +112,6 @@ export function DebtOverview(p: {
                   <div key={c.m} className="flex min-w-0 flex-1 flex-col items-stretch">
                     {tot > 0 ? (
                       <HoverDetail
-                        align={i < cols.length / 2 ? "left" : "right"}
                         bare
                         detail={
                           <>
@@ -119,13 +121,13 @@ export function DebtOverview(p: {
                           </>
                         }
                       >
-                        <span className="block text-center text-[10px] text-umber">{Math.round(tot / 1000).toLocaleString()}k</span>
+                        <span className="flex justify-center whitespace-nowrap text-[11px] text-umber max-md:text-[10px]">{compact.format(tot)}</span>
                         <span className="mt-1 flex flex-col-reverse overflow-hidden rounded-t-sm">
                           {c.parts.map((x) => <span key={x.pid} className="block" style={{ height: Math.max(2, Math.round((x.v / max) * H)), background: color(x.pid) }} />)}
                         </span>
                       </HoverDetail>
                     ) : (
-                      <span className="block text-center text-[10px] text-umber">—</span>
+                      <span className="block text-center text-[11px] text-umber">—</span>
                     )}
                   </div>
                 );
@@ -133,8 +135,8 @@ export function DebtOverview(p: {
             </div>
             <div className="mt-1 flex gap-1.5 sm:gap-3">
               {cols.map((c, i) => (
-                <span key={c.m} className="min-w-0 flex-1 truncate text-center text-[11px] text-umber">
-                  {p.monthShort(c.m)}{i === 0 || c.m.endsWith("-01") ? ` ${c.m.slice(2, 4)}` : ""}
+                <span key={c.m} className="flex min-w-0 flex-1 justify-center whitespace-pre text-[11px] text-umber">
+                  {p.monthShort(c.m)}{(i === 0 || c.m.endsWith("-01")) && <span className="max-md:hidden"> {c.m.slice(2, 4)}</span>}
                 </span>
               ))}
             </div>

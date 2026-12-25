@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { createReadStream, existsSync, mkdirSync, readFileSync } from "node:fs";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Connect, Plugin } from "vite";
@@ -10,7 +10,7 @@ import { getMarketWatch } from "./market-watch.ts";
 import { getMarketHistory } from "./market-history.ts";
 
 import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot, gdrivePullPreview, gdriveBackups, gdriveBackupDownload, gdriveBackupRestore, gdriveBackupDelete, gdriveCompare, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "./gdrive.ts";
-import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeVaultSettings } from "./vault.ts";
+import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeSafe, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
 const API = "/api";
@@ -23,7 +23,7 @@ function write(data: unknown) {
   mkdirSync(dir, { recursive: true });
   dailyBackup(dir); // salinan harian sebelum penulisan pertama hari ini
   gdriveAutoDaily(); // bila terhubung ke Google Drive: unggah backup harian di latar
-  writeFileSync(path.join(dir, DATA), JSON.stringify(data, null, 2) + "\n");
+  writeSafe(path.join(dir, DATA), JSON.stringify(data, null, 2) + "\n");
 }
 
 function readJson(req: IncomingMessage, max = 1_000_000): Promise<unknown> {
@@ -61,6 +61,8 @@ function send(res: ServerResponse, status: number, data: unknown) {
 function isSameOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   const host = req.headers.host ?? "";
+  // nama lain yang diarahkan ke komputer ini (DNS rebinding) ditolak: situs asing tidak boleh membaca data keuangan
+  if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) return false;
   if (origin && origin !== `http://${host}`) return false;
   if (req.method !== "GET" && !(req.headers["content-type"] ?? "").startsWith("application/json")) return false;
   return true;
@@ -198,7 +200,7 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
     }
     if (p === "/market/watch" && req.method === "GET") return send(res, 200, await getMarketWatch(new URL(req.url, "http://localhost").searchParams.get("refresh") === "1"));
     if (p === "/finance" && req.method === "GET") return send(res, 200, { ...(read() as object), rev: rev() });
-    if (p === "/finance" && req.method === "PUT") return send(res, 200, save(await readJson(req)));
+    if (p === "/finance" && req.method === "PUT") return send(res, 200, save(await readJson(req, 30_000_000)));
     if (p === "/finance/export" && req.method === "POST") {
       const body = (await readJson(req, 8_000_000)) as { format?: string; doc?: unknown };
       const format = body?.format === "pdf" ? "pdf" : body?.format === "xlsx" ? "xlsx" : null;

@@ -35,26 +35,26 @@ export function CategorySummary({ t, txs, ym, dict, locale, money, monthLabel }:
   const histN = out.histMonths.length;
 
   return (
-    <section className="mt-10" data-shot="dash-categories">
+    <section className="@container mt-10" data-shot="dash-categories">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-fog pb-2">
-        <h2 className="type-title-lg font-display">{t["fin.ieSummary"]}</h2>
+        <h2 className="font-display text-xl font-semibold">{t["fin.ieSummary"]}</h2>
         <p className="text-sm text-umber">
           {histN ? t["fin.ie.lead"].replace("{month}", monthLabel(ym)).replace("{n}", String(histN)) : t["fin.ie.leadNoHist"].replace("{month}", monthLabel(ym))}
         </p>
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
+      <div className="grid items-start gap-4 @3xl:grid-cols-2">
         <Panel type="in" data={inc} t={t} money={money} pct={pct} monthLabel={monthLabel} />
         <Panel type="out" data={out} t={t} money={money} pct={pct} monthLabel={monthLabel} />
       </div>
 
       {(ups.length > 0 || downs.length > 0 || fresh.length > 0) && (
-        <div className="mt-5 border border-fog p-4">
-          <p className="kicker !text-[0.62rem]">{t["fin.ie.highlights"]}</p>
-          <div className="mt-2 grid gap-4 sm:grid-cols-3">
+        <div className="mt-4 border border-fog p-4 max-md:rounded-2xl">
+          <p className="text-sm font-semibold">{t["fin.ie.highlights"]}</p>
+          <div className="mt-2 grid gap-4 @xl:grid-cols-3">
             <Highlight title={t["fin.ie.up"]} tone="text-red-800" items={ups.map((r) => ({ key: r.key, name: r.name, text: `+${money(r.delta)} (+${pct.format(r.deltaPct!)})` }))} />
-            <Highlight title={t["fin.ie.down"]} tone="text-olive" items={downs.map((r) => ({ key: r.key, name: r.name, text: `−${money(-r.delta)} (${pct.format(r.deltaPct!)})` }))} />
-            <Highlight title={t["fin.ie.fresh"]} tone="text-link" items={fresh.map((r) => ({ key: r.key, name: r.name, text: money(r.amount) }))} />
+            <Highlight title={t["fin.ie.down"]} tone="text-olive" items={downs.map((r) => ({ key: r.key, name: r.name, text: `−${money(-r.delta)} (−${pct.format(-r.deltaPct!)})` }))} />
+            <Highlight title={t["fin.ie.fresh"]} tone="" items={fresh.map((r) => ({ key: r.key, name: r.name, text: money(r.amount) }))} />
           </div>
         </div>
       )}
@@ -66,12 +66,12 @@ function Highlight({ title, tone, items }: { title: string; tone: string; items:
   if (!items.length) return <div />;
   return (
     <div>
-      <p className="text-xs font-semibold text-umber">{title}</p>
+      <p className="text-xs text-umber">{title}</p>
       <ul className="mt-1.5 space-y-1 text-sm">
         {items.map((x) => (
           <li key={x.key} className="flex items-baseline justify-between gap-3">
             <span className="min-w-0 truncate">{x.name}</span>
-            <span className={`shrink-0 tabular-nums text-xs font-semibold ${tone}`}>{x.text}</span>
+            <span className={`shrink-0 tabular-nums text-xs font-medium ${tone}`}>{x.text}</span>
           </li>
         ))}
       </ul>
@@ -82,20 +82,18 @@ function Highlight({ title, tone, items }: { title: string; tone: string; items:
 function Panel({ type, data, t, money, pct, monthLabel }: { type: "in" | "out"; data: CatBreakdown; t: Record<DictKey, string>; money: (n: number) => string; pct: Intl.NumberFormat; monthLabel: (ym: string) => string }) {
   const [all, setAll] = useState(false);
   const good = (d: number) => (type === "in" ? d > 0 : d < 0); // naiknya pemasukan baik; naiknya pengeluaran buruk
-  const tone = type === "in" ? "text-olive" : "text-red-800";
-  const fill = type === "in" ? "bg-olive" : "bg-red-800";
   const rows = all ? data.rows : data.rows.slice(0, TOP);
   const d = data.total - data.avgTotal;
   const hasHist = data.histMonths.length > 0;
   return (
-    <div className="border border-fog p-4">
-      <p className="kicker !text-[0.62rem]">{t[type === "in" ? "fin.ie.income" : "fin.ie.expense"]}</p>
-      <p className={`mt-1 font-display text-2xl font-black tabular-nums ${tone}`}><Roll>{money(data.total)}</Roll></p>
+    <div className="border border-fog p-4 max-md:rounded-2xl">
+      <p className="text-sm font-semibold">{t[type === "in" ? "fin.ie.income" : "fin.ie.expense"]}</p>
+      <p className="mt-1 font-display text-2xl font-semibold tabular-nums"><Roll>{money(data.total)}</Roll></p>
       {hasHist && data.avgTotal > 0 && (
         <p className="mt-0.5 text-xs text-umber">
           {t["fin.ie.vsAvgTotal"].replace("{x}", money(Math.round(data.avgTotal)))} ·{" "}
           <span className={Math.abs(d) < data.avgTotal * 0.01 ? "" : good(d) ? "text-olive" : "text-red-800"}>
-            {d >= 0 ? "+" : "−"}{money(Math.abs(Math.round(d)))} ({d >= 0 ? "+" : ""}{pct.format(d / data.avgTotal)})
+            {d >= 0 ? "+" : "−"}{money(Math.abs(Math.round(d)))} ({d >= 0 ? "+" : "−"}{pct.format(Math.abs(d / data.avgTotal))})
           </span>
         </p>
       )}
@@ -105,8 +103,8 @@ function Panel({ type, data, t, money, pct, monthLabel }: { type: "in" | "out"; 
       ) : (
         <>
           <div className="mt-3 flex justify-end gap-3 text-[11px] text-umber">
-            <span className="w-24 text-right">{hasHist ? t["fin.ie.vsAvg"].replace("{n}", String(data.histMonths.length)) : ""}</span>
-            <span className="w-[4.5rem] text-right">{t["fin.ie.trend"].replace("{n}", String(data.trendMonths.length))}</span>
+            <span className="w-24 whitespace-nowrap text-right">{hasHist ? t["fin.ie.vsAvg"].replace("{n}", String(data.histMonths.length)) : ""}</span>
+            <span className="w-22 whitespace-nowrap text-right">{t["fin.ie.trend"].replace("{n}", String(data.trendMonths.length))}</span>
           </div>
           <ul className="mt-1">
             {rows.map((r) => (
@@ -116,12 +114,12 @@ function Panel({ type, data, t, money, pct, monthLabel }: { type: "in" | "out"; 
                   <span className={`shrink-0 tabular-nums font-semibold ${r.amount ? "" : "text-umber"}`}>{money(r.amount)}</span>
                 </div>
                 <div className="mt-1.5 flex items-center gap-3">
-                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-fog" title={pct.format(r.share)}>
-                    <div className={`h-full ${fill}`} style={{ width: `${r.share * 100}%` }} />
+                  <div className="h-1 flex-1 overflow-hidden rounded-full bg-fog" title={pct.format(r.share)}>
+                    <div className="h-full bg-umber" style={{ width: `${r.share * 100}%` }} />
                   </div>
                   <span className="w-9 text-right text-xs tabular-nums text-umber">{pct.format(r.share)}</span>
                   <span className="w-24 text-right">{hasHist && <Delta r={r} good={good} t={t} money={money} pct={pct} />}</span>
-                  <Spark series={r.series} months={data.trendMonths} fill={fill} money={money} monthLabel={monthLabel} label={t["fin.ie.trend"].replace("{n}", String(data.trendMonths.length))} />
+                  <Spark series={r.series} months={data.trendMonths} money={money} monthLabel={monthLabel} label={t["fin.ie.trend"].replace("{n}", String(data.trendMonths.length))} />
                 </div>
               </li>
             ))}
@@ -140,7 +138,7 @@ function Panel({ type, data, t, money, pct, monthLabel }: { type: "in" | "out"; 
 /** perubahan terhadap rata-rata: ▲/▼ persen (warna = baik/buruk), "Baru" bila belum ada riwayat, ≈ bila < 1% */
 function Delta({ r, good, t, money, pct }: { r: CatRow; good: (d: number) => boolean; t: Record<DictKey, string>; money: (n: number) => string; pct: Intl.NumberFormat }) {
   const tip = t["fin.ie.avgTip"].replace("{x}", money(Math.round(r.avg)));
-  if (r.deltaPct == null) return <span className="rounded bg-brass/15 px-1.5 py-0.5 text-[11px] font-semibold text-link">{t["fin.ie.new"]}</span>;
+  if (r.deltaPct == null) return <span className="text-xs text-umber">{t["fin.ie.new"]}</span>;
   if (Math.abs(r.deltaPct) < 0.01) return <span title={tip} className="text-xs text-umber">≈ {pct.format(0)}</span>;
   return (
     <span title={tip} className={`text-xs font-semibold tabular-nums ${good(r.delta) ? "text-olive" : "text-red-800"}`}>
@@ -149,16 +147,16 @@ function Delta({ r, good, t, money, pct }: { r: CatRow; good: (d: number) => boo
   );
 }
 
-/** tren mini: satu batang per bulan, bulan terpilih (paling kanan) berwarna */
-function Spark({ series, months, fill, money, monthLabel, label }: { series: number[]; months: string[]; fill: string; money: (n: number) => string; monthLabel: (ym: string) => string; label: string }) {
+/** tren mini: satu batang per bulan, bulan terpilih (paling kanan) lebih tegas */
+function Spark({ series, months, money, monthLabel, label }: { series: number[]; months: string[]; money: (n: number) => string; monthLabel: (ym: string) => string; label: string }) {
   const max = Math.max(...series, 1);
   return (
-    <div role="img" aria-label={`${label}: ${series.map((v, i) => `${monthLabel(months[i])} ${money(v)}`).join(", ")}`} className="flex h-5 w-[4.5rem] shrink-0 items-end gap-[3px]">
+    <div role="img" aria-label={`${label}: ${series.map((v, i) => `${monthLabel(months[i])} ${money(v)}`).join(", ")}`} className="flex h-5 w-22 shrink-0 items-end gap-1">
       {series.map((v, i) => (
         <div
           key={months[i]}
           title={`${monthLabel(months[i])}: ${money(v)}`}
-          className={`flex-1 rounded-[1px] ${i === series.length - 1 ? fill : "bg-umber/35"}`}
+          className={`flex-1 rounded-[1px] ${i === series.length - 1 ? "bg-umber" : "bg-umber/35"}`}
           style={{ height: v > 0 ? `${Math.max(8, (v / max) * 100)}%` : "2px", opacity: v > 0 ? 1 : 0.5 }}
         />
       ))}

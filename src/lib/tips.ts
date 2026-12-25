@@ -191,7 +191,7 @@ export function buildTips(x: TipInput): Tip[] {
 
   // 8) APRESIASI: tagihan utang bulan ini sudah lunas semua · pengeluaran jauh di bawah laju anggaran
   if (o.hasDebtBills && o.billsLeft === 0) {
-    tips.push({ id: `allpaid:${ym}`, level: "good", text: L("All of this month's debt bills are paid. Nice work!", "Semua tagihan utang bulan ini sudah lunas. Mantap!") });
+    tips.push({ id: `allpaid:${ym}`, level: "good", text: L("All of this month's debt bills are paid.", "Semua tagihan utang bulan ini sudah lunas.") });
   }
   const budgetOut = outLines.reduce((s, l) => s + l.qty * l.price, 0);
   const day = Number(today.slice(8, 10));
@@ -201,7 +201,7 @@ export function buildTips(x: TipInput): Tip[] {
     if (spent < pace - 0.15) {
       tips.push({
         id: `pace:${ym}`, level: "good",
-        text: L(`You have used ${Math.round(spent * 100)}% of your budget with ${Math.round(pace * 100)}% of the month gone. Keep it up!`, `Pengeluaranmu baru ${Math.round(spent * 100)}% dari anggaran, padahal bulan sudah berjalan ${Math.round(pace * 100)}%. Pertahankan!`),
+        text: L(`You have used ${Math.round(spent * 100)}% of your budget with ${Math.round(pace * 100)}% of the month gone.`, `Pengeluaranmu baru ${Math.round(spent * 100)}% dari anggaran, padahal bulan sudah berjalan ${Math.round(pace * 100)}%.`),
       });
     }
   }

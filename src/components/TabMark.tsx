@@ -21,6 +21,7 @@ export function TabMark({ group, line, lineOnPhone, tone = line ? "bg-brass" : "
     const el = ref.current;
     if (!el) return;
     const from = last.get(group);
+    el.getAnimations().forEach((x) => x.cancel()); // StrictMode menjalankan efek ini dua kali: ukur letak tujuan, bukan letak di tengah gerakan
     const to = boxOf(el);
     if (from && from.width > 0 && to.width > 0 && !motionReduced()) {
       el.animate(

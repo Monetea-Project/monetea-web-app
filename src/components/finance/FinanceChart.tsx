@@ -1,8 +1,9 @@
+import { DateField } from "@/components/Picker";
 import { Roll } from "../Roll";
 import { TabMark } from "../TabMark";
 import { useEffect, useId, useRef, useState, type RefObject } from "react";
 import { useLang } from "@/components/i18n/lang-context";
-import { DetailRow, HoverDetail } from "@/components/finance/HoverDetail";
+import { DetailRow, HoverDetail, usePhone } from "@/components/finance/HoverDetail";
 import { T } from "@/components/i18n/LangProvider";
 import { balanceCandles, shiftYm, type BalanceCandle, type FinanceTx } from "@/lib/finance";
 import { DICT, LANG_HTML } from "@/lib/i18n";
@@ -190,17 +191,17 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
   const tNet = tIn - tOut;
   const ratio = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 });
   const pctFmt = (x: number) => new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 1 }).format(x);
-  const chip = "rounded-md bg-fog/50 px-2.5 py-1 text-xs text-umber";
+  const chip = "text-sm text-umber";
 
   return (
     <section>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-fog pb-2 max-md:mb-2 max-md:gap-y-1.5">
       <div>
-        <h2 className="type-title-lg font-display">{L(title)}</h2>
+        <h2 className="font-display text-xl font-semibold">{L(title)}</h2>
         <p className="mt-0.5 text-xs text-umber max-md:hidden">{L(kindName)}</p>
       </div>
-      <div className="flex flex-wrap gap-2 max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-0">
-        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-center max-md:rounded-none max-md:border-r max-md:border-fog max-md:bg-transparent max-md:p-0`}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums max-md:text-lg max-md:font-bold ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}><HoverDetail title={L({ en: "Difference", id: "Selisih" })} detail={
+      <div className="flex flex-wrap gap-x-5 gap-y-1 max-md:grid max-md:w-full max-md:grid-cols-2 max-md:gap-0">
+        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-center max-md:rounded-none max-md:border-r max-md:border-fog max-md:bg-transparent max-md:p-0`}>{L({ en: "Difference", id: "Selisih" })} <b className={`font-semibold tabular-nums max-md:text-lg max-md:font-semibold ${tNet > 0 ? "text-olive" : tNet < 0 ? "text-red-800" : "text-ink"}`}><HoverDetail title={L({ en: "Difference", id: "Selisih" })} detail={
           <>
             <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Total over", id: "Total selama" })} {rangeLabel}</span>
             <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />
@@ -208,7 +209,7 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
             <DetailRow strong label={L({ en: "Difference", id: "Selisih" })} value={`${tNet > 0 ? "+" : tNet < 0 ? "−" : ""}${money.format(Math.abs(tNet))}`} />
           </>
         }>{tNet > 0 ? "+" : tNet < 0 ? "−" : ""}{money.format(Math.abs(tNet))}</HoverDetail></b></span>
-        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-center max-md:bg-transparent max-md:p-0`}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink max-md:whitespace-nowrap max-md:text-lg max-md:font-bold"><HoverDetail title={L({ en: "Ratio", id: "Rasio" })} detail={
+        <span className={`${chip} max-md:flex max-md:flex-col max-md:items-center max-md:bg-transparent max-md:p-0`}>{L({ en: "Ratio", id: "Rasio" })} <b className="font-semibold tabular-nums text-ink max-md:whitespace-nowrap max-md:text-lg max-md:font-semibold"><HoverDetail title={L({ en: "Ratio", id: "Rasio" })} detail={
           <>
             <span className="mb-1 block text-[0.68rem] text-umber">{L({ en: "Income ÷ expenses, total over", id: "Pemasukan ÷ pengeluaran, total selama" })} {rangeLabel}</span>
             <DetailRow label={L({ en: "Income", id: "Pemasukan" })} value={money.format(tIn)} />
@@ -275,11 +276,11 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
         <div className="mb-3 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 px-1 pt-1 text-sm">
           <label className="flex items-center gap-2">
             <span className="text-umber">{L({ en: "From", id: "Dari" })}</span>
-            <input type="month" className="field !w-auto !py-1" value={rawCustom.from} max={rawCustom.to} onChange={(e) => YM.test(e.target.value) && setCustom({ ...rawCustom, from: e.target.value })} />
+            <DateField type="month" required className="field !w-auto !py-1" value={rawCustom.from} max={rawCustom.to} onChange={(e) => YM.test(e.target.value) && setCustom({ ...rawCustom, from: e.target.value })} />
           </label>
           <label className="flex items-center gap-2">
             <span className="text-umber">{L({ en: "To", id: "Sampai" })}</span>
-            <input type="month" className="field !w-auto !py-1" value={rawCustom.to} min={rawCustom.from} onChange={(e) => YM.test(e.target.value) && setCustom({ ...rawCustom, to: e.target.value })} />
+            <DateField type="month" required className="field !w-auto !py-1" value={rawCustom.to} min={rawCustom.from} onChange={(e) => YM.test(e.target.value) && setCustom({ ...rawCustom, to: e.target.value })} />
           </label>
           <span className="text-xs text-umber">
             {fine
@@ -305,6 +306,10 @@ export function FinanceChart({ txs, month }: { txs: FinanceTx[]; /** bulan terpi
     </section>
   );
 }
+
+/** HP: viewBox selebar layar supaya tulisan tidak ikut mengecil; label sumbu diselang, dihitung dari yang terakhir. */
+const PHONE_W = 380;
+const phoneLabel = (i: number, n: number, slot: number) => (n - 1 - i) % Math.ceil(38 / slot) === 0;
 
 type ViewProps = { candles: BalanceCandle[]; periods: Period[]; empty: boolean; ariaLabel: string };
 
@@ -364,6 +369,7 @@ function smoothPath(pts: (readonly [number, number])[]) {
 
 type Pair = { income: number; expense: number };
 const ZERO: Pair = { income: 0, expense: 0 };
+const EASE_OUT = "cubic-bezier(0.33, 1, 0.68, 1)"; // melambat halus di akhir
 const easeOut = (t: number) => 1 - (1 - t) ** 3;
 
 /**
@@ -424,12 +430,15 @@ function useGrowValues(target: Pair[], box: RefObject<HTMLElement | null>) {
 function LineView({ candles, periods, empty, ariaLabel, area = false, shade = false, fit = false }: ViewProps & { area?: boolean; /** gradasi di bawah kedua garis (diagram Garis) */ shade?: boolean; /** sumbu menempel ke puncak (hitungan harian) */ fit?: boolean }) {
   const { L, compact, money } = useFmt();
   const { pos: INCOME, neg: EXPENSE } = useSignal();
-  const [hover, setHover] = useState<number | null>(null);
+  // `at` tetap menyimpan titik terakhir supaya tooltip bisa memudar keluar di tempatnya; `glide` = pindah dari titik lain, bukan baru muncul
+  const [tip, setTip] = useState({ at: 0, on: false, glide: false });
+  const setHover = (i: number | null) => setTip((t) => (i == null ? { ...t, on: false } : { at: i, on: true, glide: t.on }));
   const gradId = `fin-area-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const boxRef = useRef<HTMLDivElement>(null);
   // nilai yang digambar (beranimasi); skala sumbu & tooltip tetap pakai angka asli
   const shown = useGrowValues(candles, boxRef);
-  const W = 1000, H = 280, PAD_L = 64, PAD_B = 34, PAD_T = 14;
+  const phone = usePhone();
+  const W = phone ? PHONE_W : 1000, H = phone ? 240 : 280, PAD_L = phone ? 44 : 64, PAD_B = 34, PAD_T = 14;
   const peak = Math.max(...candles.flatMap((p) => [p.income, p.expense]), 0);
   const { max, ticks } = fit ? fitAxis(peak) : niceAxis(peak);
   const innerH = H - PAD_B - PAD_T;
@@ -439,25 +448,28 @@ function LineView({ candles, periods, empty, ariaLabel, area = false, shade = fa
   const pts = (k: "income" | "expense") => shown.map((p, i) => [xOf(i), yOf(p[k])] as const);
   const dense = candles.length > 12;
   const sparse = candles.length <= ALL_LABELS_MAX;
-  const h = hover != null && hover < candles.length ? hover : null;
-  const hp = h != null ? candles[h] : null;
+  const at = Math.min(tip.at, candles.length - 1);
+  const h = tip.on ? at : null;
+  const hp = candles[at];
+  const fade = { opacity: tip.on ? 1 : 0, transition: `opacity 180ms ${EASE_OUT}` };
+  const move = (transform: string) => ({ transform, transition: tip.glide ? `transform 320ms ${EASE_OUT}` : "none" });
   // tooltip di kanan garis; di seperempat kanan diagram pindah ke kiri supaya tidak terpotong
-  const flip = h != null && xOf(h) > W * 0.72;
-  const net = hp ? hp.income - hp.expense : 0;
+  const flip = xOf(at) > W * 0.72;
+  const net = hp.income - hp.expense;
 
   return (
-    <div ref={boxRef} className="relative" onMouseLeave={() => setHover(null)}>
+    <div ref={boxRef} className="relative overflow-x-clip" onMouseLeave={() => setHover(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={ariaLabel}>
         {ticks.map((v, k) => {
           const y = yOf(v);
           return (
             <g key={k}>
               <line x1={PAD_L} x2={W} y1={y} y2={y} stroke="currentColor" strokeOpacity={0.14} strokeDasharray="4 5" />
-              <text x={PAD_L - 10} y={y + 4} textAnchor="end" fontSize={12} fill="currentColor" opacity={0.6}>{compact.format(v)}</text>
+              <text x={PAD_L - 10} y={y + 4} textAnchor="end" fontSize={phone ? 11 : 12} fill="currentColor" opacity={0.6}>{compact.format(v)}</text>
             </g>
           );
         })}
-        {h != null && <line x1={xOf(h)} x2={xOf(h)} y1={PAD_T} y2={H - PAD_B} stroke="currentColor" strokeOpacity={0.45} />}
+        <g style={fade}><line x1={0} x2={0} y1={PAD_T} y2={H - PAD_B} stroke="currentColor" strokeOpacity={0.45} style={move(`translateX(${xOf(at)}px)`)} /></g>
         {area && (
           <defs>
             <linearGradient id={gradId} x1="0" x2="0" y1="0" y2="1">
@@ -497,16 +509,16 @@ function LineView({ candles, periods, empty, ariaLabel, area = false, shade = fa
             strokeLinecap="round"
           />
         ))}
-        {hp && h != null && (
-          <g>
-            <circle cx={xOf(h)} cy={yOf(shown[h].expense)} r={5.5} className="fill-paper" stroke={EXPENSE} strokeWidth={2.5} />
-            <circle cx={xOf(h)} cy={yOf(shown[h].income)} r={11} fill={INCOME} fillOpacity={0.15} />
-            <circle cx={xOf(h)} cy={yOf(shown[h].income)} r={6.5} className="fill-paper" stroke={INCOME} strokeWidth={3} />
+        <g style={fade}>
+          <circle r={5.5} className="fill-paper" stroke={EXPENSE} strokeWidth={2.5} style={move(`translate(${xOf(at)}px, ${yOf(shown[at].expense)}px)`)} />
+          <g style={move(`translate(${xOf(at)}px, ${yOf(shown[at].income)}px)`)}>
+            <circle r={11} fill={INCOME} fillOpacity={0.15} />
+            <circle r={6.5} className="fill-paper" stroke={INCOME} strokeWidth={3} />
           </g>
-        )}
+        </g>
         {periods.map((p, i) =>
-          sparse || p.tick || h === i ? (
-            <text key={p.key} x={xOf(i)} y={H - 10} textAnchor={sparse ? "middle" : i === 0 ? "start" : "middle"} fontSize={dense ? 11 : 13} fontWeight={h === i ? 700 : 500} fill="currentColor" opacity={h === i ? 1 : 0.7}>{p.label}</text>
+          (sparse ? !phone || phoneLabel(i, candles.length, slot) : p.tick) || (h === i && !phone) ? (
+            <text key={p.key} x={xOf(i)} y={H - 10} textAnchor={sparse ? "middle" : i === 0 ? "start" : "middle"} fontSize={dense || phone ? 11 : 13} fontWeight={h === i ? 700 : 500} fill="currentColor" opacity={h === i ? 1 : 0.7}>{p.label}</text>
           ) : null,
         )}
         {/* area hover per periode — juga bisa difokus dengan Tab (pembaca layar membaca nilainya) */}
@@ -527,19 +539,22 @@ function LineView({ candles, periods, empty, ariaLabel, area = false, shade = fa
           />
         ))}
       </svg>
-      {hp && h != null && (
+      {/* tiga lapis: letak di diagram · sisi kiri/kanan garis · muncul-hilang */}
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 top-1 z-10" style={move(`translateX(${(xOf(at) / W) * 100}%)`)}>
+      <div className="w-max" style={move(flip ? "translateX(calc(-100% - 14px))" : "translateX(14px)")}>
         <div
-          role="presentation"
-          className="pointer-events-none absolute top-1 z-10 min-w-52 rounded-lg border border-white/10 bg-[#18181b] px-3 py-2.5 text-xs text-zinc-200 shadow-xl"
-          style={{ left: `calc(${(xOf(h) / W) * 100}% ${flip ? "- 14px" : "+ 14px"})`, transform: flip ? "translateX(-100%)" : undefined }}
+          data-chart-tip
+          className="min-w-52 rounded-lg border border-white/10 bg-[#18181b] px-3 py-2.5 text-xs text-zinc-200 shadow-xl"
+          style={{ opacity: tip.on ? 1 : 0, transform: tip.on ? "none" : "translateY(6px) scale(0.97)", transition: `opacity 180ms ${EASE_OUT}, transform 260ms ${EASE_OUT}` }}
         >
-          <p className="mb-2 text-[11px] text-zinc-400">{periods[h].full}</p>
+          <p className="mb-2 text-[11px] text-zinc-400">{periods[at].full}</p>
           <p className="flex justify-between gap-5"><span className="flex items-center gap-2"><i className="inline-block h-3 w-[3px] rounded-sm" style={{ background: INCOME }} />{L({ en: "Income", id: "Pemasukan" })}</span><b className="font-semibold tabular-nums text-white">{money.format(hp.income)}</b></p>
           <p className="mt-1 flex justify-between gap-5"><span className="flex items-center gap-2"><i className="inline-block h-3 w-[3px] rounded-sm" style={{ background: EXPENSE }} />{L({ en: "Expenses", id: "Pengeluaran" })}</span><b className="font-semibold tabular-nums text-white">{money.format(hp.expense)}</b></p>
           <hr className="my-2 border-white/10" />
           <p className="flex justify-between gap-5"><span className="text-zinc-400">{L({ en: "Difference", id: "Selisih" })}</span><b className={`font-semibold tabular-nums ${net > 0 ? "text-emerald-400" : net < 0 ? "text-rose-400" : "text-white"}`}>{net > 0 ? "+" : net < 0 ? "−" : ""}{money.format(Math.abs(net))}</b></p>
         </div>
-      )}
+      </div>
+      </div>
       {empty && <EmptyNote W={W} H={H} left={PAD_L} top={PAD_T} bottom={H - PAD_B} />}
     </div>
   );
@@ -550,9 +565,10 @@ function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
   const { lang, L, compact, money } = useFmt();
   const { pos: INCOME, neg: EXPENSE } = useSignal();
   // dua panel: atas = lilin saldo, bawah = batang pemasukan/pengeluaran; label bulan/tahun di paling bawah
-  const W = 1000, H = 360, PAD_L = 64;
-  const P_TOP = 28, P_BOT = 246; // panel lilin
-  const V_TOP = 262, V_BOT = 320; // panel volume
+  const phone = usePhone();
+  const W = phone ? PHONE_W : 1000, H = phone ? 300 : 360, PAD_L = phone ? 44 : 64;
+  const P_TOP = 28, P_BOT = phone ? 196 : 246; // panel lilin
+  const V_TOP = P_BOT + 16, V_BOT = H - 40; // panel volume
   const LABEL_Y = H - 12;
 
   // skala saldo: rentang low..high semua lilin + 8% ruang; datar/kosong → diberi ruang bawaan supaya sumbu tetap rapi
@@ -571,7 +587,8 @@ function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
   const bodyW = Math.min(slot * 0.55, 44);
   const barW = Math.min(slot * 0.26, 20);
   const dense = candles.length > 6;
-  const showLabels = candles.length <= LABEL_MAX;
+  // HP: lebih dari 6 lilin → hanya nilai terakhir yang ditulis
+  const showLabel = (i: number) => candles.length <= (phone ? 6 : LABEL_MAX) || (phone && i === candles.length - 1);
   const cx = (i: number) => PAD_L + slot * i + slot / 2;
 
   const tip = (c: BalanceCandle, p: Period) =>
@@ -594,7 +611,7 @@ function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
             return (
               <g key={i}>
                 <line x1={PAD_L} x2={W} y1={y} y2={y} stroke="currentColor" strokeOpacity={0.14} strokeDasharray="4 5" />
-                <text x={PAD_L - 8} y={y + 4} textAnchor="end" fontSize={12} fill="currentColor" opacity={0.7}>{compact.format(v)}</text>
+                <text x={PAD_L - 8} y={y + 4} textAnchor="end" fontSize={phone ? 11 : 12} fill="currentColor" opacity={0.7}>{compact.format(v)}</text>
               </g>
             );
           })}
@@ -614,11 +631,11 @@ function CandleView({ candles, periods, empty, ariaLabel }: ViewProps) {
               <g key={c.key}>
                 <line x1={x} x2={x} y1={yOf(c.high)} y2={yOf(c.low)} stroke={col} strokeWidth={slot < 4 ? 1 : 1.5} />
                 <rect x={x - bodyW / 2} y={yTop} width={bodyW} height={bodyH} rx={1.5} fill={col} />
-                {showLabels && <text x={x} y={yOf(c.high) - 8} textAnchor="middle" fontSize={dense ? 11 : 12} fill="currentColor">{compact.format(c.close)}</text>}
+                {showLabel(i) && <text x={x} y={yOf(c.high) - 8} textAnchor={phone && i === candles.length - 1 && candles.length > 6 ? "end" : "middle"} fontSize={dense ? 11 : 12} fill="currentColor">{compact.format(c.close)}</text>}
                 {hIn > 0 && <rect x={x - barW - 1} y={V_BOT - hIn} width={barW} height={hIn} rx={1} fill={INCOME} opacity={0.75} />}
                 {hOut > 0 && <rect x={x + 1} y={V_BOT - hOut} width={barW} height={hOut} rx={1} fill={EXPENSE} opacity={0.75} />}
-                {(candles.length <= ALL_LABELS_MAX || periods[i].tick) && (
-                  <text x={x} y={LABEL_Y} textAnchor={candles.length > ALL_LABELS_MAX && i === 0 ? "start" : "middle"} fontSize={dense ? 11 : 13} fontWeight={600} fill="currentColor">{periods[i].label}</text>
+                {(candles.length <= ALL_LABELS_MAX ? !phone || phoneLabel(i, candles.length, slot) : periods[i].tick) && (
+                  <text x={x} y={LABEL_Y} textAnchor={candles.length > ALL_LABELS_MAX && i === 0 ? "start" : "middle"} fontSize={dense || phone ? 11 : 13} fontWeight={500} fill="currentColor">{periods[i].label}</text>
                 )}
                 {/* area sorot selebar slot: arahkan kursor → rincian OHLC + pemasukan/pengeluaran */}
                 <rect x={x - slot / 2} y={P_TOP - 20} width={slot} height={V_BOT - P_TOP + 20} fill="currentColor" className="opacity-0 transition-opacity duration-100 hover:opacity-[0.06]">

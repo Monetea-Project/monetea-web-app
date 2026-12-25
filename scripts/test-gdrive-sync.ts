@@ -8,6 +8,7 @@ import { createVault, vaultDir as realVaultDir, vaultState, writeGDrive } from "
 import { runConnTest } from "../src/lib/drive-checks.ts";
 import { explainDriveError, networkError } from "../src/lib/drive-error.ts";
 import { driveFix } from "../src/lib/drive-fix.ts";
+import { CHANGED_MEANWHILE } from "../src/lib/sync.ts";
 
 let pass = 0, fail = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -331,6 +332,34 @@ check("ambil vault: langsung tertaut (sudah sinkron)", (await gdriveSyncStatus()
 let dupErr = "";
 try { await gdriveImportRemote(tv!.folderId, "Testing", path.join(tmp, "laptop2")); } catch (e) { dupErr = e instanceof Error ? e.message : String(e); }
 check("ambil vault ke folder yang sudah berisi → ditolak (tidak menimpa)", dupErr.includes("tidak kosong"), dupErr);
+
+// 16) catatan yang disimpan SELAMA proses berjalan tidak boleh hilang
+/** Jalankan `fn` dengan satu simpan lokal terselip tepat setelah unggahan pertama yang cocok. */
+const during = async (match: (body: Buffer) => boolean, edit: () => void, fn: () => Promise<unknown>): Promise<string> => {
+  const base = globalThis.fetch;
+  let hit = false;
+  globalThis.fetch = (async (u: RequestInfo | URL, i?: RequestInit) => {
+    const res = await base(u, i);
+    if (!hit && String(u).includes("/upload/") && match(Buffer.from(i!.body as Buffer))) { hit = true; edit(); }
+    return res;
+  }) as typeof fetch;
+  try { await fn(); return hit ? "" : "TIDAK TERSELIP"; } catch (e) { return e instanceof Error ? e.message : String(e); } finally { globalThis.fetch = base; }
+};
+await gdriveSync(undefined, "push");
+writeFileSync(fin(), tx(11));
+let mid = await during((b) => b.includes('"t10"'), () => writeFileSync(fin(), tx(12)), () => gdriveSync());
+check("disimpan saat Push: tetap terhitung belum terkirim", mid === "" && localTx() === 12 && (await gdriveSyncStatus()).state === "local", mid + (await gdriveSyncStatus()).state);
+await gdriveSync();
+check("Sinkronisasi berikutnya mengirimnya", driveTx() === 12 && (await gdriveSyncStatus()).state === "synced");
+const finHere = () => live().find((f) => f.id === driveFin().id)!;
+finHere().content = Buffer.from(tx(3));
+finHere().appProperties = { dataRev: "rev-hp-baru", device: "hp" };
+mid = await during(() => true, () => writeFileSync(fin(), tx(13)), () => gdriveSync());
+check("disimpan saat Pull: Pull batal, catatan tetap ada", mid === CHANGED_MEANWHILE && localTx() === 13, `${mid} lokal=${localTx()}`);
+check("setelah Pull batal: konflik, pengguna memilih", (await gdriveSyncStatus()).state === "conflict");
+const bk = (await gdriveBackups())[0];
+mid = await during(() => true, () => writeFileSync(fin(), tx(14)), () => gdriveBackupRestore(bk.id));
+check("disimpan saat Pulihkan: batal, catatan tetap ada", mid === CHANGED_MEANWHILE && localTx() === 14, `${mid} lokal=${localTx()}`);
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

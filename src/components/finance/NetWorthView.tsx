@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { DictKey } from "@/lib/i18n";
+import { LANG_HTML, type DictKey } from "@/lib/i18n";
+import { useLang } from "@/components/i18n/lang-context";
 import type { NwChange } from "@/lib/finance-networth";
 import { DetailRow, HoverDetail } from "./HoverDetail";
 
@@ -10,8 +11,11 @@ type LinePt = { key: string; v: number | null; faded?: boolean; detail: ReactNod
 /**
  * Grafik garis sederhana: sumbu-x = kolom sama lebar, sumbu-y = rentang nilai (+ruang 12%), garis nol putus-putus bila
  * rentangnya melewati nol. Titik hijau/merah per tanda nilai; hover/tap kolom untuk rinciannya. Nilai null = garis terputus.
+ * Angka tertinggi & terendah ada di tepi kiri, di luar jalur garis.
  */
-function LineTrend({ pts, h, money }: { pts: LinePt[]; h: number; money: (n: number) => string }) {
+function LineTrend({ pts, labels, h }: { pts: LinePt[]; labels: string[]; h: number }) {
+  const { lang } = useLang();
+  const compact = new Intl.NumberFormat(LANG_HTML[lang] === "en" ? "en-GB" : LANG_HTML[lang], { notation: "compact", maximumFractionDigits: 1 });
   const vals = pts.flatMap((x) => (x.v === null ? [] : [x.v]));
   if (!vals.length) return null;
   const min = Math.min(...vals), max = Math.max(...vals);
@@ -26,9 +30,13 @@ function LineTrend({ pts, h, money }: { pts: LinePt[]; h: number; money: (n: num
     pen = true;
   });
   return (
+    <div className="pl-12">
     <div className="relative" style={{ height: h }}>
-      <span className="pointer-events-none absolute left-0 top-0 text-[10px] tabular-nums text-umber">{money(max)}</span>
-      {min !== max && <span className="pointer-events-none absolute bottom-0 left-0 text-[10px] tabular-nums text-umber">{money(min)}</span>}
+      {(min === max ? [max] : [max, min]).map((v) => (
+        <span key={v} aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-fog/60" style={{ top: `${y(v)}%` }}>
+          <span className="absolute right-full -translate-y-1/2 whitespace-nowrap pr-2 text-[11px] tabular-nums text-umber">{compact.format(v)}</span>
+        </span>
+      ))}
       <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
         {lo < 0 && hi > 0 && <line x1={0} x2={100} y1={y(0)} y2={y(0)} stroke="currentColor" className="text-umber/50" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />}
         <path d={d} fill="none" stroke="currentColor" className="text-olive" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
@@ -38,7 +46,7 @@ function LineTrend({ pts, h, money }: { pts: LinePt[]; h: number; money: (n: num
           <div key={p.key} className="relative min-w-0 flex-1">
             {p.v !== null && (
               <>
-                <HoverDetail bare align={i < pts.length / 2 ? "left" : "right"} detail={p.detail}>
+                <HoverDetail bare detail={p.detail}>
                   <span className="block rounded-sm hover:bg-fog/20" style={{ height: h }} />
                 </HoverDetail>
                 <span
@@ -48,6 +56,13 @@ function LineTrend({ pts, h, money }: { pts: LinePt[]; h: number; money: (n: num
               </>
             )}
           </div>
+        ))}
+      </div>
+    </div>
+      {/* HP: label selang-seling, dihitung dari yang terakhir */}
+      <div className="mt-1 flex">
+        {pts.map((p, i) => (
+          <span key={p.key} className={`flex min-w-0 flex-1 justify-center whitespace-nowrap text-[11px] ${p.v === null ? "text-umber/50" : "text-umber"} ${(pts.length - 1 - i) % 2 ? "max-md:invisible" : ""}`}>{labels[i]}</span>
         ))}
       </div>
     </div>
@@ -186,37 +201,23 @@ export function NetWorthView(p: {
   ];
 
   return (
-    <>
+    <div className="@container">
       <p className="text-xs text-umber">{t["fin.nw.equity"]}</p>
 
       {/* 1. dua grafik garis berdampingan: 12 bulan · 10 tahun (angka lengkap di tooltip) */}
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <section className="border border-fog p-4">
-          <h3 className="kicker !text-[0.62rem]">{t["fin.nw.trend"]}</h3>
+      <div className="mt-4 grid gap-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+          <h2 className="text-sm font-semibold">{t["fin.nw.trend"]}</h2>
           <div className="mt-3">
-            <LineTrend pts={monthPts} h={110} money={money} />
-          </div>
-          <div className="mt-1 flex">
-            {p.trend.map((x, i) => (
-              <span key={x.m} className={`min-w-0 flex-1 truncate text-center text-[10px] ${x.a === null ? "text-umber/50" : "text-umber"}`}>
-                {p.monthShort(x.m)}{i === 0 || x.m.endsWith("-01") ? ` ${x.m.slice(2, 4)}` : ""}
-              </span>
-            ))}
+            <LineTrend pts={monthPts} labels={p.trend.map((x, i) => p.monthShort(x.m) + (i === 0 || x.m.endsWith("-01") ? ` ${x.m.slice(2, 4)}` : ""))} h={180} />
           </div>
           <p className="mt-2 text-xs text-umber">{t["fin.nw.trendNote"]}</p>
         </section>
 
-        <section className="border border-fog p-4">
-          <h3 className="kicker !text-[0.62rem]">{t["fin.nw.yearly"]}</h3>
+        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+          <h2 className="text-sm font-semibold">{t["fin.nw.yearly"]}</h2>
           <div className="mt-3">
-            <LineTrend pts={yearPts} h={110} money={money} />
-          </div>
-          <div className="mt-1 flex">
-            {years.map((x) => (
-              <span key={x.y} className={`min-w-0 flex-1 truncate text-center text-[10px] ${x.v === null ? "text-umber/50" : x.d === null ? "text-umber" : tone(x.d)}`}>
-                {x.y}{x.partial ? "*" : ""}
-              </span>
-            ))}
+            <LineTrend pts={yearPts} labels={years.map((x) => x.y + (x.partial ? "*" : ""))} h={180} />
           </div>
           <p className="mt-2 text-xs text-umber">
             {t["fin.nw.yearlyNote"]}{withData === 1 ? ` ${t["fin.nw.yearOne"]}` : ""}
@@ -224,10 +225,10 @@ export function NetWorthView(p: {
         </section>
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+      <div className="mt-4 grid items-start gap-4 @3xl:grid-cols-2">
         {/* 2. laporan perubahan kekayaan bersih (= perubahan ekuitas) */}
-        <section className="border border-fog p-4">
-          <h3 className="kicker !text-[0.62rem]">{t["fin.nw.change"].replace("{month}", p.monthLabel(p.month))}</h3>
+        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+          <h2 className="text-sm font-semibold">{t["fin.nw.change"].replace("{month}", p.monthLabel(p.month))}</h2>
           <dl className="mt-3 text-sm tabular-nums">
             <div className="flex items-baseline justify-between gap-3 py-1">
               <dt>{t["fin.nw.start"]}</dt>
@@ -242,30 +243,26 @@ export function NetWorthView(p: {
                 <dd className={tone(v)}>{detail ? <HoverDetail detail={detail}>{signed(v)}</HoverDetail> : signed(v)}</dd>
               </div>
             ))}
-            <div className="flex items-baseline justify-between gap-3 border-t-2 border-fog py-1.5 font-bold">
+            <div className="flex items-baseline justify-between gap-3 mt-1 border-t-[3px] border-double border-umber pt-2 font-semibold">
               <dt>{t["fin.nw.end"]}</dt>
               <dd className={c.end < 0 ? "text-red-800" : ""}>{money(c.end)}</dd>
             </div>
           </dl>
-          <p className="mt-2 text-xs text-umber">{t["fin.nw.changeNote"].replace("{d}", signed(c.end - c.start))}</p>
         </section>
 
         {/* 3. rasio kesehatan neraca */}
-        <section>
-          <h3 className="kicker !text-[0.62rem] mb-3">{t["fin.nw.ratios"]}</h3>
-          <div className="grid gap-3 sm:grid-cols-2">
+        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+          <h2 className="text-sm font-semibold">{t["fin.nw.ratios"]}</h2>
+          <dl className="mt-2 divide-y divide-fog text-sm">
             {ratios.map((r) => (
-              <div key={r.k} className="border border-fog p-3">
-                <p className="kicker !text-[0.62rem]">{t[r.k]}</p>
-                <p className={`mt-1 font-display text-xl font-black tabular-nums ${r.tone}`}>
-                  <HoverDetail title={t[r.k]} align="left" detail={r.detail}>{r.value}</HoverDetail>
-                </p>
-                <p className="mt-0.5 text-xs text-umber">{r.note}</p>
+              <div key={r.k} className="flex items-baseline justify-between gap-6 py-2">
+                <dt className="min-w-0">{t[r.k]}<span className="block text-xs text-umber">{r.note}</span></dt>
+                <dd className={`shrink-0 text-base font-medium tabular-nums ${r.tone}`}><HoverDetail title={t[r.k]} detail={r.detail}>{r.value}</HoverDetail></dd>
               </div>
             ))}
-          </div>
+          </dl>
         </section>
       </div>
-    </>
+    </div>
   );
 }

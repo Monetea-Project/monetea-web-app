@@ -65,7 +65,7 @@ ATURAN
 
 SETELAH MEMBUAT BERKAS
 Tampilkan juga isi JSON yang sama di chat dalam satu blok kode, supaya pengguna versi web bisa menyalinnya.
-Sebutkan nama berkas dan ringkasan usulan ke pengguna, lalu katakan: "Buka Monetea → File → Backup ke Google Drive → Pull untuk menarik dan menyetujuinya."
+Sebutkan nama berkas dan ringkasan usulan ke pengguna, lalu katakan: "Buka Monetea → Google Drive (ikon awan) → Pull untuk menarik dan menyetujuinya."
 ```
 
 ## Batasan saat ini

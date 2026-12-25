@@ -1,20 +1,24 @@
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
 import { BRAND } from "@/lib/brand";
 import { useTheme } from "@/lib/theme";
+import { moveFrom, rise, spotsOf } from "../../lib/stagger";
+import { isMorphing, isPhone } from "../../lib/unfold";
 
 // Tab BELAJAR (tombol buku di activity bar): pintu masuk ke Panduan & Glosarium.
-//  · Unggulan     — dua kartu besar: Panduan lengkap & Glosarium
+//  · Unggulan     — Panduan (kartu utama) & Glosarium
 //  · Mulai di sini — tutorial singkat (perkiraan menit baca) → langsung ke bagian Panduan; gambar = screenshot Panduan
-//  · Per topik    — kotak ikon per fitur → bagian Panduan yang sesuai
-// Semua tautan memanggil onOpen(tab, idBagian) → FinancePage pindah tab lalu menggulir ke bagian itu.
+//  · Per topik    — baris ikon per fitur → bagian Panduan yang sesuai
+// Semua tautan memanggil onOpen(DocLink) → FinancePage pindah tab lalu menggulir ke bagian itu.
+// data-doc = titik morph ke Panduan · data-part = ikut stagger dan layout animation · data-grid = kolomnya bisa berubah
 
 type Bi = { en: string; id: string };
-export type DocTarget = "guide" | "glossary";
+/** kind = yang berpindah saat halaman tujuan dibuka: gambar tutorial atau judul */
+export type DocLink = { target: "guide" | "glossary"; section?: string; kind: "shot" | "title" };
 
 /** ikon garis sederhana (24×24, stroke = currentColor) */
 const ico = (d: ReactNode) => (
-  <svg aria-hidden viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
+  <svg aria-hidden viewBox="0 0 24 24" width="20" height="20" className="block shrink-0" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{d}</svg>
 );
 const ICONS = {
   book: ico(<><path d="M12 6.5C10.5 5.2 8.3 4.5 5.5 4.5H3v13h2.5c2.8 0 5 .7 6.5 2 1.5-1.3 3.7-2 6.5-2H21v-13h-2.5c-2.8 0-5 .7-6.5 2Z" /><path d="M12 6.5v13" /></>),
@@ -36,28 +40,28 @@ const ICONS = {
 };
 type IconKey = keyof typeof ICONS;
 
-const FEATURED: { target: DocTarget; icon: IconKey; kicker: Bi; title: Bi; body: Bi }[] = [
+const FEATURED: { target: DocLink["target"]; icon: IconKey; wide?: boolean; title: Bi; body: Bi }[] = [
   {
     target: "guide",
     icon: "book",
-    kicker: { en: "Full guide", id: "Panduan lengkap" },
+    wide: true,
     title: { en: `${BRAND} Guide`, id: `Panduan ${BRAND}` },
-    body: { en: "How money flows through the app, and how to record with every feature: General Journal, Monthly Cash Flow, Wealth System, debts, investments, Google Drive and more.", id: "Alur uang di aplikasi dan cara mencatat dengan setiap fitur: Jurnal Umum, Arus Kas Bulanan, Sistem Kekayaan, utang, investasi, Google Drive, dan lainnya." },
+    body: { en: "How money flows through the app, and how to record it with every feature, from the General Journal to Google Drive.", id: "Alur uang di aplikasi dan cara mencatat dengan setiap fitur, dari Jurnal Umum sampai Google Drive." },
   },
   {
     target: "glossary",
     icon: "glossary",
-    kicker: { en: "Terms", id: "Kamus istilah" },
     title: { en: "Glossary", id: "Glosarium" },
-    body: { en: "What every term in the app means — from Opening balance and Unbudgeted to Candlestick.", id: "Arti setiap istilah di aplikasi — dari Saldo awal dan Tidak teranggarkan sampai Candlestick." },
+    body: { en: "What every term in the app means, from Opening balance to Candlestick.", id: "Arti setiap istilah di aplikasi, dari Saldo awal sampai Candlestick." },
   },
 ];
 
-/** tutorial singkat: `shot` = screenshot Panduan (public/guide), `section` = id bagian Panduan, `min` = perkiraan menit baca */
-const STARTERS: { section: string; shot: string; min: number; title: Bi }[] = [
-  { section: "tx-out", shot: "tx-out", min: 3, title: { en: "Record your first transaction", id: "Catat transaksi pertamamu" } },
-  { section: "cf-budget", shot: "cf-budget", min: 4, title: { en: "Plan a monthly budget", id: "Susun anggaran bulanan" } },
-  { section: "tx-pay", shot: "tx-pay", min: 4, title: { en: "Track debts and paylater", id: "Catat utang dan paylater" } },
+/** tutorial singkat: `shot` = screenshot Panduan (public/guide), `section` = id bagian Panduan, `min` = perkiraan menit baca,
+ *  `left` = geseran gambar (2× lebar bingkai) ke bagian yang dibahas: formulir untuk transaksi, awal tabel untuk anggaran */
+const STARTERS: { section: string; shot: string; min: number; left: string; title: Bi }[] = [
+  { section: "tx-out", shot: "tx-out", min: 3, left: "-85%", title: { en: "Record your first transaction", id: "Catat transaksi pertamamu" } },
+  { section: "cf-budget", shot: "cf-budget", min: 4, left: "-7%", title: { en: "Plan a monthly budget", id: "Susun anggaran bulanan" } },
+  { section: "tx-pay", shot: "tx-pay", min: 4, left: "-85%", title: { en: "Track debts and paylater", id: "Catat utang dan paylater" } },
 ];
 
 const TOPICS: { section: string; icon: IconKey; title: Bi }[] = [
@@ -78,38 +82,59 @@ const TOPICS: { section: string; icon: IconKey; title: Bi }[] = [
 ];
 
 const Arrow = () => (
-  <span aria-hidden className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-hover text-umber transition-colors duration-150 group-hover:bg-brass group-hover:text-on-brass">
-    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
-  </span>
+  <svg aria-hidden viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="ml-auto shrink-0 text-umber transition-colors duration-150 group-hover:text-ink"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 );
 
-export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTarget, section?: string) => void }) {
+const CARD = "group border border-fog bg-chrome p-4 text-left transition-colors duration-150 hover:bg-hover max-md:rounded-2xl";
+
+export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (link: DocLink) => void }) {
   const L = (v: Bi) => (lang === "id" ? v.id : v.en);
   const [theme] = useTheme();
   const shot = (id: string) => `${import.meta.env.BASE_URL}guide/${id}-${lang === "id" ? "id" : "en"}-${theme}.webp`;
-  const H2 = "font-display text-2xl font-semibold";
-  const sub = "mt-1 text-sm text-umber";
+  const root = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const el = root.current;
+    if (!el) return;
+    const parts = () => [...el.querySelectorAll<HTMLElement>("[data-part]")];
+    const cols = () => [...el.querySelectorAll("[data-grid]")].map((g) => getComputedStyle(g).gridTemplateColumns.split(" ").length).join();
+    // HP: Shell sudah memunculkan isi halaman berurutan · kembali dari Panduan: morph saja yang bergerak
+    if (!isPhone() && !isMorphing()) rise(parts(), 40, 14);
+    // panel samping dibuka/ditutup → jumlah kolom berubah → kartu bergeser ke tempat barunya
+    let spots = spotsOf(parts()), count = cols();
+    const watch = new ResizeObserver(() => {
+      const now = spotsOf(parts()), next = cols();
+      if (next !== count && !isPhone()) moveFrom(spots, now);
+      spots = now;
+      count = next;
+    });
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const head = (title: Bi, note: Bi) => (
+    <div data-part className="border-b border-fog pb-2">
+      <h2 className="font-display text-xl font-semibold">{L(title)}</h2>
+      <p className="mt-1 text-sm text-umber">{L(note)}</p>
+    </div>
+  );
   return (
-    <div className="mx-auto max-w-5xl pb-12">
-      <h1 className="font-display text-3xl font-semibold">{L({ en: "Learn", id: "Belajar" })}</h1>
-      <p className={sub}>{L({ en: `Guide, glossary and short tutorials for using ${BRAND}.`, id: `Panduan, glosarium, dan tutorial singkat untuk memakai ${BRAND}.` })}</p>
+    <div ref={root} className="@container mx-auto max-w-5xl pb-12">
+      <div data-part className="mt-6 border-b border-fog pb-4">
+        <h1 className="font-display text-3xl font-semibold">{L({ en: "Learn", id: "Belajar" })}</h1>
+        <p className="mt-1 text-sm text-umber">{L({ en: `Guide, glossary and short tutorials for using ${BRAND}`, id: `Panduan, glosarium, dan tutorial singkat untuk memakai ${BRAND}` })}</p>
+      </div>
 
       {/* unggulan */}
-      <section className="mt-10">
-        <h2 className={H2}>{L({ en: "Featured", id: "Unggulan" })}</h2>
-        <p className={sub}>{L({ en: "Start here: everything about recording and reading your money.", id: "Mulai dari sini: semua tentang mencatat dan membaca keuanganmu." })}</p>
-        <div className="mt-4 space-y-3">
+      <section className="mt-8">
+        {head({ en: "Featured", id: "Unggulan" }, { en: "Everything about recording and reading your money", id: "Semua tentang mencatat dan membaca keuanganmu" })}
+        <div data-grid className="mt-4 grid gap-4 @2xl:grid-cols-3">
           {FEATURED.map((f) => (
-            <button key={f.target} type="button" onClick={() => onOpen(f.target)} className="group flex w-full items-center gap-5 border border-fog p-4 text-left transition-colors duration-150 hover:bg-hover">
-              <span aria-hidden className="grid h-24 w-40 shrink-0 place-items-center rounded-md bg-brass/15 text-brass max-sm:hidden">
-                <span className="scale-[1.8]">{ICONS[f.icon]}</span>
+            <button key={f.target} data-part type="button" onClick={() => onOpen({ target: f.target, kind: "title" })} className={`${CARD} flex flex-col ${f.wide ? "@2xl:col-span-2" : ""}`}>
+              <span className="flex w-full items-center gap-3">
+                <span className="text-umber">{ICONS[f.icon]}</span>
+                <span data-doc={`title-${f.target}`} className="font-display text-xl font-semibold">{L(f.title)}</span>
+                <Arrow />
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs text-umber">{L(f.kicker)}</span>
-                <span className="mt-0.5 block font-display text-xl font-semibold">{L(f.title)}</span>
-                <span className="mt-1 block text-sm text-umber">{L(f.body)}</span>
-              </span>
-              <Arrow />
+              <span className="mt-2 block text-pretty text-sm text-umber">{L(f.body)}</span>
             </button>
           ))}
         </div>
@@ -117,17 +142,15 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTa
 
       {/* tutorial singkat */}
       <section className="mt-12">
-        <h2 className={H2}>{L({ en: "Getting started", id: "Mulai di sini" })}</h2>
-        <p className={sub}>{L({ en: "Short tutorials on the basics, a few minutes each.", id: "Tutorial singkat untuk dasar-dasarnya, beberapa menit saja." })}</p>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {head({ en: "Getting started", id: "Mulai di sini" }, { en: "Short tutorials on the basics, a few minutes each", id: "Tutorial singkat untuk dasar-dasarnya, beberapa menit saja" })}
+        <div data-grid className="mt-4 grid gap-4 @lg:grid-cols-2 @3xl:grid-cols-3">
           {STARTERS.map((s) => (
-            <button key={s.section} type="button" onClick={() => onOpen("guide", s.section)} className="group overflow-hidden border border-fog p-3 text-left transition-colors duration-150 hover:bg-hover">
-              <span className="relative block aspect-[16/9] overflow-hidden border border-fog bg-chrome">
-                <img src={shot(s.shot)} alt="" loading="lazy" className="h-full w-full object-cover object-top transition-transform duration-300 group-hover:scale-[1.03] motion-reduce:transition-none" />
-                <span className="absolute right-2 top-2 rounded bg-black/70 px-2 py-0.5 text-xs font-semibold text-white">{s.min} {L({ en: "min", id: "menit" })}</span>
+            <button key={s.section} data-part type="button" onClick={() => onOpen({ target: "guide", section: s.section, kind: "shot" })} className={CARD}>
+              <span data-doc={`shot-${s.section}`} className="relative block aspect-video overflow-hidden rounded border border-fog">
+                <img src={shot(s.shot)} alt="" loading="lazy" style={{ left: s.left }} className="absolute top-0 w-[200%] max-w-none" />
               </span>
-              <span className="mt-3 block text-xs text-umber">{L({ en: "Tutorial", id: "Tutorial" })}</span>
-              <span className="mt-0.5 block font-semibold">{L(s.title)}</span>
+              <span className="mt-3 block font-semibold">{L(s.title)}</span>
+              <span className="mt-1 block text-xs text-umber">{s.min} {L({ en: "min read", id: "menit baca" })}</span>
             </button>
           ))}
         </div>
@@ -135,13 +158,12 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (target: DocTa
 
       {/* per topik */}
       <section className="mt-12">
-        <h2 className={H2}>{L({ en: "Browse by topic", id: "Jelajahi per topik" })}</h2>
-        <p className={sub}>{L({ en: "Jump straight to the part of the guide for each feature.", id: "Langsung ke bagian panduan untuk tiap fitur." })}</p>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {head({ en: "Browse by topic", id: "Jelajahi per topik" }, { en: "Straight to the part of the guide for each feature", id: "Langsung ke bagian Panduan untuk tiap fitur" })}
+        <div data-grid className="mt-2 grid gap-x-4 @lg:grid-cols-2 @3xl:grid-cols-3">
           {TOPICS.map((tp) => (
-            <button key={tp.section} type="button" onClick={() => onOpen("guide", tp.section)} className="group flex items-center gap-4 border border-fog p-3 text-left transition-colors duration-150 hover:bg-hover">
-              <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-md bg-hover text-umber transition-colors duration-150 group-hover:text-brass">{ICONS[tp.icon]}</span>
-              <span className="font-semibold">{L(tp.title)}</span>
+            <button key={tp.section} data-part type="button" onClick={() => onOpen({ target: "guide", section: tp.section, kind: "title" })} className="flex min-h-12 items-center gap-3 rounded-lg px-3 text-left transition-colors duration-150 hover:bg-hover">
+              <span className="text-umber">{ICONS[tp.icon]}</span>
+              <span data-doc={`title-${tp.section}`} className="font-medium">{L(tp.title)}</span>
             </button>
           ))}
         </div>

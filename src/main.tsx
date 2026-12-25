@@ -8,6 +8,8 @@ import "./styles/globals.css";
 import "./lib/accent"; // pasang warna aksen tersimpan sebelum render
 import "./lib/signal-color"; // warna naik/turun (Lembut/Tegas) sebelum render
 import "./lib/motion"; // setelan animasi (data-motion di <html>) sebelum render
+import "./lib/smoothScroll"; // guliran halus (Lenis)
+import "./lib/autoLayout"; // bagian yang memanjang/memendek/bergeser setelah klik
 
 // Versi web (`vite --mode web`): pasang pengganti server lokal dulu, baru muat aplikasi (vault-api membaca window.monetea saat dimuat)
 if (import.meta.env.MODE === "web") await import("./web/boot");

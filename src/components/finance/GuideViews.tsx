@@ -1,3 +1,4 @@
+import { ScrollX } from "@/components/ScrollX";
 import { Pop } from "../Pop";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Lang } from "@/lib/i18n";
@@ -57,9 +58,9 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         intro: { en: "This month's summary on the left, the Record a transaction form on the right, and the Transaction Journal below.", id: "Ringkasan Bulan Ini di kiri, form Catat Transaksi di kanan, dan Jurnal Transaksi di bawahnya." },
         points: [
           { en: "This month's summary: cash balance, income and expenses this month, debt/transfers, then income and expenses per category with a bar showing each category's share of the total.", id: "Ringkasan Bulan Ini: saldo kas, pemasukan dan pengeluaran bulan ini, utang/transfer, lalu pemasukan dan pengeluaran per kategori dengan garis porsi tiap kategori dari totalnya." },
-          { en: "The category lists show as many categories as fit in the box (largest first). The rest are combined into “+N more categories” — hover it to see them.", id: "Daftar kategori menampilkan sebanyak yang muat di kotaknya (terbesar dulu). Sisanya digabung jadi “+N kategori lain” — arahkan kursor ke situ untuk melihat rinciannya." },
+          { en: "The category lists show as many categories as fit in the box (largest first). The rest are combined into “+N more categories” — click it to see them.", id: "Daftar kategori menampilkan sebanyak yang muat di kotaknya (terbesar dulu). Sisanya digabung jadi “+N kategori lain” — klik untuk melihat rinciannya." },
           { en: "The form keeps the same height for every type, so switching tabs does not move the page. When the box is narrow (e.g. the right panel is open), the type tabs become icons.", id: "Tinggi form sama untuk semua jenis, jadi pindah tab tidak menggeser halaman. Bila kotaknya sempit (mis. panel kanan terbuka), tab jenis berubah jadi ikon." },
-          { en: "? at the end of the type tabs explains what the chosen type does — hover or focus it.", id: "? di ujung tab jenis menjelaskan apa yang dilakukan jenis yang dipilih — arahkan kursor atau fokuskan." },
+          { en: "? at the end of the type tabs explains what the chosen type does — click it.", id: "? di ujung tab jenis menjelaskan apa yang dilakukan jenis yang dipilih — klik untuk membukanya." },
           { en: "Save sits at the bottom of the form; “Still needed” next to it lists what is missing. The red “Pick the account (From/To)” warning appears only after you start filling the form.", id: "Simpan ada di dasar form; “Lengkapi dulu” di sebelahnya menyebut yang belum diisi. Peringatan merah “Pilih pos (Dari/Ke)” baru muncul setelah form mulai diisi." },
           { en: "The same form is in the right panel as Quick entry (on other tabs): icon tabs with the active type written below, and Platform and Invoice folded under “More details”.", id: "Form yang sama ada di panel kanan sebagai Catat cepat (di tab lain): tab berupa ikon dengan nama jenis aktif di bawahnya, serta Platform dan Invoice dilipat di “Detail lainnya”." },
         ],
@@ -73,7 +74,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Pick the date (clicking a day in the sidebar calendar also sets it).", id: "Pilih tanggal (klik tanggal di kalender sidebar juga mengisinya)." },
           { en: "To: the account the money lands in (e.g. a bank account).", id: "Ke: pos tempat uang masuk (mis. rekening bank)." },
           { en: "Category: the source, written the same as the budget Item (e.g. Gaji) so Actual is matched.", id: "Kategori: sumbernya, ditulis sama dengan Item anggaran (mis. Gaji) agar Aktual tercocokkan." },
-          { en: "Amount, then optional Quantity, Other notes, Platform and Invoice (a link, or a PDF/image up to 10 MB) → Save.", id: "Jumlah, lalu opsional Kuantitas, Keterangan Lainnya, Platform, dan Invoice (tautan, atau PDF/gambar maks. 10 MB) → Simpan." },
+          { en: "Amount, then optional Quantity, Notes, Platform and Invoice (a link, or a PDF/image up to 10 MB) → Save.", id: "Jumlah, lalu opsional Kuantitas, Keterangan, Platform, dan Invoice (tautan, atau PDF/gambar maks. 10 MB) → Simpan." },
         ],
         example: { en: "Salary Rp5,000,000 into Mandiri: Income · To = Mandiri · Category = Gaji · 5000000.", id: "Gaji Rp5.000.000 masuk Mandiri: Pemasukan · Ke = Mandiri · Kategori = Gaji · 5000000." },
       },
@@ -84,7 +85,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         steps: [
           { en: "Cash: From = the Current Assets account that paid (accounts are grouped by their Wealth table).", id: "Tunai: Dari = pos Aset Lancar yang membayar (pos dikelompokkan sesuai tabelnya di Wealth)." },
           { en: "Debt: Debt account = an existing one (e.g. Kredivo), or + New debt account… with its name and Wealth table.", id: "Utang: Pos utang = yang sudah ada (mis. Kredivo), atau + Pos utang baru… dengan nama dan tabelnya di Wealth." },
-          { en: "Category = the expense Item in the budget (e.g. Makan, Transport); write the sub-item in Other notes if the budget row has one.", id: "Kategori = Item pengeluaran di anggaran (mis. Makan, Transport); tulis sub-item di Keterangan Lainnya bila baris anggaran memilikinya." },
+          { en: "Category = the expense Item in the budget (e.g. Makan, Transport); write the sub-item in Notes if the budget row has one.", id: "Kategori = Item pengeluaran di anggaran (mis. Makan, Transport); tulis sub-item di Keterangan bila baris anggaran memilikinya." },
           { en: "Debt only, optional: tick “This item becomes an asset” for work tools or business capital, and open Instalment schedule to fill instalment, tenor and first date.", id: "Khusus Utang, opsional: centang “Barang ini jadi aset” untuk alat kerja atau modal usaha, dan buka Jadwal cicilan untuk mengisi cicilan, tenor, dan tanggal pertama." },
         ],
         points: [
@@ -105,7 +106,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         ],
         points: [
           { en: "Pay debt: cash falls by the total. Only the principal lowers the debt; interest + penalty are an expense under “Biaya utang”. “When paid” (default): the principal is also an expense, under the Category (default: the debt account's name) — except returning a cash loan or an instalment of a productive purchase. “When bought”: the principal is not an expense (it was counted at purchase). Never counted twice.", id: "Bayar utang: kas berkurang sebesar total. Hanya pokok yang mengurangi utang; bunga + denda menjadi pengeluaran “Biaya utang”. “Saat bayar” (bawaan): pokok juga jadi pengeluaran, dengan Kategori (bawaan: nama pos utang) — kecuali pengembalian pinjaman tunai atau cicilan belanja produktif. “Saat belanja”: pokok bukan pengeluaran (sudah dihitung saat belanja). Tidak pernah dihitung dua kali." },
-          { en: "Borrow money: cash and debt both rise — not income. It shows in the Fund transfers card under Debt / Paylater.", id: "Pinjam uang: kas dan utang sama-sama naik — bukan pemasukan. Tampil di kartu Pemindahan Dana pada Hutang/Paylater." },
+          { en: "Borrow money: cash and debt both rise — not income. It shows in the Fund transfers card under Debt/paylater.", id: "Pinjam uang: kas dan utang sama-sama naik — bukan pemasukan. Tampil di kartu Pemindahan Dana pada Utang/paylater." },
           { en: "You can also pay from Monthly Cash Flow → Debt payments → Pay.", id: "Bisa juga membayar dari Arus Kas Bulanan → Pembayaran Utang → Bayar." },
         ],
         example: { en: "Borrow Rp1,000,000 from Budi into BCA, then return it with Rp50,000 interest: Debt · Borrow money · Lender = Budi · To = BCA · 1000000; later Debt · Pay debt · From = BCA · To = Budi · principal 1000000 · interest 50000.", id: "Pinjam Rp1.000.000 dari Budi ke BCA, lalu dikembalikan dengan bunga Rp50.000: Utang · Pinjam uang · Pemberi pinjaman = Budi · Ke = BCA · 1000000; nanti Utang · Bayar utang · Dari = BCA · Ke = Budi · pokok 1000000 · bunga 50000." },
@@ -148,13 +149,13 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         intro: { en: "Plan each income and expense line per month, in five sections: Active Incomes, Other Incomes, Fixed, Variable and Discretionary Expenses.", id: "Rencanakan tiap baris pemasukan dan pengeluaran per bulan, dalam lima bagian: Pemasukan Aktif, Pemasukan Lainnya, Pengeluaran Tetap, Variabel, dan Diskresioner." },
         steps: [
           { en: "Pick the month in the sidebar calendar.", id: "Pilih bulan di kalender sidebar." },
-          { en: "Press + Add row in a section and fill Item, Sub-item, Date, Q (quantity) and P (price). T = Q × P.", id: "Tekan + Tambah baris di sebuah bagian lalu isi Item, Sub-item, Tanggal, Q (kuantitas), dan P (harga). T = Q × P." },
+          { en: "Press + Add row in a section and fill Item, Sub-item, Date, Qty and Price. Total = Qty × Price.", id: "Tekan + Tambah baris di sebuah bagian lalu isi Item, Sub-item, Tanggal, Jumlah, dan Harga. Total = Jumlah × Harga." },
         ],
         points: [
           { en: "The budget carries forward: a month without its own change uses the last filled month. Carried rows are marked ↻ (hover to see the source).", id: "Anggaran berantai: bulan tanpa perubahan sendiri memakai bulan terakhir yang diisi. Baris turunan ditandai ↻ (arahkan kursor untuk melihat asalnya)." },
-          { en: "Changing Item, Sub-item, date, Q or P applies to that month and the months after it; earlier months stay the same.", id: "Mengubah Item, Sub-item, tanggal, Q, atau P berlaku untuk bulan itu dan sesudahnya; bulan sebelumnya tetap." },
+          { en: "Changing Item, Sub-item, date, Qty or Price applies to that month and the months after it; earlier months stay the same.", id: "Mengubah Item, Sub-item, tanggal, Jumlah, atau Harga berlaku untuk bulan itu dan sesudahnya; bulan sebelumnya tetap." },
           { en: "Due dates keep the same day in other months (31 is trimmed to 30/28 in shorter months).", id: "Tanggal tetap di hari yang sama di bulan lain (31 dipotong ke 30/28 di bulan yang lebih pendek)." },
-          { en: "Carried rows wait for your check: confirm one row with ✓, or all at once with File → Confirm derived data.", id: "Baris turunan menunggu dicek: konfirmasi satu baris dengan ✓, atau semuanya lewat File → Konfirmasi Turunan Data." },
+          { en: "Carried rows wait for your check: confirm one row with ✓, or all at once with Confirm all below the summary (also in Settings → Storage → Confirm derived data).", id: "Baris turunan menunggu dicek: konfirmasi satu baris dengan ✓, atau semuanya lewat Konfirmasi semua di bawah ringkasan (juga ada di Pengaturan → Penyimpanan → Konfirmasi Turunan Data)." },
         ],
         example: { en: "Change Gaji from Rp1,534,500 to Rp2,000,000 in January: January onward uses Rp2,000,000; December and earlier stay as they were.", id: "Ubah Gaji dari Rp1.534.500 ke Rp2.000.000 di Januari: Januari dan seterusnya memakai Rp2.000.000; Desember dan sebelumnya tetap." },
       },
@@ -166,7 +167,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Variance = Actual − Projected. Expense with positive Variance = over budget (red). Income with positive Variance = above target (good).", id: "Selisih = Aktual − Anggaran. Pengeluaran dengan Selisih positif = melebihi anggaran (merah). Pemasukan dengan Selisih positif = melampaui target (baik)." },
           { en: "Transactions whose Category matches no budget Item appear as Unbudgeted, itemised per Category in the summary (largest first) — handy for adding budget rows.", id: "Transaksi yang Kategorinya tidak cocok dengan Item anggaran mana pun tampil sebagai Tidak teranggarkan, dirinci per Kategori di ringkasan (terbesar dulu) — bahan untuk menambah baris anggaran." },
           { en: "Next to the Cash Flow Summary: Safe to spend (this month only) = usable money in Current Assets − unpaid debt bills − unspent expense budget, also shown per remaining day. Red = not enough for this month.", id: "Di samping Ringkasan Arus Kas: Sisa Aman Dibelanjakan (hanya bulan berjalan) = uang yang bisa dipakai di Aset Lancar − tagihan utang belum dibayar − anggaran pengeluaran belum terpakai, juga per sisa hari. Merah = tidak cukup untuk bulan ini." },
-          { en: "Three ratios below the summary: Savings rate (net ÷ income, aim for 20% or more), Debt payments (÷ income, keep below 30–35%), and Spending pace (variable + discretionary budget used, compared with how much of the month has gone). Hover for the calculation.", id: "Tiga rasio di bawah ringkasan: Tingkat tabungan (bersih ÷ pemasukan, idealnya 20% ke atas), Cicilan utang (÷ pemasukan, jaga di bawah 30–35%), dan Kecepatan belanja (anggaran variabel + diskresioner terpakai, dibanding bulan yang sudah berjalan). Arahkan kursor untuk melihat hitungannya." },
+          { en: "Three ratios below the summary: Savings rate (net ÷ income, aim for 20% or more), Debt payments (÷ income, keep below 30–35%), and Spending pace (variable + discretionary budget used, compared with how much of the month has gone). Click a number for the calculation.", id: "Tiga rasio di bawah ringkasan: Tingkat tabungan (bersih ÷ pemasukan, idealnya 20% ke atas), Cicilan utang (÷ pemasukan, jaga di bawah 30–35%), dan Kecepatan belanja (anggaran variabel + diskresioner terpakai, dibanding bulan yang sudah berjalan). Klik angkanya untuk melihat hitungannya." },
           { en: "Due this month: unpaid debt bills and unspent expense budget in one list. Cash covers debt bills first, then dated budget rows; each row shows whether cash covers it, and past ones are marked in red.", id: "Kewajiban Bulan Ini: tagihan utang yang belum lunas dan sisa anggaran pengeluaran dalam satu daftar. Kas menutup tagihan utang dulu, lalu anggaran yang bertanggal; tiap baris menunjukkan apakah sudah tertutup kas, dan yang lewat tanggal ditandai merah." },
           { en: "“When paid” (default): every debt payment of the month (principal + interest + penalty, any Category) goes to the “Debt payments” row of the summary; its budget = that month's bills. Payments to a debt with no bill that month are listed separately. No “Kredivo” or “Biaya utang” budget Item is needed (in this mode such Items stay at 0).", id: "“Saat bayar” (bawaan): semua pembayaran utang bulan itu (pokok + bunga + denda, apa pun Kategorinya) masuk ke baris “Pembayaran Utang” di ringkasan; anggarannya = tagihan bulan itu. Pembayaran ke utang yang tidak punya tagihan bulan itu dirinci terpisah. Tidak perlu Item anggaran “Kredivo” atau “Biaya utang” (di mode ini Item seperti itu tetap 0)." },
   { en: "Cash-loan repayments and instalments of productive purchases are not expenses in this mode (the principal is not spending), so their bills are left out of that budget.", id: "Pengembalian pinjaman tunai dan cicilan belanja produktif bukan pengeluaran di mode ini (pokoknya bukan belanja), jadi tagihannya tidak dihitung ke anggaran itu." },
@@ -202,7 +203,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         title: { en: "Financial Goals", id: "Tujuan Keuangan" },
         intro: { en: "What you are saving for, how much, by when — and whether your current assets already cover it.", id: "Mau beli apa, berapa, kapan — dan apakah Aset Lancar sudah cukup." },
         steps: [
-          { en: "Press Add goal: what to buy, amount, optional note and optional deadline (month).", id: "Tekan Tambah Tujuan: untuk beli apa, nominal, keterangan (opsional), dan tenggat (opsional, bulan)." },
+          { en: "Press Add goal: what to buy, amount, optional note and optional deadline (month).", id: "Tekan Tambah tujuan: untuk beli apa, nominal, keterangan (opsional), dan tenggat (opsional, bulan)." },
           { en: "Set the order with the arrows in the Priority column — #1 is filled first.", id: "Atur urutan dengan panah di kolom Prioritas — #1 diisi lebih dulu." },
           { en: "When a goal is bought, open its menu → Mark achieved; it leaves the allocation.", id: "Bila sudah terbeli, buka menunya → Tandai tercapai; tujuan itu keluar dari alokasi." },
         ],
@@ -210,7 +211,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Free cash for goals = usable cash in Current Assets − this month's bills − unspent expense budget (+ Investments if ticked). It fills goal #1 completely, the rest goes to #2, and so on.", id: "Kas bebas untuk tujuan = kas dapat dipakai di Aset Lancar − tagihan bulan ini − sisa anggaran pengeluaran (+ Investasi bila dicentang). Kas ini mengisi tujuan #1 sampai penuh, sisanya turun ke #2, dan seterusnya." },
           { en: "Expected date = the shortfall up to that goal ÷ average monthly surplus (income − expenses) of the last 6 full months. Goals without a deadline get an estimate too. The note under the table shows the basis; no estimate appears while the average surplus is zero or below.", id: "Estimasi tercapai = kekurangan kumulatif sampai tujuan itu ÷ rata-rata surplus bulanan (pemasukan − pengeluaran) 6 bulan penuh terakhir. Tujuan tanpa tenggat juga dapat estimasi. Catatan di bawah tabel menyebut dasarnya; estimasi belum muncul selama rata-rata surplus nol atau minus." },
           { en: "Status: Covered = enough cash now · On track = estimate on or before the deadline · Behind = estimate after the deadline · No deadline · Achieved.", id: "Status: Tertutupi = kas cukup sekarang · Sesuai jalur = estimasi ≤ tenggat · Meleset = estimasi lewat tenggat · Tanpa tenggat · Tercapai." },
-          { en: "Goal Timeline Chart: each goal is a heartbeat line. The goal being filled now beats fastest, queued goals beat slower, a goal that is behind turns red and irregular, and a goal with no estimate is a flat line. Hover a row for details.", id: "Grafik Timeline Tujuan: tiap tujuan berupa garis detak jantung. Tujuan yang sedang diisi berdetak paling cepat, yang antre lebih lambat, yang meleset merah dan tidak beraturan, dan yang belum punya estimasi berupa garis datar. Arahkan kursor ke baris untuk rinciannya." },
+          { en: "Goal timeline: each goal is a heartbeat line. Only the goal being filled now moves, queued goals stay still, a goal that is behind turns red and irregular, and a goal with no estimate is a flat line. Hover a row for details.", id: "Timeline tujuan: tiap tujuan berupa garis detak jantung. Hanya tujuan yang sedang diisi yang bergerak, yang antre diam, yang meleset merah dan tidak beraturan, dan yang belum punya estimasi berupa garis datar. Arahkan kursor ke baris untuk rinciannya." },
           { en: "The heartbeat stops moving when Settings → Appearance → Animation is set to Reduce.", id: "Detaknya berhenti bergerak bila Pengaturan → Tampilan → Animasi diatur ke Kurangi." },
         ],
         example: { en: "Free cash Rp3,000,000, goals Emergency fund Rp2,000,000 (#1) and Laptop Rp10,000,000 (#2), average surplus Rp1,000,000: #1 is Covered, #2 gets Rp1,000,000 now and needs Rp9,000,000 more → about 9 months.", id: "Kas bebas Rp3.000.000, tujuan Dana Darurat Rp2.000.000 (#1) dan Laptop Rp10.000.000 (#2), rata-rata surplus Rp1.000.000: #1 Tertutupi, #2 dapat Rp1.000.000 sekarang dan kurang Rp9.000.000 → kira-kira 9 bulan lagi." },
@@ -294,7 +295,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "At month end, type the latest value as the closing balance in Wealth System. The difference is counted as gain or loss, not as a deposit.", id: "Di akhir bulan, ketik nilai terbarunya sebagai saldo akhir di Sistem Kekayaan. Selisihnya dihitung untung atau rugi, bukan setoran." },
         ],
         points: [
-          { en: "Overview: portfolio value, capital invested, total return, this month's gain or loss, net deposits, allocation by type, and the latest activity.", id: "Ikhtisar: nilai portofolio, modal disetor, total hasil, untung/rugi bulan ini, setoran bersih, alokasi per jenis, dan aktivitas terakhir." },
+          { en: "Overview: portfolio value against the capital you put in. The gap between the two lines is your return: green for a gain, red for a loss. Allocation by type and top holdings appear once you have more than one.", id: "Ikhtisar: nilai portofolio dibanding modal yang Anda setor. Jarak kedua garisnya adalah hasil: hijau untung, merah rugi. Alokasi per jenis dan pos teratas muncul bila jumlahnya lebih dari satu." },
           { en: "Holdings: a table you can search and sort. Open a row for its month-by-month history and deposits.", id: "Portofolio: tabel yang bisa dicari dan diurutkan. Buka satu baris untuk melihat riwayat per bulan dan setorannya." },
           { en: "The value chart appears after two months of records.", id: "Grafik nilai muncul setelah ada catatan dua bulan." },
         ],
@@ -375,7 +376,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         points: [
           { en: "One standard spelling for every Item, Sub-item, Category and account name, so “Gaji”, “gaji ” and “GAJI” count as the same word.", id: "Satu ejaan baku untuk setiap Item, Sub-item, Kategori, dan nama pos, sehingga “Gaji”, “gaji ” dan “GAJI” dihitung kata yang sama." },
           { en: "Add the Standard spelling and its Variants (comma-separated). Typing a variant is standardised automatically.", id: "Tambahkan Ejaan baku dan Varian-nya (pisahkan koma). Varian yang diketik otomatis diseragamkan." },
-          { en: "“Needs standardising” → Standardise all fixes old data. “Not yet in the dictionary” → + Register adds new words.", id: "“Perlu diseragamkan” → Seragamkan semua merapikan data lama. “Belum ada di kamus” → + Daftarkan menambah kata baru." },
+          { en: "“Needs standardising” → Standardise all fixes old data. “Not yet in the dictionary” → Register adds new words.", id: "“Perlu diseragamkan” → Seragamkan semua merapikan data lama. “Belum terdaftar” → Daftarkan menambah kata baru." },
         ],
       },
       {
@@ -383,7 +384,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         title: { en: "Dashboard", id: "Dasbor" },
         points: [
           { en: "At the top, a greeting that follows the time of day (morning, afternoon, evening, night) with your nickname from Settings → Profile, an illustration that changes with the time, a break reminder at lunchtime and late at night, a one-line overview of this month (good, still safe but thin, short, break-even, no income yet, or nothing recorded) and one tip. Details per bill or category are in “For you” in the right panel.", id: "Paling atas, sapaan sesuai waktu (pagi, siang, sore, malam) dengan nama panggilan dari Pengaturan → Profil, ilustrasi yang berganti mengikuti waktu, pengingat istirahat saat jam makan siang dan larut malam, satu kalimat gambaran bulan ini (bagus, masih aman tapi tipis, kurang, pas-pasan, belum ada pemasukan, atau belum ada catatan), dan satu saran. Rincian per tagihan atau kategori ada di “Saran untukmu” di panel kanan." },
-          { en: "Read-only. Income vs expense chart, Income and Outcome Trend per month, Summary (surplus/deficit, in-out ratio), Balance Sheet, asset & liability growth, and income & expenses per category compared with your average of the previous months.", id: "Hanya dibaca. Diagram pemasukan vs pengeluaran, Tren Pemasukan dan Pengeluaran per bulan, Ringkasan (surplus/defisit, rasio masuk-keluar), Neraca Saldo, pertumbuhan aset & kewajiban, serta pemasukan & pengeluaran per kategori dibanding rata-rata bulan sebelumnya." },
+          { en: "Read-only. Income vs expense chart, Income and Outcome Trend per month, Summary (surplus/deficit, in-out ratio), Balance Sheet, assets & liabilities per month with their change, and income & expenses per category compared with your average of the previous months.", id: "Hanya dibaca. Diagram pemasukan vs pengeluaran, Tren Pemasukan dan Pengeluaran per bulan, Ringkasan (surplus/defisit, rasio masuk-keluar), Neraca Saldo, aset & kewajiban per bulan beserta perubahannya, serta pemasukan & pengeluaran per kategori dibanding rata-rata bulan sebelumnya." },
           { en: "Chart range above the chart: 1M (this month, per day), 3M / 6M / 1Y (one point per month), 3Y / 5Y / 10Y (one per year) or Custom (pick start and end month). It counts back from the month chosen in the calendar.", id: "Rentang di atas diagram: 1B (bulan ini, per hari), 3B / 6B / 12B (satu per bulan), 3T / 5T / 10T (satu per tahun), atau Rentang sendiri (pilih bulan awal dan akhir). Dihitung mundur dari bulan terpilih di kalender." },
           { en: "Chart type is chosen in Settings → Charts: Line, Area (smooth curves) or Candlestick (trading style). There you can also switch to points per day/week and add a gradient fill.", id: "Jenis diagram dipilih di Pengaturan → Diagram: Garis, Area (kurva halus), atau Candlestick (gaya trading). Di sana hitungannya juga bisa diubah jadi per hari/minggu dan garisnya diberi gradasi warna." },
           { en: "Candlestick: each candle = the balance (income − expenses) in one period. Bottom/top of the body = opening and closing balance, the thin wick = highest and lowest balance during the period. Green = balance went up, red = went down. Bars below = income and expenses. Hover a candle for the exact figures.", id: "Candlestick: tiap lilin = saldo (pemasukan − pengeluaran) dalam satu periode. Ujung badan = saldo awal dan akhir, sumbu tipis = saldo tertinggi dan terendah selama periode. Hijau = saldo naik, merah = turun. Batang di bawahnya = pemasukan dan pengeluaran. Arahkan kursor ke lilin untuk angka pastinya." },
@@ -401,7 +402,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         steps: [
           { en: "On the home page, choose Create new vault (name + location), Open vault (an existing folder), Restore from backup (.zip) or Get from Google Drive.", id: "Di halaman utama, pilih Buat vault baru (nama + lokasi), Buka vault (folder yang sudah ada), Pulihkan dari backup (.zip), atau Ambil dari Google Drive." },
           { en: "Work as usual — everything is saved into that folder automatically.", id: "Bekerja seperti biasa — semuanya tersimpan otomatis ke folder itu." },
-          { en: "File → Back up vault (.zip) downloads a backup file; File → Switch vault… returns to the home page. On a phone both are in Profile → Storage.", id: "File → Backup vault (.zip) mengunduh berkas backup; File → Ganti vault… kembali ke halaman utama. Di HP keduanya ada di Profil → Penyimpanan." },
+          { en: "Settings → Storage → Back up vault (.zip) downloads a backup file; Settings → Storage → Switch vault… returns to the home page. On a phone, Storage is also in Profile.", id: "Pengaturan → Penyimpanan → Backup vault (.zip) mengunduh berkas backup; Pengaturan → Penyimpanan → Ganti vault… kembali ke halaman utama. Di HP, Penyimpanan juga ada di Profil." },
         ],
         points: [
           { en: "On phones and in browsers without folder access, the vault is stored inside the browser. Clearing browser data deletes it, so back it up regularly or connect Google Drive.", id: "Di HP dan di browser yang tidak bisa membuka folder, vault disimpan di dalam browser. Menghapus data browser ikut menghapusnya, jadi backup berkala atau hubungkan Google Drive." },
@@ -417,11 +418,11 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         title: { en: "Calendar, export and settings", id: "Kalender, ekspor, dan pengaturan" },
         points: [
           { en: "Sidebar calendar: ‹ › change month, « » change year. Every tab follows the chosen month. A dot = the day has transactions. Click a day to see its summary below and set it as the General Journal date.", id: "Kalender sidebar: ‹ › ganti bulan, « » ganti tahun. Semua tab mengikuti bulan terpilih. Titik = hari itu ada transaksi. Klik tanggal untuk melihat ringkasannya di bawah dan menjadikannya tanggal Jurnal Umum." },
-          { en: "File → Export: choose tabs, period (this month, a range, or all) and format (CSV, MD, XLSX, PDF).", id: "File → Ekspor: pilih tab, periode (bulan ini, rentang, atau semua), dan format (CSV, MD, XLSX, PDF)." },
+          { en: "Settings → Storage → Export: choose tabs, period (this month, a range, or all) and format (CSV, MD, XLSX, PDF).", id: "Pengaturan → Penyimpanan → Ekspor: pilih tab, periode (bulan ini, rentang, atau semua), dan format (CSV, MD, XLSX, PDF)." },
           { en: "Settings (bottom-left, or the theme and EN/ID button in the status bar) — see Settings below.", id: "Pengaturan (kiri bawah, atau tombol tema dan EN/ID di status bar) — lihat Pengaturan di bawah." },
           { en: "Category suggestions follow what you are filling in (income, expense, transfer/debt), based on where each word has been used. While typing, matches from other groups appear under “Other groups”. The Spelling Dictionary has matching filter tabs.", id: "Saran Kategori mengikuti yang sedang diisi (pemasukan, pengeluaran, transfer/utang), berdasarkan tempat tiap kata pernah dipakai. Saat mengetik, yang cocok dari kelompok lain muncul di bawah “Kelompok lain”. Kamus Ejaan punya tab filter yang sama." },
           { en: "Category dropdown: type to filter, ↑ ↓ Enter to pick. × on a row hides that suggestion; “Hide default categories…” at the bottom removes the 9 built-in ones. Only suggestions change — transactions, budget and the dictionary stay as they are. Undo in Settings.", id: "Dropdown Kategori: ketik untuk menyaring, ↑ ↓ Enter untuk memilih. × di sebuah baris menyembunyikan saran itu; “Sembunyikan kategori bawaan…” di bagian bawah menghilangkan 9 kategori bawaan. Yang berubah hanya saran — transaksi, anggaran, dan kamus tetap. Kembalikan lewat Pengaturan." },
-          { en: "Data is saved automatically into the open vault; the status bar shows ✓ Saved and the vault name. File → Save (Ctrl+S) saves right away.", id: "Data tersimpan otomatis ke vault yang dibuka; status bar menampilkan ✓ Saved dan nama vault. File → Simpan (Ctrl+S) menyimpan saat itu juga." },
+          { en: "Data is saved automatically into the open vault; the status bar shows ✓ Saved and the vault name. Settings → Storage → Save (Ctrl+S) saves right away.", id: "Data tersimpan otomatis ke vault yang dibuka; status bar menampilkan ✓ Saved dan nama vault. Pengaturan → Penyimpanan → Simpan (Ctrl+S) menyimpan saat itu juga." },
           { en: "The right-panel button (top-right, next to the left-panel button) opens “For you”: suggestions read from this month’s finances — overdue or upcoming bills, a tight or negative safe-to-spend, unbudgeted spending, new paylater purchases, unrecorded spending. Most important first; a red dot on that button means something important. × hides a tip (it returns when the month or figure changes).", id: "Tombol panel kanan (kanan atas, di samping tombol panel kiri) membuka “Saran untukmu”: saran yang dibaca dari keuangan bulan berjalan — tagihan terlambat atau segera jatuh tempo, sisa aman mepet atau minus, pengeluaran tak teranggarkan, belanja paylater baru, pengeluaran yang belum dicatat. Yang terpenting di atas; titik merah di tombol itu = ada yang penting. × menyembunyikan saran (muncul lagi bila bulan atau angkanya berubah)." },
           { en: "Below the suggestions, the same panel shows this month's pace, bills in the next 7 days, budgets running low, your top-priority goal, and Quick entry.", id: "Di bawah saran, panel yang sama menampilkan laju bulan ini, tagihan 7 hari, anggaran hampir habis, tujuan prioritas #1, dan Catat cepat." },
         ],
@@ -463,7 +464,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Profile: your nickname for the Dashboard greeting. It is saved in the vault, so it moves with the vault. Empty = a greeting without a name.", id: "Profil: nama panggilan untuk sapaan di Dasbor. Tersimpan di vault, jadi ikut pindah bersama vault. Kosong = sapaan tanpa nama." },
           { en: "Appearance: theme (light/dark), darkness (saved separately per theme), accent colour, and Soft or Vivid colours for up and down.", id: "Tampilan: tema (terang/gelap), kegelapan (tersimpan terpisah per tema), warna aksen, serta warna naik/turun Lembut atau Tegas." },
           { en: "Appearance → Animation: Follow device (default, uses the device's reduce-motion setting), Full, or Reduce — stops the heartbeat lines, chart growth and other transitions. Saved per computer.", id: "Tampilan → Animasi: Ikuti perangkat (bawaan, mengikuti setelan kurangi gerakan di perangkat), Penuh, atau Kurangi — menghentikan garis detak, animasi grafik, dan transisi lain. Tersimpan per komputer." },
-          { en: "Charts: the Dashboard chart type (Line, Area, or Candlestick), gradient fill, and chart detail (per month/year or per day/week).", id: "Diagram: jenis diagram Dasbor (Garis, Area, atau Candlestick), gradasi warna, dan hitungan diagram (per bulan/tahun atau per hari/minggu)." },
+          { en: "Charts: the Dashboard chart type (Line, Area, or Candlestick), gradient fill, and points on the chart (per month/year or per day/week).", id: "Diagram: jenis diagram Dasbor (Garis, Area, atau Candlestick), gradasi warna, dan titik di diagram (per bulan/tahun atau per hari/minggu)." },
           { en: "Calculation: when debt counts as an expense, When paid (default) or When bought.", id: "Perhitungan: kapan utang dihitung pengeluaran, Saat bayar (bawaan) atau Saat belanja." },
           { en: "About & updates: your app version and Check for updates.", id: "Tentang & pembaruan: versi aplikasi dan Cek pembaruan." },
           { en: "Language: interface language and number format. Categories: show default categories, and show hidden suggestions again.", id: "Bahasa: bahasa antarmuka dan format angka. Kategori: tampilkan kategori bawaan, dan tampilkan lagi saran yang disembunyikan." },
@@ -489,7 +490,7 @@ const BackToLearn = ({ lang, onBack }: { lang: Lang; onBack?: () => void }) =>
 export function GuideView({ lang, onBack }: { lang: Lang; /** kembali ke halaman Belajar */ onBack?: () => void }) {
   const L = (v: Bi) => pickBi(v, lang);
   const [theme] = useTheme();
-  const [zoom, setZoom] = useState<string | null>(null);
+  const [zoom, setZoom] = useState<{ src: string; from: HTMLElement } | null>(null);
   const shotSrc = (id: string) => `${import.meta.env.BASE_URL}guide/${id}-${lang === "id" ? "id" : "en"}-${theme}.webp`;
   useEffect(() => {
     if (!zoom) return;
@@ -500,12 +501,12 @@ export function GuideView({ lang, onBack }: { lang: Lang; /** kembali ke halaman
   return (
     <div className="mx-auto max-w-4xl pb-10">
       {zoom && (
-        <Pop role="dialog" aria-modal="true" className="fixed inset-0 z-[70] grid cursor-zoom-out place-items-center bg-black/75 p-6" onClick={() => setZoom(null)}>
-          <img src={zoom} alt="" className="max-h-full max-w-full rounded border border-fog shadow-2xl" />
+        <Pop from={zoom.from} role="dialog" aria-modal="true" className="fixed inset-0 z-[70] grid cursor-zoom-out place-items-center p-6" onClick={() => setZoom(null)}>
+          <img src={zoom.src} alt="" className="max-h-full max-w-full rounded border border-fog shadow-2xl" />
         </Pop>
       )}
       <BackToLearn lang={lang} onBack={onBack} />
-      <h1 className="text-2xl font-semibold">{L({ en: "Guide", id: "Panduan" })}</h1>
+      <h1 className="w-fit text-2xl font-semibold">{L({ en: "Guide", id: "Panduan" })}</h1>
       <p className="mt-1 text-sm text-umber">{L({ en: "How money flows through the app, and how to record with every feature.", id: "Alur uang di dalam aplikasi, dan cara mencatat dengan setiap fitur." })}</p>
 
       {/* alur uang masuk */}
@@ -549,10 +550,10 @@ export function GuideView({ lang, onBack }: { lang: Lang; /** kembali ke halaman
             {g.items.map((s) => (
               <div key={s.id} id={`guide-${s.id}`} className="scroll-mt-4">
                 <Card>
-                  <h3 className="font-semibold">{L(s.title)}</h3>
+                  <h3 className="w-fit font-semibold">{L(s.title)}</h3>
                   {s.intro && <p className="mt-1 text-sm text-umber">{L(s.intro)}</p>}
                   {SHOTS.has(s.id) && (
-                    <button type="button" className="mt-3 block w-full cursor-zoom-in overflow-hidden rounded border border-fog" onClick={() => setZoom(shotSrc(s.id))} title={L({ en: "Click to enlarge", id: "Klik untuk memperbesar" })}>
+                    <button type="button" data-doc-shot className="mt-3 block w-full cursor-zoom-in overflow-hidden rounded border border-fog" onClick={(e) => setZoom({ src: shotSrc(s.id), from: e.currentTarget })} title={L({ en: "Click to enlarge", id: "Klik untuk memperbesar" })}>
                       <img src={shotSrc(s.id)} alt={L({ en: `Screenshot: ${s.title.en}`, id: `Tangkapan layar: ${s.title.id}` })} loading="lazy" className="block w-full" />
                     </button>
                   )}
@@ -600,7 +601,7 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
       { term: { en: "Quantity", id: "Kuantitas" }, meaning: { en: "How many units were bought or received.", id: "Berapa unit yang dibeli atau diterima." }, use: { en: "Extra detail on a transaction.", id: "Detail tambahan pada transaksi." } },
       { term: { en: "Transaction platform", id: "Platform Transaksi" }, meaning: { en: "Where the transaction happened (Tokopedia, GoPay…).", id: "Tempat transaksi terjadi (Tokopedia, GoPay…)." }, use: { en: "Extra detail; suggestions from earlier entries.", id: "Detail tambahan; ada saran dari isian sebelumnya." } },
       { term: { en: "Invoice", id: "Invoice" }, meaning: { en: "A link to the receipt, or an attached PDF/image.", id: "Tautan ke struk, atau PDF/gambar yang dilampirkan." }, use: { en: "Proof of a transaction.", id: "Bukti transaksi." } },
-      { term: { en: "Timestamp", id: "Timestamp" }, meaning: { en: "When the transaction was recorded.", id: "Waktu transaksi dicatat." }, use: { en: "Shown in the Transaction Journal.", id: "Tampil di Jurnal Transaksi." } },
+      { term: { en: "Recorded at", id: "Waktu catat" }, meaning: { en: "When the transaction was recorded.", id: "Waktu transaksi dicatat." }, use: { en: "Shown in the Transaction Journal.", id: "Tampil di Jurnal Transaksi." } },
     ],
   },
   {
@@ -661,7 +662,7 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
       { term: { en: "Actual", id: "Aktual" }, meaning: { en: "What really happened.", id: "Yang benar-benar terjadi." }, use: { en: "Computed from the General Journal; never typed.", id: "Dihitung dari Jurnal Umum; tidak diketik." } },
       { term: { en: "Variance", id: "Selisih" }, meaning: { en: "Actual − Projected.", id: "Aktual − Anggaran." }, use: { en: "Shows over / under budget.", id: "Menunjukkan lebih / kurang dari anggaran." } },
       { term: { en: "Item / Sub-item", id: "Item / Sub-item" }, meaning: { en: "The name of a budget line and its detail.", id: "Nama baris anggaran dan rinciannya." }, use: { en: "Item = Category; Sub-item is searched in the note.", id: "Item = Kategori; Sub-item dicari di catatan." } },
-      { term: { en: "Q · P · T", id: "Q · P · T" }, meaning: { en: "Quantity · Price per unit · Total (Q × P).", id: "Kuantitas · Harga per unit · Total (Q × P)." }, use: { en: "Columns of a budget row.", id: "Kolom baris anggaran." } },
+      { term: { en: "Qty · Price · Total", id: "Jumlah · Harga · Total" }, meaning: { en: "Quantity · Price per unit · Total (Qty × Price).", id: "Banyaknya · Harga per unit · Total (Jumlah × Harga)." }, use: { en: "Columns of a budget row.", id: "Kolom baris anggaran." } },
       { term: { en: "Active Incomes", id: "Pemasukan Aktif" }, meaning: { en: "Income from working (salary, business).", id: "Pemasukan dari bekerja (gaji, usaha)." }, use: { en: "Budget section.", id: "Bagian anggaran." } },
       { term: { en: "Other Incomes", id: "Pemasukan Lainnya" }, meaning: { en: "Any other income (gifts, returns).", id: "Pemasukan lain (hadiah, imbal hasil)." }, use: { en: "Budget section.", id: "Bagian anggaran." } },
       { term: { en: "Fixed Expenses", id: "Pengeluaran Tetap" }, meaning: { en: "Same amount every month (rent, subscription).", id: "Jumlahnya sama tiap bulan (sewa, langganan)." }, use: { en: "Budget section.", id: "Bagian anggaran." } },
@@ -706,15 +707,15 @@ const GLOSSARY: { group: Bi; terms: Term[] }[] = [
       { term: { en: "Income / Outcome Trend", id: "Tren Pemasukan / Pengeluaran" }, meaning: { en: "Month-by-month totals and change.", id: "Total per bulan dan perubahannya." }, use: { en: "Dashboard tables; ≈ marks an estimate for the running month.", id: "Tabel Dasbor; ≈ menandai perkiraan bulan berjalan." } },
       { term: { en: "Candlestick", id: "Candlestick" }, meaning: { en: "Trading-style chart: one candle per period showing opening, highest, lowest and closing balance.", id: "Diagram gaya trading: satu lilin per periode berisi saldo awal, tertinggi, terendah, dan akhir." }, use: { en: "Dashboard chart; choose it in Settings → Charts.", id: "Diagram Dasbor; pilih di Pengaturan → Diagram." } },
       { term: { en: "Balance Sheet", id: "Neraca Saldo" }, meaning: { en: "Accumulated income − expenses from zero.", id: "Akumulasi pemasukan − pengeluaran dari nol." }, use: { en: "Not your bank balance — that is in Wealth System.", id: "Bukan saldo bank — itu ada di Sistem Kekayaan." } },
-      { term: { en: "Export", id: "Ekspor" }, meaning: { en: "Download data as a file.", id: "Mengunduh data sebagai berkas." }, use: { en: "File → Export: CSV, MD, XLSX or PDF.", id: "File → Ekspor: CSV, MD, XLSX, atau PDF." } },
+      { term: { en: "Export", id: "Ekspor" }, meaning: { en: "Download data as a file.", id: "Mengunduh data sebagai berkas." }, use: { en: "Settings → Storage → Export: CSV, MD, XLSX or PDF.", id: "Pengaturan → Penyimpanan → Ekspor: CSV, MD, XLSX, atau PDF." } },
     ],
   },
   {
     group: { en: "Vault, backup & Google Drive", id: "Vault, backup & Google Drive" },
     terms: [
       { term: { en: "Vault", id: "Vault" }, meaning: { en: "One folder holding all data of one finance book.", id: "Satu folder berisi semua data satu buku keuangan." }, use: { en: "Chosen on the home page; copy the folder to back it up.", id: "Dipilih di halaman utama; salin foldernya untuk backup." } },
-      { term: { en: "Home page", id: "Halaman utama" }, meaning: { en: "The first screen: create, open or restore a vault.", id: "Layar pertama: buat, buka, atau pulihkan vault." }, use: { en: "Reached again with File → Switch vault…", id: "Dibuka lagi lewat File → Ganti vault…" } },
-      { term: { en: "Backup (.zip)", id: "Backup (.zip)" }, meaning: { en: "A single file containing the vault's data.", id: "Satu berkas berisi data vault." }, use: { en: "File → Back up vault; restore it from the home page.", id: "File → Backup vault; pulihkan dari halaman utama." } },
+      { term: { en: "Home page", id: "Halaman utama" }, meaning: { en: "The first screen: create, open or restore a vault.", id: "Layar pertama: buat, buka, atau pulihkan vault." }, use: { en: "Reached again with Settings → Storage → Switch vault…", id: "Dibuka lagi lewat Pengaturan → Penyimpanan → Ganti vault…" } },
+      { term: { en: "Backup (.zip)", id: "Backup (.zip)" }, meaning: { en: "A single file containing the vault's data.", id: "Satu berkas berisi data vault." }, use: { en: "Settings → Storage → Back up vault; restore it from the home page.", id: "Pengaturan → Penyimpanan → Backup vault; pulihkan dari halaman utama." } },
       { term: { en: "Daily backup", id: "Backup harian" }, meaning: { en: "Automatic copy of finance.json, once a day.", id: "Salinan otomatis finance.json, sekali sehari." }, use: { en: "In <vault>/backups, the last 14 days kept.", id: "Di <vault>/backups, 14 hari terakhir disimpan." } },
       { term: { en: "Restore", id: "Pulihkan" }, meaning: { en: "Bring back data from a backup.", id: "Mengembalikan data dari backup." }, use: { en: "From the home page: always a new vault. From Google Drive → Backup history: replaces the open vault, after a backup.", id: "Dari halaman utama: selalu jadi vault baru. Dari Google Drive → Riwayat backup: menimpa vault yang dibuka, setelah dibackup." } },
       { term: { en: "Sync", id: "Sinkronisasi" }, meaning: { en: "Match this device with Google Drive.", id: "Menyamakan perangkat ini dengan Google Drive." }, use: { en: "Chooses to send or fetch by itself.", id: "Memilih sendiri kirim atau ambil." } },
@@ -750,7 +751,7 @@ export function GlossaryView({ lang, onBack }: { lang: Lang; /** kembali ke hala
   return (
     <div className="mx-auto max-w-5xl pb-10">
       <BackToLearn lang={lang} onBack={onBack} />
-      <h1 className="text-2xl font-semibold">{L({ en: "Glossary", id: "Glosarium" })}</h1>
+      <h1 className="w-fit text-2xl font-semibold">{L({ en: "Glossary", id: "Glosarium" })}</h1>
       <p className="mt-1 text-sm text-umber">{L({ en: `${count} terms used in the app — what each means and what it does.`, id: `${count} istilah di aplikasi — artinya dan fungsinya.` })}</p>
       <input
         type="search"
@@ -763,7 +764,7 @@ export function GlossaryView({ lang, onBack }: { lang: Lang; /** kembali ke hala
       {groups.map((g) => (
         <section key={g.group.en} className="mt-8">
           <h2 className="mb-3 text-lg font-semibold">{L(g.group)}</h2>
-          <div className="overflow-x-auto">
+          <ScrollX>
             <table className="w-full min-w-[40rem] text-sm">
               <thead>
                 <tr className="text-left">
@@ -785,7 +786,7 @@ export function GlossaryView({ lang, onBack }: { lang: Lang; /** kembali ke hala
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollX>
         </section>
       ))}
     </div>

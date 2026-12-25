@@ -38,7 +38,7 @@ export function greet(o: { hour: number; name: string; lang: GreetLang; data: Gr
   const salam = id
     ? { morning: "Selamat pagi", noon: "Selamat siang", afternoon: "Selamat sore", night: "Selamat malam" }[part]
     : { morning: "Good morning", noon: "Good afternoon", afternoon: "Good afternoon", night: "Good evening" }[part];
-  const hello = name ? `${salam}, ${name}!` : `${salam}!`;
+  const hello = name ? `${salam}, ${name}` : salam;
 
   let rest: string | undefined;
   if (hour === 12) {

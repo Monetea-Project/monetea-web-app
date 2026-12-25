@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import JSZip from "jszip";
 import { BRAND } from "../src/lib/brand.ts";
-import type { SyncLink } from "../src/lib/sync.ts";
+import { CHANGED_MEANWHILE, type SyncLink } from "../src/lib/sync.ts";
 
 // ── VAULT ──
 // Satu vault = satu FOLDER berisi semua data satu buku keuangan → backup cukup menyalin folder itu.
@@ -63,9 +63,19 @@ function readConfig(): Config {
     return { recent: [], autoOpenLast: true };
   }
 }
+/** Tulis ke berkas sementara lalu ganti nama: listrik mati di tengah penulisan tidak meninggalkan berkas setengah jadi. */
+export function writeSafe(file: string, text: string) {
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, text, { flush: true });
+  try { renameSync(tmp, file); } catch {
+    // Windows menolak ganti nama bila berkas sedang dibuka program lain (antivirus, OneDrive) → tulis langsung
+    writeFileSync(file, text);
+    rmSync(tmp, { force: true });
+  }
+}
 function writeConfig(c: Config) {
   mkdirSync(configDir(), { recursive: true });
-  writeFileSync(configFile(), JSON.stringify(c, null, 2) + "\n");
+  writeSafe(configFile(), JSON.stringify(c, null, 2) + "\n");
 }
 
 export const readGDrive = (): GDriveConfig | null => readConfig().gdrive ?? null;
@@ -240,7 +250,7 @@ export function writeVaultSettings(raw: unknown) {
     ...(r.debtMode === "pay" || r.debtMode === "buy" ? { debtMode: r.debtMode } : {}),
     ...(nickname ? { nickname } : {}),
   };
-  writeFileSync(path.join(vaultDir(), SETTINGS), JSON.stringify(clean, null, 2) + "\n");
+  writeSafe(path.join(vaultDir(), SETTINGS), JSON.stringify(clean, null, 2) + "\n");
   return clean;
 }
 
@@ -332,17 +342,19 @@ export function dataRev(): string {
   return existsSync(f) ? createHash("sha1").update(readFileSync(f)).digest("hex") : "";
 }
 
-/** Timpa isi vault AKTIF dengan isi sebuah backup/sinkron .zip (penanda vault tidak diubah). Dipakai "Ambil dari Drive". */
-export async function applyZipInPlace(buf: Buffer): Promise<void> {
+/** Timpa isi vault AKTIF dengan isi sebuah backup/sinkron .zip (penanda vault tidak diubah). Dipakai "Ambil dari Drive".
+ *  `rev` = dataRev() saat proses dimulai: data lokal sudah berubah sejak itu → batal. */
+export async function applyZipInPlace(buf: Buffer, rev: string): Promise<void> {
   const zip = await JSZip.loadAsync(buf);
   const data = zip.file(DATA);
   if (!data) throw new Error("Berkas dari Drive bukan data Monetea (tidak ada finance.json).");
   const json = await data.async("string");
   try { JSON.parse(json); } catch { throw new Error("finance.json dari Drive rusak. Data lokal tidak diubah."); }
   const dir = vaultDir();
-  writeFileSync(path.join(dir, DATA), json);
+  if (dataRev() !== rev) throw new Error(CHANGED_MEANWHILE);
+  writeSafe(path.join(dir, DATA), json);
   const settings = zip.file(SETTINGS);
-  if (settings) writeFileSync(path.join(dir, SETTINGS), await settings.async("string"));
+  if (settings) writeSafe(path.join(dir, SETTINGS), await settings.async("string"));
   for (const e of Object.values(zip.files)) {
     const m = /^invoices\/([^/]+)$/.exec(e.name);
     if (e.dir || !m || safeInvoiceName(m[1]) !== m[1] || !INVOICE_MIME[path.extname(m[1]).toLowerCase()]) continue;

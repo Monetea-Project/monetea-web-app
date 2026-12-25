@@ -1,6 +1,6 @@
 {
   "name": "finance-app",
-  "version": "2.11.1",
+  "version": "2.12.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,6 +17,7 @@
     "test:changes": "rolldown scripts/test-changes.ts -p node -f esm -o node_modules/.cache/test-changes.mjs && node node_modules/.cache/test-changes.mjs",
     "test:idbfs": "rolldown scripts/test-idbfs.ts -p node -f esm -o node_modules/.cache/test-idbfs.mjs && node node_modules/.cache/test-idbfs.mjs",
     "test:gdrive": "rolldown scripts/test-gdrive-sync.ts -p node -f esm -o node_modules/.cache/test-gdrive-sync.mjs && node node_modules/.cache/test-gdrive-sync.mjs",
+    "test:api": "rolldown scripts/test-api.ts -p node -f esm -o node_modules/.cache/test-api.mjs --external exceljs --external pdfkit && node node_modules/.cache/test-api.mjs",
     "e2e:web": "node scripts/e2e-web.mjs",
     "test:finance": "rolldown scripts/test-finance-credit.ts -p node -f esm -o node_modules/.cache/test-finance-credit.mjs && node node_modules/.cache/test-finance-credit.mjs",
     "build:electron": "rolldown electron/main.ts -p node -f cjs -o electron/dist/main.cjs --external electron --external exceljs --external pdfkit --external electron-updater && rolldown electron/preload.ts -p node -f cjs -o electron/dist/preload.cjs --external electron",
@@ -42,6 +43,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "electron": "^45.5.0",
     "electron-builder": "^26.18.0",
+    "lenis": "^1.3.32",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-router": "^8.5.3",

@@ -14,6 +14,7 @@ Vite + React 19 + TypeScript + Tailwind v4, dibungkus Electron untuk Windows.
 - `npm run build` lalu `npm start` — versi produksi, tetap lokal (API dilayani plugin Vite preview)
 - `npm run app` — jalankan versi desktop (Electron); `npm run dist` — buat installer `Monetea Setup x.y.z.exe`
 - `npm run typecheck`, `npm run test:finance`
+- `npm run test:gdrive` — sinkronisasi dengan Drive palsu; `npm run test:api` — server lokal versi desktop
 - `npm run e2e:web` — tes versi web di browser (buat vault, catat, tanpa internet, backup, pulihkan)
 
 ## Struktur
@@ -23,6 +24,7 @@ Vite + React 19 + TypeScript + Tailwind v4, dibungkus Electron untuk Windows.
 - `server/vault.ts` — vault (folder data), backup .zip, konfigurasi aplikasi
 - `server/api.ts` — GET/PUT `/api/finance` (dengan pengaman `baseRev`) + POST `/api/finance/export` (XLSX/PDF)
 - `electron/` — jendela desktop, jembatan `window.monetea`
+- `docs/PENYIMPANAN.md` — sistematika penyimpanan: isi vault, lokasi tiap versi, Google Drive, backup
 
 ## Kompatibilitas dengan Kasbook
 Beberapa nama lama sengaja dipertahankan supaya data pengguna Kasbook tetap terbaca. Rinciannya di `docs/REBRANDING.md`.
@@ -31,5 +33,5 @@ Beberapa nama lama sengaja dipertahankan supaya data pengguna Kasbook tetap terb
 - Env `MONETEA_CONFIG_DIR` (nama lama `KASBOOK_CONFIG_DIR` masih diterima).
 
 ## Catatan
-- Server terkunci ke localhost, menolak Origin lain & request non-JSON. Belum ada login: jangan diekspos ke jaringan.
+- Server terkunci ke localhost, menolak Host dan Origin lain & request non-JSON. Belum ada login: jangan diekspos ke jaringan.
 - Data pengguna tidak pernah di-commit (`data/*.json` di-gitignore).

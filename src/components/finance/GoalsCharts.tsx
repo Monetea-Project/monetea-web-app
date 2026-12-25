@@ -7,7 +7,7 @@ import { LANG_HTML } from "@/lib/i18n";
 
 // Grafik di tab TUJUAN KEUANGAN (di atas tabel), semuanya diturunkan dari planGoals + avgSurplus:
 //  1. TIMELINE   — tiap tujuan aktif = satu baris; GARIS DETAK dari bulan mulai diisi (setelah tujuan di atasnya terpenuhi)
-//                  sampai perkiraan tercapai; garis tegak = tenggat. Tempo: sedang diisi cepat, antre pelan;
+//                  sampai perkiraan tercapai; garis tegak = tenggat. Hanya tujuan yang sedang diisi yang bergerak, yang antre diam;
 //                  meleset = merah tak teratur, berhenti (surplus ≤ 0) = merah datar. Animasi ikut Pengaturan → Animasi.
 //  2. PROYEKSI   — kas bebas sekarang + rata-rata surplus × bulan; garis putus-putus datar = total kumulatif tujuan #1, #1+#2, …
 //                  titik potong = bulan tujuan itu tercapai.
@@ -21,6 +21,7 @@ type Props = {
   rows: GoalRow[];
   kas: number;
   surplus: { avg: number; months: string[]; values: number[] };
+  phone: boolean;
 };
 
 /** Batas cakrawala grafik (bulan dari sekarang); perkiraan yang lebih jauh digambar menembus tepi kanan. */
@@ -46,7 +47,7 @@ function useL() {
 
 function ChartCard({ title, sub, children, className = "" }: { title: string; sub: string; children: ReactNode; className?: string }) {
   return (
-    <figure className={`border border-fog p-4 ${className}`}>
+    <figure className={`min-w-0 border border-fog p-4 max-md:rounded-2xl ${className}`}>
       <figcaption className="mb-3">
         <p className="text-sm font-semibold text-ink">{title}</p>
         <p className="mt-0.5 text-xs leading-relaxed text-umber">{sub}</p>
@@ -56,7 +57,7 @@ function ChartCard({ title, sub, children, className = "" }: { title: string; su
   );
 }
 
-export function GoalsCharts({ money, monthLabel, thisMonth, rows, kas, surplus }: Props) {
+export function GoalsCharts({ money, monthLabel, thisMonth, rows, kas, surplus, phone }: Props) {
   const { L } = useL();
 
   // cakrawala bersama grafik 1 & 2: sampai perkiraan/tenggat terjauh (+1 bulan ruang), min 6, maks 60 bulan
@@ -64,42 +65,44 @@ export function GoalsCharts({ money, monthLabel, thisMonth, rows, kas, surplus }
   const horizon = Math.min(MAX_H, Math.max(MIN_H, far + 1));
 
   return (
-    <div className="mb-6 grid gap-4 lg:grid-cols-2">
+    <div className="@container mb-10">
+    <div className="grid gap-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <ChartCard
-          className="lg:col-span-2"
-          title={L({ en: "Goal Timeline Chart", id: "Grafik Timeline Tujuan" })}
+          className="@3xl:col-span-2"
+          title={L({ en: "Goal timeline", id: "Timeline tujuan" })}
           sub={L({
-            en: "Each heartbeat line runs from when a goal starts being funded (after the goals above it are met) to its estimated completion. The goal being funded now beats fastest; a red line goes irregular when it misses its deadline and flat when savings stop. The vertical mark is the deadline.",
-            id: "Garis detak = rentang waktu mengumpulkan dana, mulai setelah tujuan di atasnya terpenuhi sampai perkiraan tercapai. Tujuan yang sedang diisi berdetak paling cepat; merah tak teratur = meleset dari tenggat, merah datar = berhenti karena tidak ada surplus. Garis tegak = tenggat.",
+            en: "From when a goal starts being funded to its estimated completion. The moving line is the goal being funded now.",
+            id: "Dari mulai diisi sampai perkiraan tercapai. Garis yang bergerak adalah tujuan yang sedang diisi.",
           })}
         >
           <Timeline rows={rows} thisMonth={thisMonth} horizon={horizon} monthLabel={monthLabel} />
         </ChartCard>
         <ChartCard
-          title={L({ en: "Savings Projection Chart", id: "Grafik Proyeksi Tabungan" })}
+          title={L({ en: "Savings projection", id: "Proyeksi tabungan" })}
           sub={L({
-            en: "Free cash today plus the average monthly surplus. Dashed lines = total needed up to that goal; where the line crosses one, that goal is reached.",
-            id: "Kas bebas sekarang + rata-rata surplus tiap bulan. Garis putus-putus = total dana sampai tujuan itu; titik potong = bulan tujuan tercapai.",
+            en: "Free cash plus the average surplus each month. A goal is reached where the line meets its dashed line.",
+            id: "Kas bebas ditambah rata-rata surplus tiap bulan. Tujuan tercapai saat garis bertemu garis putus-putusnya.",
           })}
         >
-          <Projection rows={rows} kas={kas} avg={surplus.avg} thisMonth={thisMonth} horizon={horizon} money={money} monthLabel={monthLabel} />
+          <Projection rows={rows} kas={kas} avg={surplus.avg} thisMonth={thisMonth} horizon={horizon} money={money} monthLabel={monthLabel} phone={phone} />
         </ChartCard>
         <ChartCard
-          title={L({ en: "Surplus History Chart", id: "Grafik Riwayat Surplus" })}
+          title={L({ en: "Surplus history", id: "Riwayat surplus" })}
           sub={L({
-            en: "Income − expenses per month. The dashed line is the average the estimates above are based on.",
-            id: "Pemasukan − pengeluaran per bulan. Garis putus-putus = rata-rata yang dipakai untuk perkiraan di atas.",
+            en: "Income − expenses per month. The dashed line is the average.",
+            id: "Pemasukan − pengeluaran per bulan. Garis putus-putus = rata-rata.",
           })}
         >
           <SurplusBars surplus={surplus} money={money} monthLabel={monthLabel} />
         </ChartCard>
     </div>
+    </div>
   );
 }
 
-/** Label sumbu bulan: ±6 label merata di sepanjang cakrawala. */
-const axisTicks = (horizon: number) => {
-  const step = Math.max(1, Math.ceil(horizon / 6));
+/** Label sumbu bulan: ±n label merata di sepanjang cakrawala. */
+const axisTicks = (horizon: number, n = 6) => {
+  const step = Math.max(1, Math.ceil(horizon / n));
   const out: number[] = [];
   for (let k = 0; k <= horizon; k += step) out.push(k);
   return out;
@@ -107,7 +110,7 @@ const axisTicks = (horizon: number) => {
 
 /* ── GARIS DETAK ──
    Satu ketukan EKG (48×24 px) diulang mendatar sebagai mask, warnanya currentColor; .ecg-live menggesernya ke kiri (globals.css).
-   · normal    — tujuan yang sedang diisi (tempo cepat) / antre di belakangnya (tempo pelan)
+   · normal    — tujuan yang sedang diisi (bergerak) / antre di belakangnya (diam)
    · irregular — meleset dari tenggat: detak tak teratur
    · flat      — berhenti: rata-rata surplus ≤ 0, tidak ada dana yang masuk */
 type EcgKind = "normal" | "irregular" | "flat";
@@ -120,8 +123,8 @@ const ecgMask = (k: EcgKind) =>
   `url("data:image/svg+xml,${encodeURIComponent(
     `<svg xmlns='http://www.w3.org/2000/svg' width='${ECG_PATH[k].w}' height='24' viewBox='0 0 ${ECG_PATH[k].w} 24' preserveAspectRatio='none'><path d='${ECG_PATH[k].d}' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'/></svg>`,
   )}")`;
-/** detik per ketukan: tujuan yang sedang diisi vs yang antre */
-const BEAT = { lead: 0.9, queued: 2.2 };
+/** detik per ketukan tujuan yang sedang diisi */
+const BEAT = 0.9;
 
 function Ecg({ kind, beat, className = "", style }: { kind: EcgKind; beat?: number; className?: string; style?: CSSProperties }) {
   const { w } = ECG_PATH[kind];
@@ -147,7 +150,7 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
   const pct = (m: number) => `${(Math.max(0, Math.min(horizon, m)) / horizon) * 100}%`;
   const ticks = axisTicks(horizon);
   let prevEnd = 0; // bulan selesai tujuan sebelumnya (antrean prioritas)
-  // tujuan yang SEDANG diisi = yang pertama belum tertutupi kas (detaknya paling cepat)
+  // tujuan yang SEDANG diisi = yang pertama belum tertutupi kas (satu-satunya yang bergerak)
   const leadId = rows.find((r) => r.status !== "covered")?.goal.id;
 
   if (!rows.length) {
@@ -158,20 +161,32 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
     );
   }
 
+  const swatch = "inline-block h-4 w-12";
+  const queued = rows.filter((r) => r.goal.id !== leadId);
+  // legenda hanya memuat tanda yang sedang tampil di grafik
+  const legend = ([
+    [rows.some((r) => r.status === "ontrack" && r.goal.id === leadId), <Ecg kind="normal" beat={BEAT} className={`${swatch} text-olive`} />, L({ en: "Being funded", id: "Sedang diisi" })],
+    [queued.some((r) => r.status === "ontrack"), <Ecg kind="normal" className={`${swatch} text-olive opacity-60`} />, L({ en: "Queued", id: "Antre" })],
+    [rows.some((r) => r.status === "off" && r.eta), <Ecg kind="irregular" className={`${swatch} text-red-800`} />, L({ en: "Misses the deadline", id: "Meleset dari tenggat" })],
+    [rows.some((r) => r.status !== "covered" && !r.eta), <Ecg kind="flat" className={`${swatch} text-red-800`} />, L({ en: "Stopped, no surplus", id: "Berhenti, tidak ada surplus" })],
+    [rows.some((r) => r.status === "open" && r.eta), <Ecg kind="normal" className={`${swatch} text-umber`} />, L({ en: "No deadline", id: "Tanpa tenggat" })],
+    [rows.some((r) => r.goal.target && ymDiff(thisMonth, r.goal.target) <= horizon), <i className="inline-block h-3 w-[3px] rounded bg-ink" />, L({ en: "Deadline", id: "Tenggat" })],
+  ] as [boolean, ReactNode, string][]).filter(([on]) => on).map(([, mark, text]) => [mark, text] as const);
+
   return (
     <div className="text-xs">
       {/* sumbu bulan */}
-      <div className="grid grid-cols-[minmax(7rem,11rem)_1fr] gap-3">
-        <span />
+      <div className="grid gap-3 md:grid-cols-[minmax(7rem,11rem)_1fr]">
+        <span className="max-md:hidden" />
         <div className="relative h-4 text-umber">
-          {ticks.map((k) => (
-            <span key={k} className={`absolute whitespace-nowrap ${k === 0 ? "" : k >= horizon ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: pct(k) }}>
+          {ticks.map((k, i) => (
+            <span key={k} className={`absolute whitespace-nowrap ${i % 2 ? "max-md:hidden" : ""} ${k === 0 ? "" : k >= horizon * 0.95 ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: pct(k) }}>
               {k === 0 ? L({ en: "Now", id: "Sekarang" }) : monthLabel(shiftYm(thisMonth, k))}
             </span>
           ))}
         </div>
       </div>
-      <div className="mt-1 flex flex-col gap-2">
+      <div className="mt-1 flex flex-col gap-2 max-md:gap-3">
         {rows.map((r) => {
           const covered = r.status === "covered";
           const end = covered ? 0 : r.eta ? ymDiff(thisMonth, r.eta) : null;
@@ -192,12 +207,12 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
             ? state
             : `${state} · ${L({ en: "Estimated", id: "Perkiraan" })} ± ${monthLabel(r.eta!)}${r.goal.target ? ` · ${L({ en: "deadline", id: "tenggat" })} ${monthLabel(r.goal.target)}` : ""}${r.late ? ` · ${L({ en: `${r.late} mo late`, id: `telat ${r.late} bln` })}` : ""}`;
           return (
-            <div key={r.goal.id} className="grid grid-cols-[minmax(7rem,11rem)_1fr] items-center gap-3">
+            <div key={r.goal.id} className="grid items-center gap-x-3 gap-y-1 md:grid-cols-[minmax(7rem,11rem)_1fr]">
               <p className="truncate text-[13px]" title={r.goal.name}>
-                <b className="mr-1">#{r.rank}</b>
-                {r.goal.name}
+                <span className="mr-1 text-umber">#{r.rank}</span>
+                <span data-shared={`goal-${r.goal.id}`}>{r.goal.name}</span>
               </p>
-              <div className="relative h-6 rounded bg-fog/40" title={tip}>
+              <div className="relative h-8 rounded bg-fog/40" title={tip}>
                 {ticks.slice(1).map((k) => (
                   <span key={k} aria-hidden className="absolute inset-y-0 w-px bg-fog" style={{ left: pct(k) }} />
                 ))}
@@ -208,7 +223,7 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
                 ) : (
                   <Ecg
                     kind={kind}
-                    beat={lead ? BEAT.lead : BEAT.queued}
+                    beat={lead ? BEAT : undefined}
                     className={`absolute inset-y-0 ${stopped ? "text-red-800" : TONE[r.status]}`}
                     style={{
                       left: pct(start),
@@ -227,21 +242,17 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
           );
         })}
       </div>
-      <InfoNote title={L({ en: "Legend", id: "Legenda" })} label={L({ en: "Legend", id: "Legenda" })} className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-umber">
-        <span className="flex items-center gap-1.5"><Ecg kind="normal" beat={BEAT.lead} className="inline-block h-4 w-9 text-olive" />{L({ en: "Being funded (fast beat)", id: "Sedang diisi (detak cepat)" })}</span>
-        <span className="flex items-center gap-1.5"><Ecg kind="normal" beat={BEAT.queued} className="inline-block h-4 w-9 text-olive opacity-60" />{L({ en: "Queued (slow beat)", id: "Antre (detak pelan)" })}</span>
-        <span className="flex items-center gap-1.5"><Ecg kind="irregular" beat={BEAT.lead} className="inline-block h-4 w-9 text-red-800" />{L({ en: "Misses deadline (irregular)", id: "Meleset dari tenggat (tak teratur)" })}</span>
-        <span className="flex items-center gap-1.5"><Ecg kind="flat" className="inline-block h-4 w-9 text-red-800" />{L({ en: "Stopped — no surplus", id: "Berhenti — tidak ada surplus" })}</span>
-        <span className="flex items-center gap-1.5"><Ecg kind="normal" className="inline-block h-4 w-9 text-umber" />{L({ en: "No deadline", id: "Tanpa tenggat" })}</span>
-        <span className="flex items-center gap-1.5"><i className="inline-block h-3 w-[3px] rounded bg-ink" />{L({ en: "Deadline", id: "Tenggat" })}</span>
+      <InfoNote title={L({ en: "Legend", id: "Legenda" })} label={L({ en: "Legend", id: "Legenda" })} className="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-umber">
+        {legend.map(([mark, text]) => <span key={text} className="flex items-center gap-2">{mark}{text}</span>)}
       </InfoNote>
     </div>
   );
 }
 
-function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel }: { rows: GoalRow[]; kas: number; avg: number; thisMonth: string; horizon: number; money: (n: number) => string; monthLabel: (ym: string) => string }) {
+function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel, phone }: { rows: GoalRow[]; kas: number; avg: number; thisMonth: string; horizon: number; money: (n: number) => string; monthLabel: (ym: string) => string; phone: boolean }) {
   const { L, compact } = useL();
-  const W = 560, H = 260, PAD_L = 56, PAD_R = 12, PAD_T = 14, PAD_B = 28;
+  // HP: kanvas lebih sempit supaya tulisan tidak mengecil; tepi kanan cukup nomor tujuan
+  const W = phone ? 340 : 560, H = 260, PAD_L = 52, PAD_R = phone ? 32 : 124, PAD_T = 14, PAD_B = 28;
   const start = Math.max(0, kas);
   const save = (k: number) => start + Math.max(0, avg) * k;
   // garis target kumulatif: #1, #1+#2, …
@@ -251,8 +262,11 @@ function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel }: {
   const top = Math.max(save(horizon), cum, 1_000_000) * 1.08;
   const xOf = (k: number) => PAD_L + ((W - PAD_L - PAD_R) * k) / horizon;
   const yOf = (v: number) => PAD_T + (H - PAD_T - PAD_B) * (1 - v / top);
-  const ticks = axisTicks(horizon);
+  const ticks = axisTicks(horizon, phone ? 3 : 4);
   const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => top * f);
+  // nama tujuan dari atas ke bawah, berjarak minimal 14 supaya tidak bertumpuk
+  const labelY: number[] = [];
+  for (let i = levels.length - 1; i >= 0; i--) labelY[i] = Math.max(yOf(levels[i].v) + 4, (labelY[i + 1] ?? -Infinity) + 14);
 
   return (
     <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={L({ en: "Savings projection", id: "Proyeksi tabungan" })}>
@@ -263,18 +277,18 @@ function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel }: {
         </g>
       ))}
       {ticks.map((k) => (
-        <text key={k} x={xOf(k)} y={H - 8} textAnchor={k === 0 ? "start" : k >= horizon ? "end" : "middle"} fontSize={11} fill="currentColor" opacity={0.6}>
+        <text key={k} x={xOf(k)} y={H - 8} textAnchor={k === 0 ? "start" : k >= horizon * 0.95 ? "end" : "middle"} fontSize={11} fill="currentColor" opacity={0.6}>
           {k === 0 ? L({ en: "Now", id: "Sekarang" }) : monthLabel(shiftYm(thisMonth, k))}
         </text>
       ))}
-      {levels.map(({ r, v }) => {
+      {levels.map(({ r, v }, i) => {
         const tone = TONE[r.status];
         // bulan tercapai: tertutupi → 0, lainnya dari ETA
         const k = r.status === "covered" ? 0 : r.eta ? ymDiff(thisMonth, r.eta) : null;
         return (
           <g key={r.goal.id} className={tone}>
             <line x1={PAD_L} x2={W - PAD_R} y1={yOf(v)} y2={yOf(v)} stroke="currentColor" strokeOpacity={0.7} strokeDasharray="5 5" />
-            <text x={W - PAD_R} y={yOf(v) - 4} textAnchor="end" fontSize={11} fontWeight={600} fill="currentColor">#{r.rank} {r.goal.name.length > 18 ? `${r.goal.name.slice(0, 17)}…` : r.goal.name}</text>
+            <text x={W - PAD_R + 8} y={labelY[i]} fontSize={11} fontWeight={500} fill="currentColor">#{r.rank}{phone ? "" : ` ${r.goal.name.length > 17 ? `${r.goal.name.slice(0, 16)}…` : r.goal.name}`}</text>
             {k != null && k <= horizon && (
               <circle cx={xOf(k)} cy={yOf(Math.min(v, save(k)))} r={4.5} className="fill-paper" stroke="currentColor" strokeWidth={2.5}>
                 <title>{`#${r.rank} ${r.goal.name}: ${money(v)} · ${k === 0 ? L({ en: "now", id: "sekarang" }) : `± ${monthLabel(r.eta!)}`}`}</title>
@@ -301,7 +315,7 @@ function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel }: {
 
 function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; months: string[]; values: number[] }; money: (n: number) => string; monthLabel: (ym: string) => string }) {
   const { L, compact } = useL();
-  const W = 560, H = 260, PAD_L = 56, PAD_R = 12, PAD_T = 14, PAD_B = 28;
+  const W = 340, H = 244, PAD_L = 52, PAD_R = 4, PAD_T = 14, PAD_B = 28;
   const vals = surplus.values;
   const hi = Math.max(0, ...vals, surplus.avg) * 1.1 || 1;
   const lo = Math.min(0, ...vals, surplus.avg) * 1.1;
@@ -312,7 +326,7 @@ function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; m
 
   if (!vals.length) {
     return (
-      <p className="flex aspect-[560/260] items-center justify-center bg-fog/30 px-4 text-center text-sm text-umber">
+      <p className="flex aspect-[340/244] items-center justify-center bg-fog/30 px-4 text-center text-sm text-umber">
         {L({ en: "No full month of transactions yet.", id: "Belum ada bulan penuh yang tercatat." })}
       </p>
     );
@@ -336,14 +350,11 @@ function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; m
             <rect x={x - bw / 2} y={y} width={bw} height={h} rx={2} className={v >= 0 ? "fill-olive" : "fill-red-800"} opacity={0.8}>
               <title>{`${monthLabel(surplus.months[i])}: ${v < 0 ? "−" : ""}${money(Math.abs(v))}`}</title>
             </rect>
-            <text x={x} y={H - 8} textAnchor="middle" fontSize={11} fill="currentColor" opacity={0.7}>{monthLabel(surplus.months[i])}</text>
+            <text x={x} y={H - 8} textAnchor="middle" fontSize={11} fill="currentColor" opacity={0.7}>{monthLabel(surplus.months[i]).split(" ")[0]}</text>
           </g>
         );
       })}
       <line x1={PAD_L} x2={W - PAD_R} y1={yOf(surplus.avg)} y2={yOf(surplus.avg)} className="text-ink" stroke="currentColor" strokeWidth={1.5} strokeDasharray="6 5" />
-      <text x={W - PAD_R} y={yOf(surplus.avg) - 5} textAnchor="end" fontSize={11} fontWeight={600} fill="currentColor">
-        {L({ en: "Avg", id: "Rata-rata" })} {surplus.avg < 0 ? "−" : ""}{compact.format(Math.abs(surplus.avg))}
-      </text>
     </svg>
   );
 }

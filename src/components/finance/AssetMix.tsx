@@ -2,9 +2,9 @@ import { Roll } from "../Roll";
 import { useState } from "react";
 
 // Kekayaan → Aset: KOMPOSISI ASET. Kiri = diagram donat per golongan aset (nilai jual); kanan = ringkasan tiap golongan
-// (nilai, porsi, jumlah pos, keterangan singkat). Arahkan kursor ke irisan / baris untuk menyorot pasangannya.
+// (nilai, porsi, jumlah pos). Arahkan kursor ke irisan / baris untuk menyorot pasangannya.
 
-export type MixItem = { key: string; label: string; desc: string; value: number; count: number; color: string };
+export type MixItem = { key: string; label: string; value: number; count: number; color: string };
 
 export function AssetMix({ title, note, items, total, money, pct, posLabel, totalLabel }: {
   title: string;
@@ -19,7 +19,7 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
   totalLabel: string;
 }) {
   const [on, setOn] = useState<string | null>(null);
-  const R = 72, SW = 30, C = 2 * Math.PI * R;
+  const R = 88, SW = 18, C = 2 * Math.PI * R;
   const GAP = items.length > 1 ? 2 : 0; // celah tipis antar irisan (px di keliling)
   let acc = 0;
   const arcs = items.map((x) => {
@@ -32,10 +32,10 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
   const hot = items.find((x) => x.key === on);
 
   return (
-    <div className="border border-fog p-4 max-md:p-3">
-      <p className="kicker !text-[0.62rem] flex justify-between"><span>{title}</span><span className="normal-case tracking-normal">{note}</span></p>
-      <div className="mt-3 grid min-w-0 items-center gap-6 max-md:mt-2 max-md:gap-3 md:grid-cols-[auto_1fr]">
-        <div className="relative mx-auto aspect-square w-[clamp(14.25rem,calc((100svh-30rem)*0.889),32rem)] max-w-full max-md:w-44">
+    <div className="@container border border-fog p-4 max-md:rounded-2xl">
+      <h2 className="flex items-baseline justify-between gap-4 text-sm font-semibold">{title}<span className="text-xs font-normal text-umber">{note}</span></h2>
+      <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1fr)] items-center gap-4 @lg:grid-cols-[12.5rem_minmax(0,36rem)] @lg:gap-10">
+        <div className="relative mx-auto size-50">
           <svg viewBox="0 0 200 200" className="size-full -rotate-90" role="img" aria-label={title}>
             <circle cx={100} cy={100} r={R} fill="none" stroke="currentColor" strokeWidth={SW} className="text-fog/40" />
             {arcs.map(({ x, dash, offset }) => (
@@ -43,11 +43,11 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
                 key={x.key}
                 cx={100} cy={100} r={R} fill="none"
                 stroke={x.color}
-                strokeWidth={on === x.key ? SW + 6 : SW}
+                strokeWidth={on === x.key ? SW + 4 : SW}
                 strokeDasharray={dash}
                 strokeDashoffset={offset}
                 opacity={on && on !== x.key ? 0.3 : 1}
-                className="cursor-pointer transition-all duration-150"
+                className="cursor-pointer transition-opacity duration-150"
                 onPointerEnter={() => setOn(x.key)}
                 onPointerLeave={() => setOn(null)}
               >
@@ -55,32 +55,25 @@ export function AssetMix({ title, note, items, total, money, pct, posLabel, tota
               </circle>
             ))}
           </svg>
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-10 text-center max-md:px-8">
-            <span className="text-base leading-tight text-umber max-md:text-xs">{hot ? hot.label : totalLabel}</span>
-            <span className="mt-1 text-2xl font-bold tabular-nums max-md:text-base">{hot ? money(hot.value) : <Roll>{money(total)}</Roll>}</span>
-            {hot && <span className="text-base tabular-nums text-umber">{pct(total > 0 ? hot.value / total : 0)}</span>}
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center px-8 text-center">
+            <span className="text-xs text-umber">{hot ? hot.label : totalLabel}</span>
+            <span className="text-base font-semibold tabular-nums">{hot ? money(hot.value) : <Roll>{money(total)}</Roll>}</span>
+            {hot && <span className="text-xs tabular-nums text-umber">{pct(total > 0 ? hot.value / total : 0)}</span>}
           </div>
         </div>
 
-        <ul className="divide-y divide-fog/70">
+        <ul className="divide-y divide-fog text-sm">
           {arcs.map(({ x, share }) => (
             <li
               key={x.key}
               onMouseEnter={() => setOn(x.key)}
               onMouseLeave={() => setOn(null)}
-              className={`grid grid-cols-[auto_1fr_auto] gap-x-3 py-2.5 transition-opacity max-md:items-center max-md:py-1.5 first:pt-0 last:pb-0 ${on && on !== x.key ? "opacity-45" : ""}`}
+              className={`flex items-baseline gap-3 py-2 tabular-nums transition-opacity ${on && on !== x.key ? "opacity-45" : ""}`}
             >
-              <span aria-hidden className="mt-1 size-2.5 max-md:mt-0 rounded-sm" style={{ background: x.color }} />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold max-md:truncate">
-                  {x.label} <span className="font-normal text-umber">· {posLabel(x.count)}</span>
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed text-umber max-md:hidden">{x.desc}</p>
-              </div>
-              <div className="whitespace-nowrap text-right tabular-nums">
-                <p className="text-sm font-bold">{money(x.value)}</p>
-                <p className="text-xs text-umber">{pct(share)}</p>
-              </div>
+              <span aria-hidden className="size-2.5 shrink-0 rounded-sm" style={{ background: x.color }} />
+              <span className="min-w-0 flex-1 truncate">{x.label} <span className="text-umber">· {posLabel(x.count)}</span></span>
+              <span className="whitespace-nowrap font-medium">{money(x.value)}</span>
+              <span className="w-12 text-right text-xs text-umber">{pct(share)}</span>
             </li>
           ))}
         </ul>

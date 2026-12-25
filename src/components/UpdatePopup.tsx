@@ -173,7 +173,7 @@ export function UpdatePopup() {
   const plain = `${btn} border border-fog hover:bg-hover`;
 
   return (
-    <Pop className="app-no-drag fixed inset-0 z-[70] grid place-items-center bg-black/45 p-4">
+    <Pop className="app-no-drag fixed inset-0 z-[70] grid place-items-center p-4">
       <div role="dialog" aria-modal="true" aria-labelledby="upd-title" className="w-[min(28rem,94vw)] rounded-lg border border-fog bg-chrome-2 p-6 text-ink shadow-2xl">
         <div className="mb-3 flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-10 w-10 shrink-0" />

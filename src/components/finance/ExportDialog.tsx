@@ -1,3 +1,4 @@
+import { DateField } from "@/components/Picker";
 import { Pop } from "../Pop";
 import { useEffect, useRef, useState } from "react";
 import { EXPORT_TABS, type ExportFormat, type ExportTab } from "@/lib/finance-export";
@@ -42,20 +43,16 @@ export function ExportDialog({ t, lang, currentTab, month, monthLabel, onExport,
   const [error, setError] = useState("");
   const box = useRef<HTMLDivElement>(null);
 
-  // tutup: klik di luar / Escape (preventDefault → Escape tidak ikut menyalakan mode Hide UI)
+  useEffect(() => box.current?.focus(), []);
+  // tutup: Escape (preventDefault → Escape tidak ikut menyalakan mode Hide UI)
   useEffect(() => {
-    const onDown = (e: PointerEvent) => {
-      if (box.current && !box.current.contains(e.target as Node) && !(e.target as HTMLElement).closest("[data-export-toggle]")) onClose();
-    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
       onClose();
     };
-    document.addEventListener("pointerdown", onDown);
     window.addEventListener("keydown", onKey);
     return () => {
-      document.removeEventListener("pointerdown", onDown);
       window.removeEventListener("keydown", onKey);
     };
   }, [onClose]);
@@ -82,7 +79,8 @@ export function ExportDialog({ t, lang, currentTab, month, monthLabel, onExport,
   const heading = "kicker !text-[0.62rem] mb-1.5";
   const radio = "flex items-center gap-2 py-0.5 text-sm cursor-pointer";
   return (
-    <Pop kind="menu" ref={box} id="finance-export" role="dialog" aria-modal="true" aria-label={t["fin.x.title"]} className="fixed left-14 top-24 z-40 max-h-[80vh] w-[19rem] overflow-y-auto border border-fog bg-paper p-4 text-left shadow-lg">
+    <Pop className="app-no-drag fixed inset-0 z-50 grid place-items-center p-4" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t["fin.x.title"]} className="max-h-[calc(100dvh-2rem)] w-[min(24rem,100%)] overflow-y-auto rounded-2xl border border-fog bg-paper p-5 text-left shadow-xl outline-none">
       <div className="mb-3 flex items-baseline justify-between border-b border-fog pb-2">
         <h2 className="type-title-md font-display">{t["fin.x.title"]}</h2>
         <button type="button" aria-label={t["fin.x.cancel"]} className="text-umber hover:text-ink" onClick={onClose}>×</button>
@@ -116,11 +114,11 @@ export function ExportDialog({ t, lang, currentTab, month, monthLabel, onExport,
           <div className="mb-1 ml-6 grid grid-cols-2 gap-2 text-xs">
             <label>
               <span className="block text-umber">{t["fin.x.rangeFrom"]}</span>
-              <input type="month" className="w-full border border-fog bg-paper px-1 py-0.5" value={from} onChange={(e) => setFrom(e.target.value)} />
+              <DateField type="month" className="w-full border border-fog bg-paper px-1 py-0.5" value={from} onChange={(e) => setFrom(e.target.value)} />
             </label>
             <label>
               <span className="block text-umber">{t["fin.x.rangeTo"]}</span>
-              <input type="month" className="w-full border border-fog bg-paper px-1 py-0.5" value={to} onChange={(e) => setTo(e.target.value)} />
+              <DateField type="month" className="w-full border border-fog bg-paper px-1 py-0.5" value={to} onChange={(e) => setTo(e.target.value)} />
             </label>
           </div>
         )}
@@ -132,9 +130,9 @@ export function ExportDialog({ t, lang, currentTab, month, monthLabel, onExport,
 
       <fieldset className="mb-3">
         <legend className={heading}>{t["fin.x.format"]}</legend>
-        <div className="grid grid-cols-4 border border-fog">
+        <div className="grid grid-cols-4 overflow-hidden rounded-lg border border-fog">
           {FORMATS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={format === f.id} onClick={() => setFormat(f.id)} className={`py-1 text-xs ${format === f.id ? "bg-brass text-paper" : "hover:bg-fog/40"}`}>
+            <button key={f.id} type="button" aria-pressed={format === f.id} onClick={() => setFormat(f.id)} className={`py-1 text-xs ${format === f.id ? "bg-brass text-on-brass" : "hover:bg-fog/40"}`}>
               {f.label}
             </button>
           ))}
@@ -143,9 +141,10 @@ export function ExportDialog({ t, lang, currentTab, month, monthLabel, onExport,
       </fieldset>
 
       {(problem || error) && <p role="alert" className="mb-2 text-xs font-bold text-red-800">{error || problem}</p>}
-      <div className="flex items-center justify-end gap-4">
-        <button type="button" className="text-btn text-btn-muted" onClick={onClose}>{t["fin.x.cancel"]}</button>
-        <button type="button" className="text-btn" disabled={!!problem || busy} onClick={() => void go()}>{busy ? t["fin.x.busy"] : t["fin.x.download"]}</button>
+      <div className="flex items-center justify-end gap-2">
+        <button type="button" className="btn" onClick={onClose}>{t["fin.x.cancel"]}</button>
+        <button type="button" className="btn btn-brass" disabled={!!problem || busy} onClick={() => void go()}>{busy ? t["fin.x.busy"] : t["fin.x.download"]}</button>
+      </div>
       </div>
     </Pop>
   );

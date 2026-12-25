@@ -46,7 +46,7 @@ export function RenameNotice() {
 
   if (!show) return null;
   return (
-    <Pop className="app-no-drag fixed inset-0 z-[60] grid place-items-center bg-black/45 p-4">
+    <Pop className="app-no-drag fixed inset-0 z-[60] grid place-items-center p-4">
       <div
         role="dialog"
         aria-modal="true"

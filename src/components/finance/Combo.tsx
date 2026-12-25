@@ -1,12 +1,12 @@
 import { LineIcon } from "@/components/LineIcon";
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import { Fragment, useMemo, useRef, useState, type ReactNode } from "react";
+import { Sheet } from "@/components/Sheet";
+import { arrows, Chevron, FIELD_BTN, OPTION, titleOf } from "@/components/Picker";
 import { useLang } from "@/components/i18n/lang-context";
 import { catKey } from "@/lib/cat-prefs";
 
-/** Kotak isian + dropdown saran bergaya Monetea (pengganti <datalist> bawaan browser yang tidak bisa diberi gaya).
- *  Ketik = saring · ↑ ↓ = pilih · Enter = pakai · Esc = tutup. Teks bebas tetap boleh (tidak wajib dari daftar).
- *  Daftar dirender lewat portal (posisi fixed) supaya tidak terpotong tabel / wadah ber-overflow. */
+/** Isian teks dengan saran: ditekan → lembar bawah berisi kotak ketik + daftar saran.
+ *  Ketik = saring · ↑ ↓ = pilih · Enter = pakai · Esc = tutup. Teks bebas tetap boleh (tidak wajib dari daftar). */
 export function Combo({
   value, onChange, onBlur, options, others, id, className = "", placeholder, maxLength, onRemove, removeLabel, footer,
 }: {
@@ -27,13 +27,11 @@ export function Combo({
   footer?: ReactNode;
 }) {
   const { lang } = useLang();
-  const input = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
+  const L = (en: string, idn: string) => (lang === "id" ? idn : en);
+  const btn = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState<string | null>(null); // null = baru dibuka → tampilkan semua
-  const [hi, setHi] = useState(0);
-  const [rect, setRect] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
-
   const { shown, own } = useMemo(() => {
     const q = (query ?? "").trim().toLowerCase();
     if (!q) return { shown: options, own: options.length };
@@ -42,111 +40,82 @@ export function Combo({
     return { shown: [...mine, ...(others ?? []).filter(match)], own: mine.length };
   }, [options, others, query]);
 
-  const place = () => {
-    const r = input.current?.getBoundingClientRect();
-    if (!r) return;
-    // ruang di bawah < tinggi daftar + bagian bawah (± 340 px) → buka ke atas bila di atas lebih lega
-    const up = window.innerHeight - r.bottom < 340 && r.top > window.innerHeight - r.bottom;
-    setRect({ left: r.left, top: up ? r.top : r.bottom, width: Math.max(r.width, 200), up });
-  };
-  useLayoutEffect(() => { if (open) place(); }, [open, shown.length]);
-  useEffect(() => {
-    if (!open) return;
-    const on = (e: Event) => { if (!(e.target instanceof Node && listRef.current?.contains(e.target))) place(); };
-    window.addEventListener("scroll", on, true);
-    window.addEventListener("resize", on);
-    return () => { window.removeEventListener("scroll", on, true); window.removeEventListener("resize", on); };
-  }, [open]);
-  useEffect(() => { listRef.current?.querySelector(`[data-i="${hi}"]`)?.scrollIntoView({ block: "nearest" }); }, [hi]);
-
-  const openList = () => { setQuery(null); setHi(Math.max(0, options.findIndex((o) => catKey(o) === catKey(value)))); setOpen(true); };
-  const pick = (o: string) => { onChange(o); setOpen(false); setQuery(null); };
+  const show = () => { setQuery(null); setOpen(true); };
+  const close = (v = value) => { setOpen(false); onBlur?.(v); };
+  const pick = (o: string) => { onChange(o); setOpen(false); };
+  const type = (v: string) => { onChange(v); setQuery(v); };
 
   return (
-    <span className="relative block w-full">
-      <input
-        ref={input}
-        id={id}
-        role="combobox"
-        aria-expanded={open}
-        aria-autocomplete="list"
-        autoComplete="off"
-        className={`${className} pr-7`}
-        placeholder={placeholder}
-        maxLength={maxLength}
-        value={value}
-        onFocus={openList}
-        onClick={() => !open && openList()}
-        onChange={(e) => { onChange(e.target.value); setQuery(e.target.value); setHi(0); setOpen(true); }}
-        onBlur={(e) => { setOpen(false); onBlur?.(e.target.value); }}
-        onKeyDown={(e) => {
-          if (e.key === "ArrowDown") { e.preventDefault(); if (!open) openList(); else setHi((i) => Math.min(i + 1, shown.length - 1)); }
-          else if (e.key === "ArrowUp") { e.preventDefault(); setHi((i) => Math.max(i - 1, 0)); }
-          else if (e.key === "Enter" && open && shown[hi] != null) { e.preventDefault(); pick(shown[hi]); }
-          else if (e.key === "Escape" && open) { e.preventDefault(); e.stopPropagation(); setOpen(false); }
-        }}
-      />
+    <>
       <button
+        ref={btn}
+        id={id}
         type="button"
-        tabIndex={-1}
-        aria-hidden
-        onMouseDown={(e) => { e.preventDefault(); if (open) setOpen(false); else { input.current?.focus(); openList(); } }}
-        className="absolute inset-y-0 right-0 grid w-7 place-items-center text-umber hover:text-ink"
+        role="combobox"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        className={`${FIELD_BTN} ${className}`}
+        onClick={show}
+        onKeyDown={(e) => {
+          // langsung mengetik di isian = buka lembar dengan huruf itu
+          if (e.key.length === 1 && e.key !== " " && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); type(e.key); setOpen(true); }
+        }}
       >
-        <svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M4 6l4 4 4-4" /></svg>
+        <span className={`min-w-0 flex-1 truncate ${value ? "" : "text-umber"}`}>{value || placeholder || "\u00a0"}</span>
+        <Chevron />
       </button>
-      {open && rect && createPortal(
-        <div
-          ref={listRef}
-          role="listbox"
-          onMouseDown={(e) => e.preventDefault()} /* fokus tetap di kotak isian */
-          style={{ position: "fixed", left: rect.left, width: rect.width, ...(rect.up ? { bottom: window.innerHeight - rect.top + 4 } : { top: rect.top + 4 }) }}
-          className="z-[60] overflow-hidden rounded-md border border-fog bg-chrome-2 text-sm text-ink shadow-xl"
-        >
-          <div className="max-h-60 overflow-y-auto py-1">
+      {open && (
+        <Sheet wide title={titleOf(btn.current)} onClose={() => close()}>
+          <input
+            data-autofocus
+            aria-label={titleOf(btn.current)}
+            autoComplete="off"
+            className="field"
+            placeholder={placeholder ?? L("Type or pick below", "Ketik atau pilih di bawah")}
+            maxLength={maxLength}
+            value={value}
+            onFocus={(e) => { if (query == null) e.target.select(); }}
+            onChange={(e) => type(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") { e.preventDefault(); if (query?.trim() && shown[0] != null) pick(shown[0]); else close(); }
+              else if (e.key === "ArrowDown") { e.preventDefault(); list.current?.querySelector<HTMLElement>("[role=option]")?.focus(); }
+            }}
+          />
+          <div ref={list} role="listbox" onKeyDown={arrows} className="-mx-2 mt-2 max-h-[45dvh] overflow-y-auto overscroll-contain">
             {shown.length === 0 && (
-              <p className="px-3 py-1.5 text-umber">
+              <p className="px-3 py-2">
                 {others?.length && !query
-                  ? lang === "id" ? "Belum ada saran di kelompok ini — ketik untuk mencari di kelompok lain" : "Nothing in this group yet — type to search the others"
-                  : lang === "id" ? "Tidak ada saran — teks bebas tetap bisa dipakai" : "No suggestion — free text is fine"}
+                  ? L("Nothing in this group yet — type to search the others", "Belum ada saran di kelompok ini — ketik untuk mencari di kelompok lain")
+                  : L("No suggestion — free text is fine", "Tidak ada saran — teks bebas tetap bisa dipakai")}
               </p>
             )}
             {shown.map((o, i) => {
               const sel = catKey(o) === catKey(value);
               return (
                 <Fragment key={o}>
-                {i === own && <p role="presentation" className="border-t border-fog px-3 pb-0.5 pt-2 text-xs font-semibold text-umber">{lang === "id" ? "Kelompok lain" : "Other groups"}</p>}
-                <div
-                  data-i={i}
-                  role="option"
-                  aria-selected={sel}
-                  onMouseEnter={() => setHi(i)}
-                  onClick={() => pick(o)}
-                  className={`group flex cursor-pointer items-center gap-2 px-3 py-1.5 ${i === hi ? "bg-hover" : ""}`}
-                >
-                  <span aria-hidden className="w-3 text-brass">{sel && <LineIcon name="check" stroke={2.2} />}</span>
-                  <span className="min-w-0 flex-1 truncate">{o}</span>
-                  {onRemove && (
-                    <button
-                      type="button"
-                      title={removeLabel}
-                      aria-label={`${removeLabel}: ${o}`}
-                      onClick={(e) => { e.stopPropagation(); onRemove(o); }}
-                      className="grid h-5 w-5 place-items-center rounded text-umber opacity-0 hover:bg-hover hover:text-red-800 group-hover:opacity-100"
-                    >
-                      ×
+                  {i === own && <p role="presentation" className="px-3 pb-1 pt-3 text-xs">{L("Other groups", "Kelompok lain")}</p>}
+                  <div className="flex items-center">
+                    <button type="button" role="option" aria-selected={sel} className={OPTION} onClick={() => pick(o)}>
+                      <span className="min-w-0 flex-1 truncate">{o}</span>
+                      {sel && <LineIcon name="check" stroke={2.2} className="shrink-0 text-brass" />}
                     </button>
-                  )}
-                </div>
+                    {onRemove && (
+                      <button type="button" title={removeLabel} aria-label={`${removeLabel}: ${o}`} onClick={() => onRemove(o)} className="grid h-10 w-10 shrink-0 place-items-center rounded-lg text-umber hover:bg-hover hover:text-red-800">
+                        <LineIcon name="close" />
+                      </button>
+                    )}
+                  </div>
                 </Fragment>
               );
             })}
           </div>
-          {footer && <div className="border-t border-fog px-3 py-2">{footer}</div>}
-        </div>,
-        document.body,
+          <div className="mt-2 flex items-center justify-between gap-3 border-t border-fog pt-3">
+            <div className="min-w-0">{footer}</div>
+            <button type="button" className="text-btn shrink-0" onClick={() => close()}>{L("Done", "Selesai")}</button>
+          </div>
+        </Sheet>
       )}
-    </span>
+    </>
   );
 }
 

@@ -349,19 +349,20 @@ async function syncCore(choice?: SyncChoice, force?: "push" | "pull"): Promise<S
     const parent = await folderId(SYNC_FOLDER);
     const link = await readLink();
     const { folder, remote } = await findRemote(parent, link);
-    const state = decideSync(await dataRev(), link, remote);
+    const rev = await dataRev();
+    const state = decideSync(rev, link, remote);
     const now = () => new Date().toISOString();
     const push = async () => {
       const r = await upload(parent, folder);
-      const rev = await dataRev();
-      await writeLink({ fileId: r.fileId, localRev: rev, remoteRev: r.dataRev || rev, at: now() });
+      // versi yang DIUNGGAH, bukan versi sekarang: catatan yang disimpan selama unggah harus tetap terhitung belum terkirim
+      await writeLink({ fileId: r.fileId, localRev: r.dataRev, remoteRev: r.dataRev, at: now() });
       return { action: "uploaded" as const, at: now() };
     };
     const pull = async () => {
       if (!remote) throw new Error("Gagal mengambil: vault ini belum ada di Drive (folder sinkron atau finance.json-nya tidak ditemukan). Lakukan Push dari perangkat yang punya datanya dulu.");
       const buf = await pullFolder(remote.fileId);
       await backupNow(); // pengaman: salinan data lokal masuk ke folder backup sebelum ditimpa
-      await applyZipInPlace(buf);
+      await applyZipInPlace(buf, rev);
       await writeLink({ fileId: remote.fileId, localRev: await dataRev(), remoteRev: remote.dataRev, at: now() });
       return { action: "downloaded" as const, at: now() };
     };
@@ -469,6 +470,7 @@ export async function listChanges(lang: "id" | "en" = "id", base?: Record<string
 /** Terapkan usulan yang DISETUJUI. Validasi diulang dari nol; data lokal dibackup ke Drive dulu. */
 export async function applyChanges(approved: { fileId: string; indexes: number[] }[], dismiss: string[]): Promise<{ applied: number; sync: SyncResult | null; syncError?: string }> {
   needRead();
+  const rev = await dataRev();
   const data = await readFinanceRaw();
   const txs = (Array.isArray(data.transactions) ? data.transactions : []) as FinanceTx[];
   const pids = posIds(data);
@@ -484,17 +486,17 @@ export async function applyChanges(approved: { fileId: string; indexes: number[]
     for (const c of checkOps(pf.ops, txs, { pids, changeId: pf.id })) if (pick.has(c.index) && c.op) ops.push(c.op);
     processed.push(a.fileId);
   }
-  if (ops.length) await writeOps(data, txs, ops);
+  if (ops.length) await writeOps(data, txs, ops, rev);
   await markApplied(processed);
   return afterOps(ops.length);
 }
 
-async function writeOps(data: Record<string, unknown>, txs: FinanceTx[], ops: ChangeOp[]): Promise<void> {
+async function writeOps(data: Record<string, unknown>, txs: FinanceTx[], ops: ChangeOp[], rev: string): Promise<void> {
   const bad = checkOps(ops, txs, { pids: posIds(data) }).find((c) => c.error);
   if (bad) throw new Error(`Usulan bertabrakan: ${bad.error}`);
   await backupNow(); // pengaman: data lokal tersimpan di folder backup sebelum diubah
   const next = applyOps(txs, ops, { newId: () => crypto.randomUUID().slice(0, 12), now: () => new Date().toISOString() });
-  await writeFinanceRaw({ ...data, transactions: next });
+  await writeFinanceRaw({ ...data, transactions: next }, rev);
 }
 async function afterOps(n: number): Promise<{ applied: number; sync: SyncResult | null; syncError?: string }> {
   if (!n) return { applied: 0, sync: null };
@@ -508,19 +510,20 @@ async function openText(input: string) {
   const pf = parseChangeFile(readChangeText(input));
   if (typeof pf === "string") throw new Error(pf);
   if (pf.vault.toLowerCase() !== currentVaultName().toLowerCase()) throw new Error(`Usulan ini untuk vault “${pf.vault}”, sedangkan yang terbuka “${currentVaultName()}”.`);
+  const rev = await dataRev();
   const data = await readFinanceRaw();
   const txs = (Array.isArray(data.transactions) ? data.transactions : []) as FinanceTx[];
-  return { pf, data, txs, checks: checkOps(pf.ops, txs, { pids: posIds(data), changeId: pf.id }) };
+  return { pf, data, rev, txs, checks: checkOps(pf.ops, txs, { pids: posIds(data), changeId: pf.id }) };
 }
 export async function previewText(input: string, lang: "id" | "en"): Promise<PendingChange> {
   const { pf, data, txs, checks } = await openText(input);
   return { fileId: "", name: "", id: pf.id, note: pf.note, createdAt: pf.createdAt, items: checks.map((c) => ({ index: c.index, text: c.op ? describeOp(c.op, txs, lang, posNames(data.balances)) : `#${c.index + 1}`, ...(c.error ? { error: c.error } : {}) })) };
 }
 export async function applyText(input: string, indexes: number[]): Promise<{ applied: number; sync: SyncResult | null; syncError?: string }> {
-  const { data, txs, checks } = await openText(input);
+  const { data, rev, txs, checks } = await openText(input);
   const ops = checks.filter((c) => c.op && indexes.includes(c.index)).map((c) => c.op!);
   if (ops.length !== indexes.length) throw new Error("Data berubah sejak usulan diperiksa. Periksa usulannya sekali lagi.");
-  if (ops.length) await writeOps(data, txs, ops);
+  if (ops.length) await writeOps(data, txs, ops, rev);
   return afterOps(ops.length);
 }
 
@@ -582,9 +585,10 @@ export async function backupDownload(id: string): Promise<{ name: string; buf: A
 export async function backupRestore(id: string): Promise<{ name: string; safety: string }> {
   if (syncing) throw new Error("Sinkronisasi sedang berjalan. Tunggu sampai selesai, lalu ulangi.");
   const b = await ownBackup(id);
+  const rev = await dataRev();
   const buf = await download(b.id, b.name);
   const safety = await backupNow();
-  await applyZipInPlace(buf);
+  await applyZipInPlace(buf, rev);
   return { name: b.name, safety };
 }
 export async function backupDelete(id: string): Promise<string> {

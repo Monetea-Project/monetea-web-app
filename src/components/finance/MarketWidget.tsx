@@ -1,5 +1,5 @@
 import { LineIcon } from "@/components/LineIcon";
-import { Caret } from "../Fold";
+import { Caret, PANEL_H2 } from "../Fold";
 import { unfold } from "../../lib/unfold";
 import { useCallback, useEffect, useState } from "react";
 import type { Lang } from "@/lib/i18n";
@@ -32,9 +32,9 @@ const T = {
   mn: { en: "m", id: "jt" },
   refresh: { en: "Refresh now", id: "Perbarui sekarang" },
   loading: { en: "Loading prices…", id: "Memuat harga…" },
-  offline: { en: "Prices unavailable — check the internet connection.", id: "Harga tidak tersedia — periksa koneksi internet." },
-  staleOne: { en: "offline — last price", id: "offline — harga terakhir" },
-  short: { en: "Sources: ECB · gold-api · CoinGecko · Yahoo* · BI* (*unofficial). Information only.", id: "Sumber: ECB · gold-api · CoinGecko · Yahoo* · BI* (*tidak resmi). Hanya informasi." },
+  offline: { en: "Prices unavailable. Check the internet connection.", id: "Harga tidak tersedia. Periksa koneksi internet." },
+  staleOne: { en: "offline, last price", id: "offline, harga terakhir" },
+  short: { en: "Sources: ECB, gold-api, CoinGecko, Yahoo and BI (the last two unofficial). Information only.", id: "Sumber: ECB, gold-api, CoinGecko, Yahoo, dan BI (dua terakhir tidak resmi). Hanya informasi." },
   note: {
     en: "Rates: European Central Bank, daily. Gold & silver: world spot, real-time. Crypto: CoinGecko. IHSG: Yahoo Finance (unofficial). BI-Rate: bi.go.id (unofficial). Information only.",
     id: "Kurs: Bank Sentral Eropa, harian. Emas & perak: spot dunia, real-time. Kripto: CoinGecko. IHSG: Yahoo Finance (tidak resmi). BI-Rate: bi.go.id (tidak resmi). Hanya informasi.",
@@ -104,25 +104,26 @@ export function MarketWidget({ lang }: { lang: Lang }) {
   // menempel di BAWAH sidebar (mt-auto; aside = flex kolom, lihat Shell.tsx) — garis pemisah di atas, bukan di bawah
   return (
     <section className={`mt-auto shrink-0 border-t border-fog ${open ? "pb-3" : ""}`}>
-      <h2 className="flex items-center justify-between px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-umber">
-        <button type="button" onClick={(e) => { const h = e.currentTarget.closest("h2"); unfold(h, toggle, open && h?.nextElementSibling ? [h.nextElementSibling] : []); }} aria-expanded={open} data-market-toggle className="flex min-w-0 items-center gap-1 uppercase tracking-wider hover:text-ink">
-          <Caret open={open} className="w-3" />
-          <span className="truncate">{`${L(T.title)}${data ? ` · ${L(T.updated)} ${time.format(new Date(data.fetchedAt))}` : ""}`}</span>
+      <h2 className={PANEL_H2}>
+        <button type="button" onClick={(e) => { const h = e.currentTarget.closest("h2"); unfold(h, toggle, open && h?.nextElementSibling ? [h.nextElementSibling] : []); }} aria-expanded={open} data-market-toggle className="flex min-w-0 items-center gap-1 hover:text-ink">
+          <span className="truncate">{L(T.title)}</span>
+          <Caret open={open} className="w-4 shrink-0 text-umber" />
         </button>
+        {data && <span className="ml-auto text-xs font-normal text-umber">{L(T.updated)} {time.format(new Date(data.fetchedAt))}</span>}
         <button type="button" onClick={() => void load(true)} disabled={busy} title={L(T.refresh)} aria-label={L(T.refresh)} className={`text-sm font-normal normal-case hover:text-ink disabled:opacity-40 ${busy ? "animate-spin" : ""}`}><LineIcon name="refresh" /></button>
       </h2>
       <div className={`px-4 text-[13px] ${open ? "" : "hidden"}`} data-market>
         {!data && <p className="text-umber">{err ? L(T.offline) : L(T.loading)}</p>}
         {groups.map((g, i) => (
           <div key={g.key} className={i ? "mt-2" : ""}>
-            <p className="mb-0.5 flex items-baseline justify-between text-[10px] uppercase tracking-wider text-umber/80">
+            <p className="mb-0.5 flex items-baseline justify-between text-xs text-umber">
               <span>{g.label}</span>
-              {(stale(g.key) || (g.key === "ihsg" && stale("bi"))) && <span className="normal-case tracking-normal text-brass">{L(T.staleOne)}</span>}
+              {(stale(g.key) || (g.key === "ihsg" && stale("bi"))) && <span className="text-brass">{L(T.staleOne)}</span>}
             </p>
             <dl className="grid grid-cols-[1fr_auto_auto] items-baseline gap-x-2 gap-y-0.5 tabular-nums">
               {g.rows.map((r) => (
                 <div key={r.name} className="contents">
-                  <dt className="truncate text-umber" title={r.title}>{r.name}</dt>
+                  <dt className="truncate" title={r.title}>{r.name}</dt>
                   <dd className="text-right" title={r.title}>{r.value}</dd>
                   <dd className="w-14 text-right text-xs">{r.right}</dd>
                 </div>
@@ -130,7 +131,7 @@ export function MarketWidget({ lang }: { lang: Lang }) {
             </dl>
           </div>
         ))}
-        {data && <p className="mt-2 text-[11px] leading-snug text-umber/80" title={L(T.note)}>{L(T.short)}</p>}
+        {data && <p className="mt-2 text-xs leading-snug text-umber" title={L(T.note)}>{L(T.short)}</p>}
       </div>
     </section>
   );

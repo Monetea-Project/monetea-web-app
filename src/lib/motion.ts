@@ -20,7 +20,7 @@ const mq = typeof window !== "undefined" ? window.matchMedia?.("(prefers-reduced
 let pref = read();
 let reduced = false;
 const listeners = new Set<() => void>();
-const subscribe = (cb: () => void) => { listeners.add(cb); return () => listeners.delete(cb); };
+export const onMotionChange = (cb: () => void) => { listeners.add(cb); return () => listeners.delete(cb); };
 
 function apply() {
   reduced = pref === "reduce" || (pref === "system" && !!mq?.matches);
@@ -43,9 +43,9 @@ export function setMotionPref(v: MotionPref) {
 export const isReducedMotion = () => reduced;
 
 export function useMotionPref(): [MotionPref, (v: MotionPref) => void] {
-  return [useSyncExternalStore(subscribe, () => pref, () => DEFAULT), setMotionPref];
+  return [useSyncExternalStore(onMotionChange, () => pref, () => DEFAULT), setMotionPref];
 }
 
 export function useReducedMotion(): boolean {
-  return useSyncExternalStore(subscribe, () => reduced, () => false);
+  return useSyncExternalStore(onMotionChange, () => reduced, () => false);
 }

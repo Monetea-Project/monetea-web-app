@@ -1,6 +1,6 @@
 import JSZip from "jszip";
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { BRAND } from "../src/lib/brand.ts";
 import { CAPS, runConnTest, writeCaps, type WriteCaps } from "../src/lib/drive-checks.ts";
 import { explainDriveError, networkError, type DriveErrorBody } from "../src/lib/drive-error.ts";
@@ -8,9 +8,9 @@ import os from "node:os";
 import path from "node:path";
 import { applyOps, checkOps, CHANGE_FILE_PREFIX, describeOp, parseChangeFile, posNames, type ChangeOp } from "../src/lib/changes.ts";
 import type { FinanceTx } from "../src/lib/finance.ts";
-import { compareVault, decideSync, diffFinance, vaultBackups, type BackupFile, type ConnCheck, type FinanceDiff, type RemoteInfo, type SyncChoice, type SyncLink, type SyncResult, type SyncStatus, type VaultCompare } from "../src/lib/sync.ts";
+import { CHANGED_MEANWHILE, compareVault, decideSync, diffFinance, vaultBackups, type BackupFile, type ConnCheck, type FinanceDiff, type RemoteInfo, type SyncChoice, type SyncLink, type SyncResult, type SyncStatus, type VaultCompare } from "../src/lib/sync.ts";
 import { cleanFinance } from "./finance-clean.ts";
-import { applyZipInPlace, backupPrefix, backupZip, dataRev, INVOICES, readGDrive, restoreZip, SETTINGS, vaultDir, writeGDrive, type GDriveConfig, type VaultInfo } from "./vault.ts";
+import { applyZipInPlace, backupPrefix, backupZip, dataRev, INVOICES, readGDrive, restoreZip, SETTINGS, vaultDir, writeGDrive, writeSafe, type GDriveConfig, type VaultInfo } from "./vault.ts";
 
 // Backup vault ke Google Drive pengguna. OAuth 2.0 "Desktop app" + PKCE, redirect loopback ke server lokal ini.
 // Scope drive.file: aplikasi hanya bisa menyentuh berkas/folder buatannya sendiri. Token disimpan di config aplikasi.
@@ -335,19 +335,20 @@ async function syncCore(choice?: SyncChoice, force?: "push" | "pull"): Promise<S
     const parent = await folderId(tok, SYNC_FOLDER);
     const link = readLink();
     const { folder, remote } = await findRemote(tok, parent, link);
-    const state = decideSync(dataRev(), link, remote);
+    const rev = dataRev();
+    const state = decideSync(rev, link, remote);
     const now = () => new Date().toISOString();
     const push = async () => {
       const r = await upload(tok, parent, folder);
-      const rev = dataRev();
-      writeLink({ fileId: r.fileId, localRev: rev, remoteRev: r.dataRev || rev, at: now() });
+      // versi yang DIUNGGAH, bukan versi sekarang: catatan yang disimpan selama unggah harus tetap terhitung belum terkirim
+      writeLink({ fileId: r.fileId, localRev: r.dataRev, remoteRev: r.dataRev, at: now() });
       return { action: "uploaded" as const, at: now() };
     };
     const pull = async () => {
       if (!remote) throw new Error("Gagal mengambil: vault ini belum ada di Drive (folder sinkron atau finance.json-nya tidak ditemukan). Lakukan Push dari perangkat yang punya datanya dulu.");
       const buf = await pullFolder(tok, remote.fileId);
       await gdriveBackupNow(); // pengaman: salinan data lokal masuk ke folder backup sebelum ditimpa
-      await applyZipInPlace(buf);
+      await applyZipInPlace(buf, rev);
       writeLink({ fileId: remote.fileId, localRev: dataRev(), remoteRev: remote.dataRev, at: now() });
       return { action: "downloaded" as const, at: now() };
     };
@@ -436,6 +437,7 @@ export async function gdriveApplyChanges(approved: { fileId: string; indexes: nu
   const g = readGDrive();
   if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
   const tok = await accessToken(g);
+  const rev = dataRev();
   const data = readFinanceFile();
   const txs = (Array.isArray(data.transactions) ? data.transactions : []) as FinanceTx[];
   const pids = posIds(data);
@@ -458,7 +460,8 @@ export async function gdriveApplyChanges(approved: { fileId: string; indexes: nu
     if (bad) throw new Error(`Usulan bertabrakan: ${bad.error}`);
     await gdriveBackupNow(); // pengaman: data lokal tersimpan di folder backup sebelum diubah
     const next = applyOps(txs, ops, { newId: () => randomUUID().slice(0, 12), now: () => new Date().toISOString() });
-    writeFileSync(path.join(vaultDir(), "finance.json"), JSON.stringify(cleanFinance({ ...data, transactions: next }), null, 2) + "\n");
+    if (dataRev() !== rev) throw new Error(CHANGED_MEANWHILE);
+    writeSafe(path.join(vaultDir(), DATA_FILE), JSON.stringify(cleanFinance({ ...data, transactions: next }), null, 2) + "\n");
   }
   markApplied(processed);
   if (!ops.length) return { applied: 0, sync: null };
@@ -543,9 +546,10 @@ export async function gdriveBackupRestore(id: string): Promise<{ name: string; s
   if (syncing) throw new Error("Sinkronisasi sedang berjalan. Tunggu sampai selesai, lalu ulangi.");
   const tok = await session();
   const b = await ownBackup(tok, id);
+  const rev = dataRev();
   const buf = await download(tok, b.id, b.name);
   const safety = await gdriveBackupNow();
-  await applyZipInPlace(buf);
+  await applyZipInPlace(buf, rev);
   return { name: b.name, safety };
 }
 export async function gdriveBackupDelete(id: string): Promise<string> {

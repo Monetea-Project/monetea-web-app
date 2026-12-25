@@ -15,6 +15,8 @@ export type SyncState =
 export type SyncLink = { fileId: string; localRev: string; remoteRev: string; at: string };
 
 /** Info berkas sinkron di Drive. */
+/** Data lokal berubah di antara dibaca dan ditimpa (mis. transaksi dicatat saat Pull berjalan) → batal, tidak ada yang ditimpa. */
+export const CHANGED_MEANWHILE = "Data di perangkat ini berubah saat proses berjalan, jadi prosesnya dibatalkan supaya catatan terbaru tidak hilang. Tidak ada yang ditimpa. Ulangi sekali lagi.";
 export type RemoteInfo = { fileId: string; dataRev: string; modifiedTime: string; device: string };
 
 export type SyncStatus = {

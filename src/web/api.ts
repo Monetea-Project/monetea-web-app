@@ -1,6 +1,7 @@
 import JSZip from "jszip";
 import { cleanFinance } from "../../server/finance-clean.ts";
 import { BRAND } from "@/lib/brand";
+import { CHANGED_MEANWHILE } from "@/lib/sync";
 import { kv } from "./idb";
 import { getMarket } from "./market";
 import { getMarketHistory, getMarketWatch } from "./market-watch";
@@ -214,7 +215,10 @@ async function getFinance() {
 export const lock = { reason: "" };
 export const currentIsDevice = () => !!current && isDeviceKey(current.path);
 
-async function putFinance(raw: unknown) {
+/** Periksa-lalu-tulis finance.json satu per satu, juga antar-tab. */
+const exclusive = <T,>(fn: () => Promise<T>): Promise<T> => navigator.locks.request("monetea-finance", fn) as Promise<T>;
+
+const putFinance = (raw: unknown) => exclusive(async () => {
   if (lock.reason && currentIsDevice()) return { ok: false, message: lock.reason };
   const dir = vault();
   const text = (await readText(dir, DATA)) ?? "";
@@ -227,7 +231,7 @@ async function putFinance(raw: unknown) {
   await writeFile(dir, DATA, out);
   hooks.saved();
   return { ok: true, message: "Keuangan tersimpan.", rev: await sha1(out) };
-}
+});
 
 // ── pengaturan vault ──
 async function readSettings(): Promise<Record<string, unknown>> {
@@ -286,12 +290,13 @@ export async function backupZip(): Promise<{ name: string; blob: Blob }> {
 export async function readFinanceRaw(): Promise<Record<string, unknown>> {
   try { return JSON.parse((await readText(vault(), DATA)) ?? "") as Record<string, unknown>; } catch { return { transactions: [] }; }
 }
-/** Tulis data keuangan (dirapikan cleanFinance) tanpa pengaman baseRev: hanya dipakai setelah pengguna menyetujui usulan. */
-export async function writeFinanceRaw(data: unknown): Promise<void> {
+/** Tulis data keuangan (dirapikan cleanFinance) setelah pengguna menyetujui usulan. `rev` = dataRev() saat data dibaca: sudah berubah sejak itu → batal. */
+export const writeFinanceRaw = (data: unknown, rev: string): Promise<void> => exclusive(async () => {
   const dir = vault();
+  if ((await dataRev()) !== rev) throw fail(CHANGED_MEANWHILE);
   await dailyBackup(dir);
   await writeFile(dir, DATA, JSON.stringify(cleanFinance(data), null, 2) + "\n");
-}
+});
 export const currentVaultKey = () => current?.path ?? "";
 export const currentVaultName = () => current?.name ?? "";
 /** Awalan nama backup vault aktif ("<nama>-backup-…"), untuk mengenali backup lama tanpa tanda vault. */
@@ -314,15 +319,18 @@ export async function dataRev(): Promise<string> {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** Timpa isi vault AKTIF dengan isi sebuah .zip (penanda vault tidak diubah). */
-export async function applyZipInPlace(buf: ArrayBuffer): Promise<void> {
+/** Timpa isi vault AKTIF dengan isi sebuah .zip (penanda vault tidak diubah). `rev` = dataRev() saat proses dimulai: sudah berubah sejak itu → batal. */
+export async function applyZipInPlace(buf: ArrayBuffer, rev: string): Promise<void> {
   const zip = await JSZip.loadAsync(buf);
   const data = zip.file(DATA);
   if (!data) throw fail("Berkas dari Drive bukan data Monetea (tidak ada finance.json).");
   const json = await data.async("string");
   try { JSON.parse(json); } catch { throw fail("finance.json dari Drive rusak. Data lokal tidak diubah."); }
   const dir = vault();
-  await writeFile(dir, DATA, json);
+  await exclusive(async () => {
+    if ((await dataRev()) !== rev) throw fail(CHANGED_MEANWHILE);
+    await writeFile(dir, DATA, json);
+  });
   const settings = zip.file(SETTINGS);
   if (settings) await writeFile(dir, SETTINGS, await settings.async("string"));
   for (const e of Object.values(zip.files)) {

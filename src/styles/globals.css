@@ -204,6 +204,16 @@ body {
     background: var(--color-olive-deep);
     border-color: var(--color-olive-deep);
   }
+  .btn-danger,
+  .btn-danger:hover {
+    background: rgb(220 38 38);
+    border-color: rgb(220 38 38);
+    color: white;
+  }
+  .btn-danger:hover {
+    background: rgb(185 28 28);
+    border-color: rgb(185 28 28);
+  }
   /* nonaktif (mis. form belum lengkap): kotak bergaris abu, bukan oranye pudar yang teksnya sulit dibaca */
   .btn-brass:disabled,
   .btn-brass:disabled:hover {
@@ -241,7 +251,7 @@ html[data-motion="reduce"] *::after {
   transition-duration: 0.01ms !important;
   scroll-behavior: auto !important;
 }
-/* Garis detak (Grafik Timeline Tujuan): pola satu ketukan diulang mendatar lalu digeser ke kiri seperti monitor jantung.
+/* Garis detak (Timeline tujuan): pola satu ketukan diulang mendatar lalu digeser ke kiri seperti monitor jantung.
    Warna = currentColor (lewat mask), tempo = --beat (durasi satu ketukan). */
 @keyframes ecg-scroll {
   from { -webkit-mask-position: 0 50%; mask-position: 0 50%; }
@@ -308,11 +318,11 @@ html[data-motion="reduce"] .gs-twinkle {
     color: var(--color-umber);
   }
   .text-btn-danger {
-    color: rgb(127 29 29);
+    color: var(--color-red-800);
   }
   .text-btn-danger:hover,
   .text-btn-danger:focus-visible {
-    color: rgb(185 28 28);
+    color: var(--color-red-800);
   }
 
   .field {
@@ -328,6 +338,28 @@ html[data-motion="reduce"] .gs-twinkle {
     outline: 1px solid var(--color-brass);
     outline-offset: 0;
     border-color: var(--color-brass);
+  }
+  /* slider; --v = posisi "0%"–"100%". Rel bawaan browser hampir hitam di tema terang, jadi digambar sendiri. */
+  .range {
+    appearance: none;
+    width: 100%;
+    height: 1rem;
+    background: linear-gradient(to right, var(--color-brass) var(--v), var(--color-fog) var(--v)) center / 100% 4px no-repeat;
+    cursor: pointer;
+  }
+  .range::-webkit-slider-thumb {
+    appearance: none;
+    width: 1rem;
+    height: 1rem;
+    border-radius: 50%;
+    background: var(--color-brass);
+  }
+  .range::-moz-range-thumb {
+    width: 1rem;
+    height: 1rem;
+    border: 0;
+    border-radius: 50%;
+    background: var(--color-brass);
   }
 }
 
@@ -367,6 +399,14 @@ html[data-motion="reduce"] .gs-twinkle {
   }
   main table tbody tr:hover {
     background: var(--color-hover);
+  }
+  /* jumlah akhir: garis ganda seperti di buku kas */
+  main table tr:has(+ tr[data-sum]) > :is(td, th) { border-bottom: 0; }
+  main table tr[data-sum] > :is(td, th) { border-top: 3px double var(--color-umber); }
+  /* HP: tabel yang barisnya jadi kartu, sudut kartu tidak terpotong bingkai tabel */
+  @media (max-width: 767px) {
+    main table.max-md\:block { overflow: visible; border-radius: 0; }
+    main table.max-md\:block tbody tr:nth-child(even) { background: none; }
   }
 }
 /* ── Title bar aplikasi desktop (Electron, Window Controls Overlay) ──
@@ -446,6 +486,35 @@ html[data-motion="reduce"] .gd-indet { left: 0; width: 100%; animation: none !im
 @keyframes roll-up { from { transform: none; } to { transform: translateY(var(--roll)); } }
 @keyframes roll-down { from { transform: translateY(var(--roll)); } to { transform: none; } }
 
+/* Belajar ↔ Panduan (layar lebar): gambar atau judul yang diklik berpindah ke tempatnya di halaman tujuan (lib/unfold.ts → morph) */
+::view-transition-group(doc-shot),
+::view-transition-group(doc-title) { animation-duration: 400ms; animation-timing-function: cubic-bezier(0.2, 0, 0, 1); }
+::view-transition-old(doc-shot),
+::view-transition-new(doc-shot) { height: 100%; object-fit: cover; object-position: left top; }
+::view-transition-old(doc-shot) { animation-duration: 140ms; }
+::view-transition-old(doc-title),
+::view-transition-new(doc-title) { width: auto; height: 100%; }
+/* halaman lama hilang dulu baru yang baru muncul, supaya dua teks tidak bertumpuk; panel samping tidak ikut memudar */
+html[data-morph] main { view-transition-name: doc-page; }
+/* bilah kiri punya gerakan sendiri: hanya yang baru yang tampil, supaya tidak dobel */
+html[data-morph] .dock { view-transition-name: dock; }
+::view-transition-old(dock) { display: none; }
+::view-transition-new(dock) { animation: none; }
+html[data-morph] aside [data-shared="form"] { background: var(--color-chrome); } /* tidak tembus pandang saat melintas di atas halaman */
+::view-transition-old(doc-page) { animation-duration: 100ms; }
+::view-transition-new(doc-page) { animation-duration: 260ms; animation-delay: 90ms; animation-fill-mode: both; }
+
+/* Ganti tema (lib/theme.ts → switchTheme): lampu turun dari atas, lalu tirai. Terang = tema baru membuka dari tengah;
+   gelap = tema lama menutup ke tengah. Transisi warna dimatikan supaya potret tema barunya langsung jadi. */
+.theme-bulb { position: fixed; top: 0; left: calc(50% - 48px); z-index: 9998; pointer-events: none; view-transition-name: theme-bulb; }
+html[data-curtain] * { transition: none !important; }
+html[data-curtain]::view-transition-old(root),
+html[data-curtain]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-curtain="open"]::view-transition-new(root) { animation: curtain 700ms cubic-bezier(0.2, 0, 0, 1) both; }
+html[data-curtain="close"]::view-transition-old(root) { z-index: 1; animation: curtain-close 700ms cubic-bezier(0.2, 0, 0, 1) both; }
+@keyframes curtain-close { from { clip-path: inset(0); } to { clip-path: inset(0 50%); } }
+@keyframes curtain { from { clip-path: inset(0 50%); } to { clip-path: inset(0); } }
+
 /* Isi tab di dalam satu halaman: muncul halus saat berganti */
 .panel-in { animation: panel-in 150ms ease-out; }
 @keyframes panel-in { from { opacity: 0; } }
@@ -482,26 +551,51 @@ html[data-motion="reduce"] .gd-indet { left: 0; width: 100%; animation: none !im
   .dock[data-compact] .dock-badge { opacity: 0; }
   .dock[data-compact] .dock-icon { scale: 0.86; }
   .dock-list > button:active .dock-icon { scale: 0.96; }
+  .dock-goo { position: absolute; inset: 0; opacity: 0.15; filter: url(#goo); }
   .dock-pill {
     position: absolute;
     inset-block: 0;
     left: 0;
     width: calc(100% * var(--w) / (var(--n) - 1 + var(--w)));
     transform: translateX(calc(100% * var(--i) / var(--w)));
-    border-radius: 999px;
-    background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+    border-radius: 14px;
+    background: var(--color-ink);
     transition: transform 400ms cubic-bezier(0.2, 0, 0, 1);
   }
+  .dock-pill:last-child { transform: translateX(calc(100% * var(--i) / var(--w))) scale(0.7); transition-duration: 680ms; } /* tertinggal di belakang, lalu menyatu */
   @media (prefers-reduced-transparency: reduce) {
     .dock { background: var(--color-chrome); -webkit-backdrop-filter: none; backdrop-filter: none; }
   }
 }
 
+/* Bilah kiri (layar lebar): noda --y/--h dari Shell.tsx. Tetes yang lebih kecil bergerak lebih lambat, jadi noda tampak meregang lalu menyatu */
+@layer components { .rail-item { position: relative; display: grid; flex-shrink: 0; place-items: center; width: 3rem; height: 3rem; font-size: 1.25rem; transition: color 200ms ease-out; } } /* di layer: max-md:hidden harus tetap menang */
+@media (min-width: 768px) {
+  @layer components { .rail-item { height: auto; } }
+  .rail-item > :first-child { transition: rotate 380ms cubic-bezier(0.2, 0, 0, 1); }
+  .rail-item[data-rail-on] > :first-child { rotate: 90deg; } /* searah dengan namanya yang ditulis ke bawah */
+  .rail-item[data-rail-on] .dock-badge { bottom: 6px; } /* setelah miring, tidak menempel di tepi penanda */
+  .rail-goo { position: absolute; inset: 0; filter: url(#goo); pointer-events: none; }
+  .rail-goo > i { position: absolute; top: 0; left: 4px; width: 40px; height: calc(var(--h) - 6px); border-radius: 7px; background: var(--color-brass); transform: translateY(calc(var(--y) + 3px)); }
+  .rail-goo > i + i { left: 9px; width: 30px; height: 30px; transform: translateY(calc(var(--y) + 9px)); }
+  .rail-goo > i:last-child { left: 13px; width: 22px; height: 22px; transform: translateY(calc(var(--y) + 13px)); }
+  [data-ready] > .rail-goo > i { transition: transform 380ms cubic-bezier(0.2, 0, 0, 1), height 380ms cubic-bezier(0.2, 0, 0, 1); }
+  [data-ready] > .rail-goo > i + i { transition-duration: 520ms; }
+  [data-ready] > .rail-goo > i:last-child { transition-duration: 680ms; }
+}
+.rail-label { padding-bottom: 0.875rem; font-size: 0.75rem; font-weight: 600; line-height: 1; white-space: nowrap; writing-mode: vertical-rl; animation: rail-label 300ms cubic-bezier(0.2, 0, 0, 1) 120ms backwards; }
+@keyframes rail-label { from { opacity: 0; clip-path: inset(0 0 100% 0); } to { clip-path: inset(0); } }
+@media (max-height: 680px) { .rail-label { display: none; } } /* jendela pendek: semua ikon harus tetap muat */
+
 /* Buka-tutup: panah berputar, kotak rincian saat di-hover, dan isi <details> */
 .caret { transition: rotate 300ms cubic-bezier(0.34, 1.4, 0.5, 1); }
 .caret[data-open] { rotate: 90deg; }
-.hover-pop { scale: 0.94; translate: 0 -6px; transition: opacity 130ms ease-out, visibility 130ms, scale 130ms ease-out, translate 130ms ease-out; }
-.group:is(:hover, :focus-within) > .hover-pop { scale: 1; translate: none; transition: opacity 150ms ease-out, visibility 0s, scale 300ms cubic-bezier(0.34, 1.4, 0.5, 1), translate 300ms cubic-bezier(0.34, 1.4, 0.5, 1); }
+/* Latar pop-up: kaca buram, isi halaman di belakangnya masih terbayang */
+.glass { background: rgb(255 255 255 / 0.25); -webkit-backdrop-filter: blur(10px) saturate(1.6) brightness(0.88); backdrop-filter: blur(10px) saturate(1.6) brightness(0.88); }
+html.dark .glass { background: rgb(120 120 130 / 0.14); -webkit-backdrop-filter: blur(10px) saturate(1.6) brightness(0.9); backdrop-filter: blur(10px) saturate(1.6) brightness(0.9); }
+@media (prefers-reduced-transparency: reduce) {
+  .glass, html.dark .glass { background: rgb(0 0 0 / 0.6); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
 details[open] > :not(summary) { animation: details-in 320ms cubic-bezier(0.34, 1.4, 0.5, 1); }
 @keyframes details-in { from { opacity: 0; transform: translateY(-10px); } }
 

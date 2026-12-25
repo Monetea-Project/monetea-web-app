@@ -1,6 +1,7 @@
+import { Select } from "@/components/Picker";
 import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { DICT, LANG_NAMES, UI_LANGS, type Lang } from "@/lib/i18n";
 import { useDebtMode } from "@/lib/debt-mode";
@@ -23,7 +24,7 @@ import { BRAND } from "@/lib/brand";
 const UI = {
   title: { en: "Settings", id: "Pengaturan" },
   search: { en: "Search", id: "Cari" },
-  noMatch: { en: "No settings match “{q}”.", id: "Tidak ada pengaturan yang cocok dengan “{q}”." },
+  noMatch: { en: "No settings match “{q}”", id: "Tidak ada pengaturan yang cocok dengan “{q}”" },
   close: { en: "Close", id: "Tutup" },
   // bagian
   profile: { en: "Profile", id: "Profil" },
@@ -32,13 +33,14 @@ const UI = {
   language: { en: "Language", id: "Bahasa" },
   categories: { en: "Categories", id: "Kategori" },
   calc: { en: "Calculation", id: "Perhitungan" },
+  storage: { en: "Storage", id: "Penyimpanan" },
   about: { en: "About & updates", id: "Tentang & pembaruan" },
   // baris
   nick: { en: "Nickname", id: "Nama panggilan" },
   nickDesc: { en: "Used to greet you on the Dashboard. Leave empty for a greeting without a name. Saved with this vault.", id: "Dipakai untuk menyapamu di Dasbor. Kosongkan untuk sapaan tanpa nama. Tersimpan bersama vault ini." },
   nickPh: { en: "e.g. Hans", id: "mis. Hans" },
   theme: { en: "Theme", id: "Tema" },
-  themeDesc: { en: "Light or dark interface.", id: "Antarmuka terang atau gelap." },
+  themeDesc: { en: "Light or dark interface", id: "Antarmuka terang atau gelap" },
   light: { en: "Light", id: "Terang" },
   dark: { en: "Dark", id: "Gelap" },
   dim: { en: "Darkness", id: "Kegelapan" },
@@ -48,9 +50,9 @@ const UI = {
   dimDark: { en: "Dark grey", id: "Abu gelap" },
   dimDarkMax: { en: "Pure black", id: "Hitam pekat" },
   accent: { en: "Accent colour", id: "Warna aksen" },
-  accentDesc: { en: "Colour of buttons, tabs and highlights.", id: "Warna tombol, tab, dan sorotan." },
+  accentDesc: { en: "For buttons, tabs and highlights", id: "Untuk tombol, tab, dan sorotan" },
   sat: { en: "Up / down colours", id: "Warna naik / turun" },
-  satDesc: { en: "Green and red for income, assets, expenses and debts — in charts, bars and numbers.", id: "Hijau dan merah untuk pemasukan, aset, pengeluaran, dan utang — di grafik, batang, dan angka." },
+  satDesc: { en: "Green and red in charts and numbers", id: "Hijau dan merah di grafik dan angka" },
   soft: { en: "Soft", id: "Lembut" },
   vivid: { en: "Vivid", id: "Tegas" },
   motion: { en: "Animation", id: "Animasi" },
@@ -58,41 +60,43 @@ const UI = {
   system: { en: "Follow device", id: "Ikuti perangkat" },
   full: { en: "Full", id: "Penuh" },
   reduce: { en: "Reduce", id: "Kurangi" },
-  chartType: { en: "Dashboard chart", id: "Jenis diagram dashboard" },
-  chartTypeDesc: { en: "How income and expenses are drawn on the dashboard.", id: "Cara pemasukan dan pengeluaran digambar di dashboard." },
+  chartType: { en: "Dashboard chart", id: "Jenis diagram Dasbor" },
+  chartTypeDesc: { en: "How income and expenses are drawn", id: "Cara pemasukan dan pengeluaran digambar" },
   line: { en: "Line", id: "Garis" },
-  lineDesc: { en: "Income vs expenses per period.", id: "Pemasukan vs pengeluaran per periode." },
+  lineDesc: { en: "Income vs expenses per period", id: "Pemasukan vs pengeluaran tiap periode" },
   area: { en: "Area", id: "Area" },
-  areaDesc: { en: "Smooth curves, shaded income, dashed expenses.", id: "Kurva halus, pemasukan berarsir, pengeluaran putus-putus." },
+  areaDesc: { en: "Smooth curves, shaded income, dashed expenses", id: "Kurva halus, pemasukan berarsir, pengeluaran putus-putus" },
   candle: { en: "Candlestick", id: "Candlestick" },
-  candleDesc: { en: "Balance per period, trading style. Hover a candle for open / high / low / close.", id: "Saldo per periode, gaya trading. Arahkan kursor ke lilin untuk buka / tertinggi / terendah / tutup." },
+  candleDesc: { en: "Balance up or down per period, trading style", id: "Saldo naik atau turun tiap periode, gaya trading" },
   shade: { en: "Gradient fill", id: "Gradasi warna" },
   shadeDesc: { en: "Shade the area under the lines in the Line chart. The Area chart is always shaded.", id: "Isian gradasi di bawah garis pada diagram Garis. Diagram Area selalu bergradasi." },
-  grain: { en: "Chart detail", id: "Hitungan diagram" },
-  grainDesc: { en: "One point per month/year, or per day/week (detailed, like the market price charts).", id: "Satu titik per bulan/tahun, atau per hari/minggu (rinci, seperti grafik harga di Pantau Pasar)." },
+  grain: { en: "Points on the chart", id: "Titik di diagram" },
+  grainDesc: { en: "Per day / week is more detailed, like the market price charts", id: "Per hari / minggu lebih rinci, seperti grafik harga di Pantau Pasar" },
   period: { en: "Per month / year", id: "Per bulan / tahun" },
   daily: { en: "Per day / week", id: "Per hari / minggu" },
   lang: { en: "Interface language", id: "Bahasa antarmuka" },
-  langDesc: { en: "Menus, labels and number format.", id: "Menu, label, dan format angka." },
+  langDesc: { en: "Menus, labels and number format", id: "Menu, label, dan format angka" },
   showDefaults: { en: "Show default categories", id: "Tampilkan kategori bawaan" },
-  showDefaultsDesc: { en: "Built-in categories appear in the category suggestions.", id: "Kategori bawaan muncul di saran kategori." },
+  showDefaultsDesc: { en: "Built-in categories appear in the category suggestions", id: "Kategori bawaan muncul di saran kategori" },
   hidden: { en: "Hidden categories", id: "Kategori tersembunyi" },
-  hiddenDesc: { en: "{n} categories hidden from suggestions.", id: "{n} kategori disembunyikan dari saran." },
-  hiddenNone: { en: "No categories are hidden.", id: "Tidak ada kategori yang disembunyikan." },
+  hiddenDesc: { en: "{n} categories hidden from suggestions", id: "{n} kategori disembunyikan dari saran" },
+  hiddenNone: { en: "No categories are hidden", id: "Tidak ada kategori yang disembunyikan" },
   unhide: { en: "Show again", id: "Tampilkan lagi" },
   version: { en: "App version", id: "Versi aplikasi" },
-  versionDesc: { en: `You are using ${BRAND} {v}. New versions are checked automatically; you can also check now.`, id: `Anda memakai ${BRAND} {v}. Versi baru dicek otomatis; Anda juga bisa mengecek sekarang.` },
+  versionDesc: { en: `You are using ${BRAND} {v}. New versions are checked automatically, or check now.`, id: `Kamu memakai ${BRAND} {v}. Versi baru dicek otomatis, atau cek sekarang.` },
   check: { en: "Check for updates", id: "Cek pembaruan" },
   checking: { en: "Checking…", id: "Mengecek…" },
-  upToDate: { en: "You have the latest version.", id: "Anda sudah memakai versi terbaru." },
-  found: { en: "Version {v} is available — see the pop-up.", id: "Versi {v} tersedia — lihat pop-up." },
-  busy: { en: "Version {v} is being downloaded or is ready to install — see the pop-up.", id: "Versi {v} sedang diunduh atau siap dipasang — lihat pop-up." },
+  upToDate: { en: "You have the latest version", id: "Kamu sudah memakai versi terbaru" },
+  found: { en: "Version {v} is available, see the pop-up", id: "Versi {v} tersedia, lihat pop-up" },
+  busy: { en: "Version {v} is being downloaded or is ready to install, see the pop-up", id: "Versi {v} sedang diunduh atau siap dipasang, lihat pop-up" },
   checkFailed: { en: "Could not check. Check your internet connection and try again.", id: "Tidak bisa mengecek. Periksa koneksi internet lalu coba lagi." },
-  devBuild: { en: "Updates are only checked in the installed app.", id: "Pembaruan hanya dicek di aplikasi yang terpasang." },
+  devBuild: { en: "Updates are only checked in the installed app", id: "Pembaruan hanya dicek di aplikasi yang terpasang" },
 } satisfies Record<string, Record<Lang, string>>;
 
-export type SectionId = "profile" | "appearance" | "chart" | "language" | "categories" | "calc" | "about";
-const SECTIONS: SectionId[] = ["profile", "appearance", "chart", "language", "categories", "calc", "about"];
+export type SectionId = "profile" | "appearance" | "chart" | "language" | "categories" | "calc" | "storage" | "about";
+const SECTIONS: SectionId[] = ["profile", "appearance", "chart", "language", "categories", "calc", "storage", "about"];
+/** satu tindakan di bagian Penyimpanan (simpan, ekspor, backup, ganti vault, …) */
+export type StorageItem = { label: string; hint?: string; onClick: () => void; disabled?: boolean };
 /** bagian terakhir yang dibuka diingat selama app berjalan */
 let lastSection: SectionId = "appearance";
 
@@ -103,21 +107,50 @@ const ICON: Record<SectionId, ReactNode> = {
   language: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></>,
   categories: <><path d="M4 4h7l9 9-7 7-9-9Z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" /></>,
   about: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.9" fill="currentColor" /></>,
+  storage: <><ellipse cx="12" cy="6" rx="7.5" ry="2.8" /><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" /></>,
   calc: <><rect x="5" y="3.5" width="14" height="17" rx="1.5" /><path d="M8 7.5h8M8.5 12h1M11.5 12h1M14.5 12h1M8.5 15.5h1M11.5 15.5h1M14.5 15.5h1" /></>,
 };
 const Icon = ({ id }: { id: SectionId }) => (
-  <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" strokeLinecap="round">{ICON[id]}</svg>
+  <svg aria-hidden viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" strokeLinecap="round">{ICON[id]}</svg>
 );
 
-/** Satu baris pengaturan: judul + keterangan di kiri, kontrol di kanan (turun ke bawah bila sempit). */
-function Row({ title, desc, children, htmlFor }: { title: string; desc?: ReactNode; children: ReactNode; htmlFor?: string }) {
+/** Satu baris pengaturan: judul + keterangan di kiri, kontrol di kanan (turun ke bawah bila sempit).
+ *  full: kontrol selebar baris, di HP saja ("phone") atau selalu di bawah judul ("always"). */
+function Row({ title, desc, children, htmlFor, full }: { title: string; desc?: ReactNode; children?: ReactNode; htmlFor?: string; full?: "phone" | "always" }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 border-b border-fog py-4 last:border-b-0">
       <div className="min-w-0 flex-1 basis-56">
-        {htmlFor ? <label htmlFor={htmlFor} className="text-[14px] font-medium">{title}</label> : <p className="text-[14px] font-medium">{title}</p>}
-        {desc && <p className="mt-0.5 text-[12.5px] text-umber">{desc}</p>}
+        {htmlFor ? <label htmlFor={htmlFor} className="text-sm font-medium">{title}</label> : <p className="text-sm font-medium">{title}</p>}
+        {desc && <p className="mt-0.5 text-xs text-umber">{desc}</p>}
       </div>
-      <div className="max-w-full shrink-0">{children}</div>
+      {children && <div className={`max-w-full shrink-0 ${full === "always" ? "w-full" : full === "phone" ? "max-md:w-full" : ""}`}>{children}</div>}
+    </div>
+  );
+}
+
+/** Tombol panah di dalam radiogroup: pindah ke pilihan sebelum/sesudahnya (berputar) dan langsung memilihnya. */
+function arrowPick(e: KeyboardEvent<HTMLElement>) {
+  const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
+  if (!step) return;
+  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
+  const next = all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length];
+  e.preventDefault();
+  next.focus();
+  next.click();
+}
+
+/** Pilihan tunggal berjajar. Yang aktif = satu tingkat lebih terang + garis tipis (warna aksen disimpan untuk slider & sakelar). */
+function Segmented<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: { value: V; label: string; icon?: ReactNode }[]; onChange: (v: V) => void }) {
+  return (
+    <div className="flex w-fit max-w-full gap-1 rounded-lg border border-fog p-1" role="radiogroup" aria-label={label} onKeyDown={arrowPick}>
+      {options.map((o) => {
+        const on = o.value === value;
+        return (
+          <button key={o.value} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)} className={`inline-flex items-center gap-2 rounded px-3 py-1.5 text-sm transition-colors duration-150 ${on ? "bg-hover font-medium text-ink ring-1 ring-inset ring-umber/40" : "text-umber hover:text-ink"}`}>
+            {o.icon}{o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -150,11 +183,11 @@ function UpdateCheck({ t }: { t: (k: keyof typeof UI) => string }) {
   const msg = !res ? "" : res.kind === "latest" ? t("upToDate") : res.kind === "found" ? t("found").replace("{v}", res.version)
     : res.kind === "busy" ? t("busy").replace("{v}", res.version) : res.kind === "dev" ? t("devBuild") : t("checkFailed");
   return (
-    <div className="flex flex-col items-start gap-1.5 sm:items-end">
-      <button type="button" disabled={busy} onClick={() => void run()} className="rounded-md border border-fog px-3 py-1.5 text-[13px] hover:bg-hover disabled:opacity-60">
+    <div className="flex flex-col items-start gap-2 sm:items-end">
+      <button type="button" disabled={busy} onClick={() => void run()} className="rounded-lg border border-fog px-3 py-1.5 text-sm hover:bg-hover disabled:opacity-60">
         {busy ? t("checking") : t("check")}
       </button>
-      <p role="status" aria-live="polite" className={`max-w-64 text-[12px] sm:text-right ${res?.kind === "failed" ? "text-red-800" : "text-umber"}`}>{msg}</p>
+      <p role="status" aria-live="polite" className={`max-w-64 text-xs sm:text-right ${res?.kind === "failed" ? "text-red-800" : "text-umber"}`}>{msg}</p>
     </div>
   );
 }
@@ -203,7 +236,7 @@ function ChartPreview({ kind }: { kind: ChartStyle }) {
   );
 }
 
-export function SettingsDialog({ onClose, section: initial }: { onClose: () => void; section?: SectionId }) {
+export function SettingsDialog({ onClose, section: initial, storage }: { onClose: () => void; section?: SectionId; storage: StorageItem[] }) {
   const { lang, setLang } = useLang();
   const t = (k: keyof typeof UI) => UI[k][lang];
   const [theme, setTheme] = useTheme();
@@ -233,12 +266,12 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
   const boxRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    const key = (e: KeyboardEvent) => {
+    const key = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") { onClose(); return; }
       // fokus TERKUNCI di dalam pop-up: Tab di elemen terakhir → kembali ke pertama (Shift+Tab sebaliknya)
       if (e.key !== "Tab" || !boxRef.current) return;
       const els = [...boxRef.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
-        .filter((el) => !el.hasAttribute("disabled") && el.offsetParent !== null);
+        .filter((el) => !el.hasAttribute("disabled") && el.tabIndex >= 0 && el.offsetParent !== null);
       if (!els.length) return;
       const first = els[0], last = els[els.length - 1];
       const at = document.activeElement;
@@ -255,8 +288,6 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
     return () => opener?.focus?.();
   }, []);
 
-  const seg = (on: boolean) => `rounded px-3 py-1.5 text-[13px] transition-colors duration-150 ${on ? "bg-brass font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`;
-
   // Semua baris, per bagian. `find` = teks yang dicocokkan kotak cari (judul + keterangan + kata kunci).
   const rows: { section: SectionId; key: string; find: string; node: ReactNode }[] = [
     {
@@ -271,23 +302,21 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "appearance", key: "theme", find: `${t("theme")} ${t("themeDesc")} ${t("light")} ${t("dark")} theme`,
       node: (
         <Row title={t("theme")} desc={t("themeDesc")}>
-          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("theme")}>
-            <button type="button" role="radio" aria-checked={theme === "light"} className={seg(theme === "light")} onClick={() => setTheme("light")}><LineIcon name="sun" /> {t("light")}</button>
-            <button type="button" role="radio" aria-checked={theme === "dark"} className={seg(theme === "dark")} onClick={() => setTheme("dark")}><LineIcon name="moon" /> {t("dark")}</button>
-          </div>
+          <Segmented label={t("theme")} value={theme} onChange={setTheme} options={[
+            { value: "light", label: t("light"), icon: <LineIcon name="sun" size={16} stroke={1.5} /> },
+            { value: "dark", label: t("dark"), icon: <LineIcon name="moon" size={16} stroke={1.5} /> },
+          ]} />
         </Row>
       ),
     },
     {
       section: "appearance", key: "dim", find: `${t("dim")} ${t("dimDesc")}`,
       node: (
-        <Row title={t("dim")} desc={t("dimDesc")} htmlFor="s-dim">
-          <div className="w-full max-w-60">
-            <div className="flex items-center gap-3">
-              <input id="s-dim" type="range" min={0} max={100} step={5} value={dim} onChange={(e) => setDim(Number(e.target.value))} className="w-full accent-brass" aria-valuetext={`${dim}%`} />
-              <span className="w-9 text-right text-xs tabular-nums text-umber">{dim}%</span>
-            </div>
-            <div className="mr-12 flex justify-between text-[11px] text-umber">
+        <Row title={t("dim")} desc={t("dimDesc")} htmlFor="s-dim" full="phone">
+          <div className="grid grid-cols-[minmax(0,1fr)_2.25rem] items-center gap-x-3 gap-y-1 md:w-60">
+            <input id="s-dim" type="range" min={0} max={100} step={5} value={dim} onChange={(e) => setDim(Number(e.target.value))} className="range" style={{ "--v": `${dim}%` } as CSSProperties} aria-valuetext={`${dim}%`} />
+            <span className="text-right text-xs tabular-nums text-umber">{dim}%</span>
+            <div className="flex justify-between text-xs text-umber">
               <span>{t(theme === "dark" ? "dimDark" : "dimLight")}</span>
               <span>{t(theme === "dark" ? "dimDarkMax" : "dimLightMax")}</span>
             </div>
@@ -299,7 +328,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "appearance", key: "accent", find: `${t("accent")} ${t("accentDesc")} ${ACCENTS.map((a) => a.name[lang]).join(" ")}`,
       node: (
         <Row title={t("accent")} desc={t("accentDesc")}>
-          <div className="flex max-w-72 flex-wrap justify-end gap-2" role="radiogroup" aria-label={t("accent")}>
+          <div className="flex max-w-72 flex-wrap gap-2 md:justify-end" role="radiogroup" aria-label={t("accent")} onKeyDown={arrowPick}>
             {ACCENTS.map((a) => {
               const on = a.id === accent;
               const nm = a.name[lang];
@@ -310,6 +339,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
                   type="button"
                   role="radio"
                   aria-checked={on}
+                  tabIndex={on ? 0 : -1}
                   title={nm}
                   aria-label={nm}
                   onClick={() => setAccent(a.id)}
@@ -325,23 +355,19 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       ),
     },
     {
-      section: "appearance", key: "saturation", find: `${t("sat")} ${t("satDesc")} ${t("soft")} ${t("vivid")} saturasi saturation hijau merah green red warna`,
+      section: "appearance", key: "saturation", find: `${t("sat")} ${t("satDesc")} ${t("soft")} ${t("vivid")} saturasi saturation hijau merah green red warna pemasukan aset pengeluaran utang income assets expenses debts`,
       node: (
         <Row title={t("sat")} desc={t("satDesc")}>
-          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("sat")}>
-            {SATURATIONS.map((s: Saturation) => {
-              const c = SIGNAL[s][theme];
-              return (
-                <button key={s} type="button" role="radio" aria-checked={sat === s} className={seg(sat === s)} onClick={() => setSat(s)}>
-                  <span aria-hidden className="inline-flex gap-0.5 align-middle">
-                    <i className="inline-block h-3 w-3 rounded-sm" style={{ background: c.pos }} />
-                    <i className="inline-block h-3 w-3 rounded-sm" style={{ background: c.neg }} />
-                  </span>{" "}
-                  {t(s)}
-                </button>
-              );
-            })}
-          </div>
+          <Segmented label={t("sat")} value={sat} onChange={setSat} options={SATURATIONS.map((s: Saturation) => ({
+            value: s,
+            label: t(s),
+            icon: (
+              <span aria-hidden className="inline-flex gap-0.5">
+                <i className="size-3 rounded-sm" style={{ background: SIGNAL[s][theme].pos }} />
+                <i className="size-3 rounded-sm" style={{ background: SIGNAL[s][theme].neg }} />
+              </span>
+            ),
+          }))} />
         </Row>
       ),
     },
@@ -349,21 +375,15 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "appearance", key: "motion", find: `${t("motion")} ${t("motionDesc")} ${t("system")} ${t("full")} ${t("reduce")} animasi animation gerak motion detak heartbeat`,
       node: (
         <Row title={t("motion")} desc={t("motionDesc")}>
-          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("motion")}>
-            {MOTION_PREFS.map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={motion === m} className={seg(motion === m)} onClick={() => setMotion(m)}>
-                {t(m)}
-              </button>
-            ))}
-          </div>
+          <Segmented label={t("motion")} value={motion} onChange={setMotion} options={MOTION_PREFS.map((m) => ({ value: m, label: t(m) }))} />
         </Row>
       ),
     },
     {
-      section: "chart", key: "chartType", find: `${t("chartType")} ${t("chartTypeDesc")} ${t("line")} ${t("area")} ${t("areaDesc")} ${t("candle")} ${t("candleDesc")} grafik chart diagram trading kurva`,
+      section: "chart", key: "chartType", find: `${t("chartType")} ${t("chartTypeDesc")} ${t("line")} ${t("area")} ${t("areaDesc")} ${t("candle")} ${t("candleDesc")} grafik chart diagram dashboard trading kurva buka tertinggi terendah tutup open high low close`,
       node: (
-        <Row title={t("chartType")} desc={t("chartTypeDesc")}>
-          <div className="flex flex-wrap justify-end gap-3" role="radiogroup" aria-label={t("chartType")}>
+        <Row title={t("chartType")} desc={t("chartTypeDesc")} full="always">
+          <div className="grid gap-2 md:grid-cols-3 md:gap-3" role="radiogroup" aria-label={t("chartType")} onKeyDown={arrowPick}>
             {(["line", "area", "candle"] as const).map((k) => {
               const on = chartStyle === k;
               return (
@@ -372,15 +392,18 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
                   type="button"
                   role="radio"
                   aria-checked={on}
+                  tabIndex={on ? 0 : -1}
                   onClick={() => setChartStyle(k)}
-                  className={`w-44 rounded-md border p-2 text-left transition-colors duration-150 ${on ? "border-brass bg-hover ring-1 ring-brass" : "border-fog hover:bg-hover"}`}
+                  className={`flex items-center gap-3 rounded-lg border p-3 text-left md:flex-col md:items-stretch md:justify-start md:gap-2 transition-colors duration-150 ${on ? "border-brass bg-hover ring-1 ring-brass" : "border-fog hover:bg-hover"}`}
                 >
-                  <ChartPreview kind={k} />
-                  <span className="mt-1 flex items-center justify-between text-[13px] font-medium">
+                  <span className="w-28 shrink-0 md:w-auto"><ChartPreview kind={k} /></span>
+                  <span className="min-w-0 flex-1 md:flex-none">
+                  <span className="flex items-center justify-between text-sm font-medium">
                     {t(k)}
-                    <span aria-hidden className={`grid h-4 w-4 place-items-center rounded-full border text-[10px] ${on ? "border-brass bg-brass text-on-brass" : "border-fog"}`}>{on && <LineIcon name="check" stroke={2.6} />}</span>
+                    <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full border text-[10px] ${on ? "border-brass bg-brass text-on-brass" : "border-fog"}`}>{on && <LineIcon name="check" stroke={2.6} />}</span>
                   </span>
-                  <span className="mt-0.5 block text-[11.5px] leading-snug text-umber">{t(k === "line" ? "lineDesc" : k === "area" ? "areaDesc" : "candleDesc")}</span>
+                  <span className="mt-1 block text-xs text-umber">{t(k === "line" ? "lineDesc" : k === "area" ? "areaDesc" : "candleDesc")}</span>
+                  </span>
                 </button>
               );
             })}
@@ -397,16 +420,10 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       ),
     },
     {
-      section: "chart", key: "grain", find: `${t("grain")} ${t("grainDesc")} ${t("period")} ${t("daily")} harian mingguan bulanan tahunan daily weekly monthly`,
+      section: "chart", key: "grain", find: `${t("grain")} ${t("grainDesc")} ${t("period")} ${t("daily")} hitungan detail harian mingguan bulanan tahunan daily weekly monthly`,
       node: (
         <Row title={t("grain")} desc={t("grainDesc")}>
-          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={t("grain")}>
-            {CHART_GRAINS.map((g) => (
-              <button key={g} type="button" role="radio" aria-checked={chartGrain === g} className={seg(chartGrain === g)} onClick={() => setChartGrain(g)}>
-                {t(g)}
-              </button>
-            ))}
-          </div>
+          <Segmented label={t("grain")} value={chartGrain} onChange={setChartGrain} options={CHART_GRAINS.map((g) => ({ value: g, label: t(g) }))} />
         </Row>
       ),
     },
@@ -414,9 +431,9 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "language", key: "lang", find: `${t("lang")} ${t("langDesc")} language bahasa ${UI_LANGS.map((l) => LANG_NAMES[l]).join(" ")}`,
       node: (
         <Row title={t("lang")} desc={t("langDesc")} htmlFor="s-lang">
-          <select id="s-lang" className="field !w-auto !py-1.5 pr-8" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+          <Select id="s-lang" className="field !w-auto !py-1.5 pr-8" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
             {UI_LANGS.map((l) => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
-          </select>
+          </Select>
         </Row>
       ),
     },
@@ -432,9 +449,11 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "categories", key: "hidden", find: `${t("hidden")} ${t("unhide")}`,
       node: (
         <Row title={t("hidden")} desc={catPrefs.prefs.hidden.length ? t("hiddenDesc").replace("{n}", String(catPrefs.prefs.hidden.length)) : t("hiddenNone")}>
-          <button type="button" disabled={!catPrefs.prefs.hidden.length} onClick={catPrefs.unhideAll} className="rounded-md border border-fog px-3 py-1.5 text-[13px] hover:bg-hover disabled:opacity-40 disabled:hover:bg-transparent">
-            {t("unhide")}
-          </button>
+          {catPrefs.prefs.hidden.length > 0 && (
+            <button type="button" onClick={catPrefs.unhideAll} className="rounded-lg border border-fog px-3 py-1.5 text-sm hover:bg-hover">
+              {t("unhide")}
+            </button>
+          )}
         </Row>
       ),
     },
@@ -443,16 +462,20 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
       section: "calc", key: "debtMode", find: `${d["fin.dm.title"]} ${d["fin.dm.pay"]} ${d["fin.dm.buy"]} ${d["fin.dm.payNote"]} ${d["fin.dm.buyNote"]} utang debt paylater cicilan pengeluaran expense`,
       node: (
         <Row title={d["fin.dm.title"]} desc={d[debtMode === "pay" ? "fin.dm.payNote" : "fin.dm.buyNote"]}>
-          <div className="flex gap-1 rounded-md border border-fog p-1" role="radiogroup" aria-label={d["fin.dm.title"]}>
-            {(["pay", "buy"] as const).map((m) => (
-              <button key={m} type="button" role="radio" aria-checked={debtMode === m} className={seg(debtMode === m)} onClick={() => setDebtMode(m)}>
-                {d[m === "pay" ? "fin.dm.pay" : "fin.dm.buy"]}
-              </button>
-            ))}
-          </div>
+          <Segmented label={d["fin.dm.title"]} value={debtMode} onChange={setDebtMode} options={[{ value: "pay", label: d["fin.dm.pay"] }, { value: "buy", label: d["fin.dm.buy"] }]} />
         </Row>
       ),
     },
+    ...storage.map((it) => ({
+      section: "storage" as const, key: it.label, find: `${it.label} simpan save ekspor export cadangkan backup vault file berkas`,
+      node: (
+        <button type="button" onClick={it.onClick} disabled={it.disabled} className="flex w-full items-center gap-3 border-b border-fog py-3.5 text-left text-sm font-medium last:border-b-0 enabled:hover:text-link disabled:opacity-40">
+          <span className="min-w-0 flex-1">{it.label}</span>
+          {it.hint && <span className={`text-xs font-normal text-umber ${/^Ctrl/.test(it.hint) ? "max-md:hidden" : ""}`}>{it.hint}</span>}
+          <span aria-hidden className="text-umber"><LineIcon name="right" /></span>
+        </button>
+      ),
+    })),
     {
       section: "about", key: "version", find: `${t("version")} ${t("check")} versi version update pembaruan perbarui tentang about`,
       node: (
@@ -477,20 +500,20 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
           <button type="button" aria-label={lang === "id" ? "Kembali" : "Back"} onClick={back} className="grid h-10 w-10 place-items-center rounded-full text-umber hover:bg-hover hover:text-ink">
             <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M19 12H5M11 6l-6 6 6 6" /></svg>
           </button>
-          <h2 id="settings-title" className="truncate text-2xl font-bold">{title}</h2>
+          <h2 id="settings-title" className="truncate text-lg font-semibold">{title}</h2>
         </header>
         <div className="min-h-0 flex-1 overflow-y-auto pb-6">
           {!mSection && (
             <label className="mx-4 mb-2 flex items-center gap-2 rounded-full bg-chrome px-4 py-2.5 text-umber focus-within:ring-1 focus-within:ring-brass">
-              <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
-              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} aria-label={t("search")} className="min-w-0 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-umber" />
+              <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
+              <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("search")} aria-label={t("search")} className="min-w-0 flex-1 bg-transparent text-base text-ink outline-none placeholder:text-umber" />
             </label>
           )}
           {searching ? (
             matches.length ? (
               SECTIONS.filter((s) => hitSections.has(s)).map((s) => (
                 <section key={s} className="mb-4 px-4">
-                  <h3 className="text-[15px] font-semibold">{UI[s][lang]}</h3>
+                  <h3 className="font-display text-lg font-semibold">{UI[s][lang]}</h3>
                   {matches.filter((r) => r.section === s).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
                 </section>
               ))
@@ -503,7 +526,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
             SECTIONS.map((s) => (
               <button key={s} type="button" data-section={s} onClick={() => setMSection(s)} className="flex w-full items-center gap-4 px-4 py-2.5 text-left hover:bg-hover">
                 <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chrome-2 text-ink"><Icon id={s} /></span>
-                <span className="flex-1 text-[15px] font-medium">{UI[s][lang]}</span>
+                <span className="flex-1 text-sm font-medium">{UI[s][lang]}</span>
                 <span aria-hidden className="text-umber"><LineIcon name="right" /></span>
               </button>
             ))
@@ -516,7 +539,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
   return (
     <Pop
       // app-no-drag: lapisan ini menutupi title bar (area seret jendela Electron) — klik di sana menutup pop-up, bukan menyeret jendela
-      className="app-no-drag fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
+      className="app-no-drag fixed inset-0 z-50 grid place-items-center p-4"
       onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
       <div
@@ -529,22 +552,22 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
         className="flex h-[min(40rem,88dvh)] w-[min(62rem,100%)] flex-col overflow-hidden rounded-lg border border-fog bg-chrome-2 text-ink shadow-2xl outline-none"
       >
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-fog px-4">
-          <h2 id="settings-title" className="text-[15px] font-semibold">{t("title")}</h2>
+          <h2 id="settings-title" className="text-sm font-semibold">{t("title")}</h2>
           <button type="button" aria-label={t("close")} title={`${t("close")} (Esc)`} onClick={onClose} className="grid h-8 w-8 place-items-center rounded text-xl leading-none text-umber hover:bg-hover hover:text-ink">×</button>
         </header>
 
         <div className="flex min-h-0 flex-1 flex-col md:flex-row">
           {/* kiri: cari + menu bagian (layar sempit: strip di atas yang bisa digeser) */}
           <nav className="flex shrink-0 flex-row items-center gap-1 overflow-x-auto border-b border-fog bg-chrome p-2 md:w-56 md:flex-col md:items-stretch md:overflow-y-auto md:overflow-x-visible md:border-b-0 md:border-r md:p-3" aria-label={t("title")}>
-            <label className="flex w-36 shrink-0 items-center gap-2 rounded-md border border-fog bg-paper px-2.5 py-1.5 text-umber focus-within:border-brass md:mb-2 md:w-auto">
-              <svg aria-hidden viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
+            <label className="flex w-36 shrink-0 items-center gap-2 rounded-lg border border-fog bg-paper px-2.5 py-1.5 text-umber focus-within:border-brass md:mb-2 md:w-auto">
+              <svg aria-hidden viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round"><circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.2-4.2" /></svg>
               <input
                 type="search"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder={t("search")}
                 aria-label={t("search")}
-                className="min-w-0 flex-1 bg-transparent text-[13px] text-ink outline-none placeholder:text-umber"
+                className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-umber"
               />
             </label>
             {SECTIONS.map((s) => {
@@ -557,7 +580,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
                   data-section={s}
                   aria-current={!needle && section === s ? "page" : undefined}
                   onClick={() => { setQ(""); setSection(s); }}
-                  className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-md px-2.5 py-2 text-left text-[13.5px] transition-colors duration-150 ${on ? "bg-hover font-medium text-ink" : "text-umber hover:bg-hover hover:text-ink"} ${dimmed ? "opacity-50" : ""}`}
+                  className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-sm transition-colors duration-150 ${on ? "bg-hover font-medium text-ink" : "text-umber hover:bg-hover hover:text-ink"} ${dimmed ? "opacity-50" : ""}`}
                 >
                   <Icon id={s} />
                   {UI[s][lang]}
@@ -572,7 +595,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
               matches.length ? (
                 SECTIONS.filter((s) => hitSections.has(s)).map((s) => (
                   <section key={s} className="mb-4">
-                    <h3 className="text-[15px] font-semibold">{UI[s][lang]}</h3>
+                    <h3 className="font-display text-lg font-semibold">{UI[s][lang]}</h3>
                     {matches.filter((r) => r.section === s).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
                   </section>
                 ))
@@ -581,7 +604,7 @@ export function SettingsDialog({ onClose, section: initial }: { onClose: () => v
               )
             ) : (
               <section>
-                <h3 className="text-[15px] font-semibold">{UI[section][lang]}</h3>
+                <h3 className="font-display text-lg font-semibold">{UI[section][lang]}</h3>
                 {rows.filter((r) => r.section === section).map((r) => <Fragment key={r.key}>{r.node}</Fragment>)}
               </section>
             )}

@@ -7,6 +7,44 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "2.12.0",
+    date: "2026-12-25",
+    items: [
+      {
+        icon: "▭",
+        title: { en: "Settings now hold Storage", id: "Penyimpanan pindah ke Pengaturan" },
+        text: {
+          en: "The File, View, Go and Help menus are gone. Save, export, backup and switching vaults are now in Settings → Storage. Ctrl+S still works.",
+          id: "Menu File, View, Go, dan Help dihapus. Simpan, ekspor, backup, dan ganti vault sekarang ada di Pengaturan → Penyimpanan. Ctrl+S tetap jalan.",
+        },
+      },
+      {
+        icon: "≡",
+        title: { en: "Tidier pages", id: "Halaman lebih rapi" },
+        text: {
+          en: "The main pages, sidebars and Settings have been tidied up, on computers and phones. In Investments, the chart shows gains in green and losses in red.",
+          id: "Halaman utama, sidebar, dan Pengaturan dirapikan, di komputer dan HP. Di Investasi, grafik menandai untung dengan hijau dan rugi dengan merah.",
+        },
+      },
+      {
+        icon: "✦",
+        title: { en: "Smoother motion", id: "Gerakan lebih halus" },
+        text: {
+          en: "Pages, pop-ups and lists now move smoothly, and the logo greets you when the app opens. You can reduce this in Settings → Appearance → Animation.",
+          id: "Halaman, pop-up, dan daftar kini bergerak halus, dan logo menyambut saat aplikasi dibuka. Bisa dikurangi di Pengaturan → Tampilan → Animasi.",
+        },
+      },
+      {
+        icon: "✓",
+        title: { en: "Easier to fill in", id: "Mengisi lebih mudah" },
+        text: {
+          en: "Dates, categories and other choices open as a sheet from the bottom of the screen, with Monetea's own calendar. Wide tables have their own scroll bar.",
+          id: "Tanggal, kategori, dan pilihan lain terbuka sebagai lembar dari bawah layar, dengan kalender Monetea sendiri. Tabel lebar punya bilah geser sendiri.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.11.1",
     date: "2026-12-24",
     items: [

@@ -1,3 +1,4 @@
+import { ScrollX } from "@/components/ScrollX";
 import { LineIcon } from "@/components/LineIcon";
 import { ask } from "@/lib/ask";
 import { BusyButton } from "../BusyButton";
@@ -33,7 +34,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const [claudeText, setClaudeText] = useState("");
   const claudeFile = useRef<HTMLInputElement>(null);
   const [fixOpen, setFixOpen] = useState<{ fix: Fix; detail: string } | null>(null);
-  // proses yang sedang berjalan (Sinkronisasi/Pull/Push/Backup/…) → panel progres di kartu Sinkronisasi; done = hasil terakhir saat diam
+  // proses yang sedang berjalan (Sinkronisasi/Pull/Push/Backup/…) → panel progres di kartu Sinkronisasi; done = hasil terakhir (keduanya kosong → panel tidak tampil)
   const [job, setJob] = useState<{ label: string; step: string; t0: number } | null>(null);
   const [done, setDone] = useState<{ title: string; kind: Result["kind"]; at: number } | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -92,7 +93,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
     window.open(url, "_blank"); // Electron: dibuka di browser bawaan (setWindowOpenHandler)
     return id ? "Selesaikan login di browser, lalu kembali ke sini." : "Finish signing in in your browser, then come back here.";
   });
-  const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString(id ? "id-ID" : "en-US") : "");
+  const fmt = (iso?: string) => (iso ? new Date(iso).toLocaleString(id ? "id-ID" : "en-US", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
   const part = (label: string, a: string[]) => (a.length ? `\n${label} (${a.length}):\n${a.slice(0, 5).map((x) => `  • ${x}`).join("\n")}${a.length > 5 ? `\n  … ${id ? "dan" : "+"} ${a.length - 5} ${id ? "lainnya" : "more"}` : ""}\n` : "");
   // Pull (atau Sinkronisasi saat Drive lebih baru): periksa dulu apa yang berubah di Drive (data + usulan dari Claude), tampilkan di satu popup,
   // baru terapkan setelah disetujui. Urutan terapan: data Drive → usulan Claude (backup lokal dibuat dulu di tiap langkah) → sinkron balik ke Drive.
@@ -199,7 +200,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
     conflict: id ? "Perangkat ini dan Drive sama-sama berubah (atau vault ini baru dan Drive sudah punya datanya)." : "Both this device and Drive changed (or this vault is new and Drive already has its data).",
   }[sync.state];
   const field = "w-full border border-fog bg-paper px-2 py-1 text-sm";
-  const last = st?.lastBackupAt ? new Date(st.lastBackupAt).toLocaleString(id ? "id-ID" : "en-US") : "";
+  const last = fmt(st?.lastBackupAt);
 
   const fmtSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
   const downloadB = (b: BackupFile) => act(id ? "Unduh backup gagal" : "Download failed", async () => {
@@ -225,53 +226,62 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const CMP_LABEL: Record<CompareKey, string> = id
     ? { transactions: "Transaksi", balances: "Posisi & saldo", budget: "Anggaran", dues: "Tagihan", goals: "Tujuan", other: "Lainnya (kamus ejaan, dll.)", settings: "Pengaturan vault", invoices: "Berkas invoice" }
     : { transactions: "Transactions", balances: "Positions & balances", budget: "Budget", dues: "Bills", goals: "Goals", other: "Other (spelling list, etc.)", settings: "Vault settings", invoices: "Invoice files" };
-  const card = "min-w-0 space-y-3 border border-fog bg-chrome p-4 max-md:px-3";
-  const h2 = "font-display text-xl font-bold";
+  const card = "min-w-0 space-y-3 border border-fog bg-chrome p-5 max-md:p-4";
+  const h2 = "font-display text-lg font-semibold";
   const note = "text-sm text-umber";
-  const big = "border border-fog px-4 py-2.5 text-sm font-semibold hover:bg-hover disabled:opacity-50 max-md:w-full";
-  const primary = "bg-brass px-4 py-2.5 text-sm font-semibold text-on-brass hover:opacity-90 disabled:opacity-50 max-md:w-full";
-  const small = "px-2 py-1 text-xs text-link hover:underline disabled:opacity-50";
+  const big = "border border-fog px-4 py-2 text-sm font-medium transition-colors hover:bg-hover disabled:opacity-50 max-md:w-full max-md:py-2.5";
+  const primary = "border border-brass bg-brass px-4 py-2 text-sm font-medium text-on-brass hover:opacity-90 disabled:opacity-50 max-md:w-full max-md:py-2.5";
+  const small = "-my-1 px-2 py-1 text-xs text-link hover:underline disabled:opacity-50";
   const mBtn = "px-2 py-2 text-[13px] leading-5 font-semibold text-link hover:underline disabled:opacity-50";
   const list = (a: string[]) => (a.length ? <ul className="ml-4 list-disc space-y-0.5 break-words text-xs">{a.slice(0, 50).map((x, i) => <li key={i}>{x}</li>)}{a.length > 50 && <li>… {id ? "dan" : "+"} {a.length - 50} {id ? "lainnya" : "more"}</li>}</ul> : null);
-  const needConnect = <p className={note}>{id ? "Hubungkan akun Google dulu di bagian Akun & koneksi." : "Connect your Google account first in Account & connection."}</p>;
+  const th = "px-3 font-normal max-md:px-2";
+  const td = "px-3 py-2 max-md:px-2";
   const connected = !!st?.connected;
+  /** Isi kolom Status untuk bagian yang berbeda: jumlahnya bila diketahui (transaksi, invoice). */
+  const gap = (c: VaultCompare, key: CompareKey) => {
+    if (!c.exists) return id ? "Belum di Drive" : "Not on Drive";
+    const [here, there, changed] = key === "transactions" ? [c.diff.removed.length, c.diff.added.length, c.diff.modified.length] : key === "invoices" ? [c.invoices.onlyLocal.length, c.invoices.onlyRemote.length, 0] : [0, 0, 0];
+    return [here && `${here} ${id ? "belum di Drive" : "not on Drive"}`, there && `${there} ${id ? "hanya di Drive" : "only on Drive"}`, changed && `${changed} ${id ? "berbeda isi" : "changed"}`].filter(Boolean).join(", ") || (id ? "Beda" : "Differs");
+  };
   const env: FixEnv = { web: isWeb, builtin: !!st?.builtin };
   /** Tombol "Cara memperbaiki" di bawah pesan galat/peringatan; tidak tampil bila galatnya tidak dikenali. */
   const fixBtn = (text: string) => {
     const fix = driveFix(text, env);
     return fix ? <button type="button" className="mt-1 border border-fog bg-paper px-2.5 py-1 text-xs font-semibold text-link hover:bg-hover" onClick={() => setFixOpen({ fix, detail: text })}>{id ? "Cara memperbaiki →" : "How to fix →"}</button> : null;
   };
-  const errBox = (text: string) => <div><p className="whitespace-pre-line break-words text-sm text-red-700">{text}</p>{fixBtn(text)}</div>;
+  const errBox = (text: string) => <div><p className="whitespace-pre-line break-words text-sm text-red-800">{text}</p>{fixBtn(text)}</div>;
 
   return (
     <div className="pb-16">
-      <div className="mt-6 mb-6 border-b-2 border-fog pb-2">
-        <h1 className="font-display text-3xl font-bold">Google Drive</h1>
+      <div className="mt-6 mb-6 border-b border-fog pb-4">
+        <h1 className="font-display text-3xl font-semibold">Google Drive</h1>
         <p className={note}>{id ? "Backup, sinkronisasi, dan pemeriksaan data vault ini di Google Drive Anda." : "Back up, sync, and check this vault's data in your Google Drive."}</p>
       </div>
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6">
         {/* 1. Akun & koneksi */}
         <section className={card}>
           <h2 className={h2}>{id ? "Akun & koneksi" : "Account & connection"}</h2>
           {!st ? <p className={note}>…</p> : connected ? (
             <>
-              <div className="flex items-center gap-3">
-                {st.photo ? <img src={st.photo} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full" /> : <span aria-hidden className="inline-block h-2.5 w-2.5 rounded-full bg-emerald-500" />}
-                <div className="min-w-0">
-                  {st.name && <p className="truncate font-semibold">{st.name}</p>}
-                  <p className="break-all text-sm">{id ? "Terhubung sebagai" : "Connected as"} <b>{st.email || "Google"}</b></p>
+              <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+                <div className="flex min-w-0 items-center gap-3">
+                  {st.photo ? <img src={st.photo} alt="" referrerPolicy="no-referrer" className="h-10 w-10 rounded-full" /> : <span aria-hidden className="inline-block h-2 w-2 shrink-0 rounded-full bg-olive" />}
+                  <div className="min-w-0">
+                    {st.name && <p className="truncate text-sm font-medium">{st.name}</p>}
+                    <p className="break-all text-sm text-umber">{id ? "Terhubung sebagai" : "Connected as"} {st.email || "Google"}</p>
+                  </div>
                 </div>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <BusyButton className={primary} disabled={testing || busy} onRun={runTest}>{id ? "Tes koneksi" : "Test connection"}</BusyButton>
-                <BusyButton className={big} disabled={busy} onRun={() => run(async () => { await Promise.all([gdriveApi.disconnect(), new Promise((r) => setTimeout(r, 700))]); setChecks(null); setCmp(null); setBackups(null); })}>{id ? "Putuskan" : "Disconnect"}</BusyButton>
+                <div className="flex flex-wrap gap-2 max-md:w-full">
+                  <BusyButton className={big} disabled={testing || busy} onRun={runTest}>{id ? "Tes koneksi" : "Test connection"}</BusyButton>
+                  <BusyButton className={big} disabled={busy} onRun={() => run(async () => { await Promise.all([gdriveApi.disconnect(), new Promise((r) => setTimeout(r, 700))]); setChecks(null); setCmp(null); setBackups(null); })}>{id ? "Putuskan" : "Disconnect"}</BusyButton>
+                </div>
               </div>
               {checks && (
                 <ul className="space-y-2">
                   {checks.map((c) => (
                     <li key={c.id} className="flex gap-2 text-sm">
                       <StatusDot status={c.status} />
-                      <div className="min-w-0"><p className="font-semibold">{c.title}</p><p className="whitespace-pre-line break-words text-umber">{c.detail}</p>{(c.status === "fail" || c.status === "warn") && fixBtn(c.detail)}</div>
+                      <div className="min-w-0"><p className="font-medium">{c.title}</p><p className="whitespace-pre-line break-words text-umber">{c.detail}</p>{(c.status === "fail" || c.status === "warn") && fixBtn(c.detail)}</div>
                     </li>
                   ))}
                 </ul>
@@ -291,78 +301,86 @@ export function DrivePage({ lang }: { lang: Lang }) {
               <BusyButton className={primary} disabled={busy || (!st.hasClient && (!clientId.trim() || (!isWeb && !secret.trim())))} onRun={connect}>{isWeb ? (id ? "Masuk dengan Google" : "Sign in with Google") : id ? "Hubungkan" : "Connect"}</BusyButton>
             </>
           )}
+          {st && !connected && <p className={note}>{id ? "Sinkronisasi, perbandingan, dan riwayat backup di bawah aktif setelah akun terhubung." : "Sync, comparison, and backup history below work once your account is connected."}</p>}
           {msg && <p className="text-sm text-umber" role="status">{msg}</p>}
         </section>
 
         {/* 2. Sinkronisasi */}
-        <section className={`${card} flex flex-col`}>
+        <section className={card}>
           <h2 className={h2}>{id ? "Sinkronisasi" : "Sync"}</h2>
-          {!connected ? needConnect : (
-            <>
-              {syncText && <p className="text-sm">{syncText}{sync?.lastSyncAt ? ` ${id ? "Sinkron terakhir" : "Last sync"}: ${fmt(sync.lastSyncAt)}.` : ""}</p>}
-              {(conflict || sync?.state === "conflict") && <p className={note}>{id ? "Perangkat dan Drive sama-sama berubah. Pilih Push (pakai versi perangkat ini) atau Pull (pakai versi Drive); versi yang tidak dipilih tertimpa." : "Both changed. Choose Push (keep this device) or Pull (use Drive); the version you don't pick is overwritten."}</p>}
-              <div className="grid grid-cols-3 gap-2 max-md:grid-cols-1">
-                <BusyButton className={primary} disabled={busy || conflict || sync?.state === "conflict"} onRun={() => doSync()}>{id ? "Sinkronisasi" : "Sync"}</BusyButton>
-                <BusyButton className={big} disabled={busy} onRun={() => doSync("pull")}>Pull</BusyButton>
-                <BusyButton className={big} disabled={busy} onRun={() => doSync("push")}>Push</BusyButton>
+          {!connected ? <p className={note}>{id ? "Menyamakan data vault ini di semua perangkat lewat Drive." : "Keeps this vault the same on all your devices through Drive."}</p> : (
+            <div className="@container">
+              <div className="grid gap-x-10 gap-y-4 @2xl:grid-cols-2">
+                <div className="space-y-4">
+                  <div className="space-y-1">
+                    {syncText && <p className="text-sm">{syncText}</p>}
+                    {sync?.lastSyncAt && <p className={note}>{id ? "Sinkron terakhir" : "Last sync"} {fmt(sync.lastSyncAt)}</p>}
+                    {(conflict || sync?.state === "conflict") && <p className={note}>{id ? "Perangkat dan Drive sama-sama berubah. Pilih Push (pakai versi perangkat ini) atau Pull (pakai versi Drive); versi yang tidak dipilih tertimpa." : "Both changed. Choose Push (keep this device) or Pull (use Drive); the version you don't pick is overwritten."}</p>}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <BusyButton className={primary} disabled={busy || conflict || sync?.state === "conflict"} onRun={() => doSync()}>{id ? "Sinkronisasi" : "Sync"}</BusyButton>
+                    <BusyButton className={big} disabled={busy} onRun={() => doSync("pull")}>Pull</BusyButton>
+                    <BusyButton className={big} disabled={busy} onRun={() => doSync("push")}>Push</BusyButton>
+                  </div>
+                </div>
+                <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1 text-sm text-umber">
+                  <dt className="font-medium text-ink">{id ? "Sinkronisasi" : "Sync"}</dt><dd>{id ? "Memilih arah yang tepat secara otomatis" : "Picks the right direction automatically"}</dd>
+                  <dt className="font-medium text-ink">Pull</dt><dd>{id ? "Drive ke perangkat ini; data lokal ditimpa, backup dibuat dulu" : "Drive to this device; local data is overwritten, backup first"}</dd>
+                  <dt className="font-medium text-ink">Push</dt><dd>{id ? "Perangkat ini ke Drive; data di Drive ditimpa" : "This device to Drive; Drive's data is overwritten"}</dd>
+                </dl>
               </div>
-              <dl className="space-y-1 text-sm text-umber">
-                <div><dt className="inline font-semibold text-ink">{id ? "Sinkronisasi" : "Sync"}:</dt> <dd className="inline">{id ? "memilih arah yang tepat secara otomatis (kirim atau ambil)." : "picks the right direction automatically (send or fetch)."}</dd></div>
-                <div><dt className="inline font-semibold text-ink">Pull:</dt> <dd className="inline">{id ? "ambil data dari Drive ke perangkat ini (menimpa data lokal; backup dibuat dulu)." : "fetch Drive's data to this device (overwrites local; backup first)."}</dd></div>
-                <div><dt className="inline font-semibold text-ink">Push:</dt> <dd className="inline">{id ? "kirim data perangkat ini ke Drive (menimpa Drive)." : "send this device's data to Drive (overwrites Drive)."}</dd></div>
-              </dl>
               <ProgressPanel id={id} job={job} done={done} now={now} fmt={(t) => fmt(new Date(t).toISOString())} />
-            </>
+            </div>
           )}
         </section>
 
         {/* 2b. Usulan Claude (web) */}
         {isWeb && connected && (
-          <section className={`${card} lg:col-span-2`}>
+          <section className={card}>
             <h2 className={h2}>{id ? "Usulan dari Claude" : "Suggestions from Claude"}</h2>
-            <p className={note}>{id ? "Minta Claude menampilkan usulannya sebagai JSON di chat, salin, lalu tempel di sini. Bisa juga memilih berkas monetea-perubahan-….json. Kamu melihat daftarnya dulu sebelum ada yang diubah." : "Ask Claude to show its suggestions as JSON in the chat, copy, then paste here. You can also choose the monetea-perubahan-….json file. You see the list before anything changes."}</p>
+            <p className={note}>{id ? "Minta Claude menampilkan usulannya sebagai JSON di chat, salin, lalu tempel di sini. Bisa juga memilih berkas monetea-perubahan-….json. Anda melihat daftarnya dulu sebelum ada yang diubah." : "Ask Claude to show its suggestions as JSON in the chat, copy, then paste here. You can also choose the monetea-perubahan-….json file. You see the list before anything changes."}</p>
             <textarea aria-label={id ? "Teks usulan" : "Suggestion text"} rows={4} spellCheck={false} autoCapitalize="off" autoCorrect="off" className="block w-full border border-fog bg-paper px-3 py-2 font-mono text-sm max-md:text-base" placeholder='{ "app": "monetea", … }' value={claudeText} onChange={(e) => setClaudeText(e.target.value)} />
             <input ref={claudeFile} type="file" accept=".json,.txt,application/json,text/plain" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void f.text().then((x) => { setClaudeText(x); return checkClaude(x); }); }} />
             <div className="flex flex-wrap gap-2">
-              <BusyButton className={primary} disabled={busy || !claudeText.trim()} onRun={() => checkClaude(claudeText)}>{id ? "Periksa usulan" : "Check suggestions"}</BusyButton>
+              <BusyButton className={big} disabled={busy || !claudeText.trim()} onRun={() => checkClaude(claudeText)}>{id ? "Periksa usulan" : "Check suggestions"}</BusyButton>
               <button type="button" className={big} disabled={busy} onClick={() => claudeFile.current?.click()}>{id ? "Pilih berkas" : "Choose file"}</button>
             </div>
           </section>
         )}
 
         {/* 3. Perbandingan */}
-        <section className={`${card} lg:col-span-2`}>
+        <section className={card}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className={h2}>{id ? "Perbandingan Drive vs perangkat ini" : "Drive vs this device"}</h2>
             {connected && <BusyButton className={big} disabled={cmpBusy} onRun={loadCompare}>{id ? "Bandingkan ulang" : "Compare again"}</BusyButton>}
           </div>
-          {!connected ? needConnect : cmpErr ? errBox(cmpErr) : !cmp ? <p className={note}>{id ? "Membandingkan…" : "Comparing…"}</p> : (
+          {!connected ? <p className={note}>{id ? "Menunjukkan bagian data yang berbeda antara Drive dan perangkat ini." : "Shows which parts of the data differ between Drive and this device."}</p> : cmpErr ? errBox(cmpErr) : !cmp ? <p className={note}>{id ? "Membandingkan…" : "Comparing…"}</p> : (
             <>
-              <p className="flex flex-wrap items-center gap-2 text-sm">
-                <span className={`rounded px-2 py-0.5 text-sm font-bold text-white ${cmp.same ? "bg-emerald-600" : "bg-amber-600"}`}>{cmp.same ? (id ? "Sesuai" : "In sync") : id ? "Belum sesuai" : "Not in sync"}</span>
+              <p className="text-sm">
                 {!cmp.exists ? (id ? "Vault ini belum ada di Drive. Push untuk mengunggahnya." : "This vault isn't on Drive yet. Push to upload it.")
                   : cmp.same ? (id ? "Data di perangkat ini sama persis dengan data di Drive." : "This device's data exactly matches Drive.")
-                  : (id ? "Ada bagian yang berbeda; lihat tabel di bawah." : "Some parts differ; see the table below.")}
-                {cmp.remote?.at && <span className="text-umber">{id ? "Drive diperbarui" : "Drive updated"} {fmt(cmp.remote.at)}{cmp.remote.device ? ` ${id ? "dari" : "from"} ${cmp.remote.device}` : ""}.</span>}
+                  : ((n) => (id ? `${n} bagian berbeda.` : `${n} part${n > 1 ? "s" : ""} differ${n > 1 ? "" : "s"}.`))(cmp.sections.filter((s) => !s.same).length)}
+                {cmp.remote?.at && <span className="text-umber"> {id ? "Drive diperbarui" : "Drive updated"} {fmt(cmp.remote.at)}{cmp.remote.device ? ` ${id ? "dari" : "from"} ${cmp.remote.device}` : ""}.</span>}
               </p>
-              <div className="overflow-x-auto">
+              <ScrollX>
                 <table className="w-full text-sm">
-                  <thead><tr className="border-b border-fog text-left text-umber"><th className="py-1 pr-2 font-normal">{id ? "Bagian" : "Part"}</th><th className="px-2 text-right font-normal">{id ? "Perangkat ini" : "This device"}</th><th className="px-2 text-right font-normal">Drive</th><th className="pl-2 font-normal">Status</th></tr></thead>
+                  <thead><tr className="text-left text-umber"><th className={th}>{id ? "Bagian" : "Part"}</th><th className={`${th} text-right`}>{id ? "Perangkat ini" : "This device"}</th><th className={`${th} text-right`}>Drive</th><th className={th}>Status</th></tr></thead>
                   <tbody>
-                    {cmp.sections.map((s) => {
+                    {/* yang berbeda di atas; yang sama diredupkan dan diberi tanda cocok */}
+                    {[...cmp.sections].sort((a, b) => Number(a.same) - Number(b.same)).map((s) => {
                       const open = s.key === "transactions" && !s.same && cmp.exists;
                       return (
-                        <tr key={s.key} className="border-b border-fog/60 align-top">
-                          <td className="py-1.5 pr-2">{CMP_LABEL[s.key]}{open && <button type="button" className={small} onClick={() => setTxOpen((v) => !v)}>{txOpen ? (id ? "sembunyikan" : "hide") : id ? "rincian" : "details"}</button>}</td>
-                          <td className="px-2 text-right tabular-nums">{s.local ?? "—"}</td>
-                          <td className="px-2 text-right tabular-nums">{s.remote ?? "—"}</td>
-                          <td className={`pl-2 font-semibold ${s.same ? "text-emerald-700" : "text-amber-700"}`}>{s.same ? (id ? "Sama" : "Same") : id ? "Beda" : "Differs"}</td>
+                        <tr key={s.key} className={`align-top ${s.same ? "text-umber" : ""}`}>
+                          <td className={td}>{CMP_LABEL[s.key]}{open && <button type="button" aria-expanded={txOpen} className={`${small} max-md:-ml-2 max-md:mt-0 max-md:block`} onClick={() => setTxOpen((v) => !v)}>{txOpen ? (id ? "sembunyikan" : "hide") : id ? "rincian" : "details"}</button>}</td>
+                          <td className={`${td} text-right tabular-nums`}>{s.local ?? "—"}</td>
+                          <td className={`${td} text-right tabular-nums`}>{s.remote ?? "—"}</td>
+                          <td className={`${td} max-md:min-w-24`}>{s.same ? <><span className="text-olive"><LineIcon name="check" /></span> {id ? "Sama" : "Same"}</> : <span className="font-medium text-link">{gap(cmp, s.key)}</span>}</td>
                         </tr>
                       );
                     })}
                   </tbody>
                 </table>
-              </div>
+              </ScrollX>
               {txOpen && cmp.exists && (
                 <div className="space-y-2 border-l-2 border-fog pl-3 text-sm">
                   {cmp.diff.added.length > 0 && <div><p className="font-semibold">{id ? `Hanya di Drive (${cmp.diff.added.length})` : `Only in Drive (${cmp.diff.added.length})`}</p>{list(cmp.diff.added)}</div>}
@@ -381,16 +399,16 @@ export function DrivePage({ lang }: { lang: Lang }) {
         </section>
 
         {/* 4. Backup + riwayat */}
-        <section className={`${card} lg:col-span-2`}>
+        <section className={card}>
           <h2 className={h2}>Backup</h2>
           <p className={note}>{id ? "Menyalin seluruh data vault ke satu berkas .zip di folder “Monetea/Backup” (14 terakhir per vault disimpan). Hanya cadangan; tidak mengubah data." : "Copies the whole vault into one .zip in the “Monetea/Backup” folder (last 14 per vault kept). Backup only; it never changes your data."}{isWeb ? (id ? " Otomatis sekali sehari saat data disimpan, selama app terbuka." : " Runs automatically once a day while the app is open.") : (id ? " Otomatis sekali sehari saat data diubah." : " Runs automatically once a day when data changes.")}</p>
-          {!connected ? needConnect : (
+          {connected && (
             <>
               <div className="flex flex-wrap items-center gap-3">
-                <BusyButton className={primary} disabled={busy} onRun={() => act(id ? "Backup gagal" : "Backup failed", async () => { step(id ? "Mengemas data dan mengunggah ke Monetea/Backup…" : "Packing data and uploading to Monetea/Backup…"); const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</BusyButton>
-                <span className={note}>{last ? `${id ? "Backup terakhir" : "Last backup"}: ${last}` : id ? "Belum ada backup." : "No backup yet."}</span>
+                <BusyButton className={big} disabled={busy} onRun={() => act(id ? "Backup gagal" : "Backup failed", async () => { step(id ? "Mengemas data dan mengunggah ke Monetea/Backup…" : "Packing data and uploading to Monetea/Backup…"); const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</BusyButton>
+                <span className={note}>{last ? `${id ? "Backup terakhir" : "Last backup"} ${last}` : id ? "Belum ada backup" : "No backup yet"}</span>
               </div>
-              <h3 className="pt-2 font-display text-lg font-bold">{id ? "Riwayat backup" : "Backup history"}</h3>
+              <h3 className="pt-3 font-display text-base font-semibold">{id ? "Riwayat backup" : "Backup history"}</h3>
               {backupErr ? errBox(backupErr) : !backups ? <p className={note}>…</p> : !backups.length ? <p className={note}>{id ? "Belum ada backup untuk vault ini di Drive." : "No backups of this vault on Drive yet."}</p> : (
                 <>
                 {/* HP: satu baris ringkas per backup (waktu + ukuran, lalu perangkat + 3 tombol teks) — tabel terlalu lebar untuk layar ~390px */}
@@ -410,17 +428,17 @@ export function DrivePage({ lang }: { lang: Lang }) {
                     </li>
                   ))}
                 </ul>
-                <div className="overflow-x-auto max-md:hidden">
+                <ScrollX className="max-md:hidden">
                   <table className="w-full text-sm">
-                    <thead><tr className="border-b border-fog text-left text-umber"><th className="py-1 pr-2 font-normal">{id ? "Waktu" : "Time"}</th><th className="px-2 font-normal max-md:hidden">{id ? "Berkas" : "File"}</th><th className="px-2 text-right font-normal">{id ? "Ukuran" : "Size"}</th><th className="px-2 font-normal max-md:hidden">{id ? "Perangkat" : "Device"}</th><th className="pl-2 text-right font-normal">{id ? "Aksi" : "Actions"}</th></tr></thead>
+                    <thead><tr className="text-left text-umber"><th className={th}>{id ? "Waktu" : "Time"}</th><th className={th}>{id ? "Berkas" : "File"}</th><th className={`${th} text-right`}>{id ? "Ukuran" : "Size"}</th><th className={th}>{id ? "Perangkat" : "Device"}</th><th className={`${th} text-right`}>{id ? "Aksi" : "Actions"}</th></tr></thead>
                     <tbody>
                       {backups.map((b) => (
-                        <tr key={b.id} className="border-b border-fog/60">
-                          <td className="py-1.5 pr-2 whitespace-nowrap">{fmt(b.createdTime)}</td>
-                          <td className="break-all px-2 text-umber max-md:hidden">{b.name}</td>
-                          <td className="px-2 text-right tabular-nums whitespace-nowrap">{fmtSize(b.size)}</td>
-                          <td className="px-2 text-umber max-md:hidden">{b.device || "—"}</td>
-                          <td className="whitespace-nowrap pl-2 text-right">
+                        <tr key={b.id}>
+                          <td className={`${td} whitespace-nowrap tabular-nums`}>{fmt(b.createdTime)}</td>
+                          <td className={`${td} break-all text-umber`}>{b.name}</td>
+                          <td className={`${td} text-right tabular-nums whitespace-nowrap`}>{fmtSize(b.size)}</td>
+                          <td className={`${td} text-umber`}>{b.device || "—"}</td>
+                          <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right">
                             <button type="button" className={small} disabled={busy} onClick={() => downloadB(b)}>{id ? "Unduh" : "Download"}</button>
                             <button type="button" className={small} disabled={busy} onClick={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</button>
                             <button type="button" className={`${small} text-red-800`} disabled={busy} onClick={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</button>
@@ -429,7 +447,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </ScrollX>
                 </>
               )}
             </>
@@ -449,23 +467,24 @@ function StatusDot({ status }: { status: CheckStatus }) {
 
 type Result = { kind: "ok" | "warn" | "fail"; title: string; body: string; reload?: boolean };
 
-/** Panel progres di dasar kartu Sinkronisasi: saat proses berjalan = bar bergerak + langkah + lama berjalan;
- *  saat diam = bar penuh "Siap" + hasil proses terakhir. Drive tidak memberi persentase, jadi bar-nya tak tentu (indeterminate). */
+/** Panel progres di dasar kartu Sinkronisasi: saat proses berjalan = bar bergerak + langkah + lama berjalan; setelahnya = hasil proses terakhir.
+ *  Drive tidak memberi persentase, jadi bar-nya tak tentu (indeterminate). Wadahnya selalu ada supaya pembaca layar mengumumkan isinya. */
 function ProgressPanel({ id, job, done, now, fmt }: { id: boolean; job: { label: string; step: string; t0: number } | null; done: { title: string; kind: Result["kind"]; at: number } | null; now: number; fmt: (t: number) => string }) {
-  const secs = job ? Math.max(0, Math.floor((now - job.t0) / 1000)) : 0;
-  const tone = !done ? "bg-fog" : done.kind === "fail" ? "bg-red-700" : done.kind === "warn" ? "bg-brass" : "bg-olive";
+  const tone = done?.kind === "fail" ? "text-red-800" : done?.kind === "warn" ? "text-link" : "text-olive";
   return (
-    <div className="mt-auto border border-fog bg-paper p-3" role="status" aria-live="polite" aria-busy={!!job}>
-      <div className="mb-2 flex items-baseline justify-between gap-3 text-sm">
-        <span className="font-semibold text-ink">{job ? `${job.label}…` : id ? "Siap" : "Ready"}</span>
-        <span className="tabular-nums text-xs text-umber">{job ? `${secs} ${id ? "detik" : "s"}` : ""}</span>
-      </div>
-      <div className="relative h-2 overflow-hidden bg-fog/50" aria-hidden>
-        {job ? <div className="gd-indet absolute inset-y-0 w-2/5 bg-brass" /> : <div className={`absolute inset-0 ${tone} ${done ? "" : "opacity-40"}`} />}
-      </div>
-      <p className="mt-2 text-xs text-umber">
-        {job ? job.step : done ? `${id ? "Terakhir" : "Last"}: ${done.title} · ${fmt(done.at)}` : id ? "Belum ada proses di sesi ini. Progres Sinkronisasi, Pull, Push, dan Backup tampil di sini." : "Nothing has run in this session yet. Sync, Pull, Push and Backup progress shows here."}
-      </p>
+    <div role="status" aria-live="polite" aria-busy={!!job}>
+      {job ? (
+        <div className="mt-4 border-t border-fog pt-4 text-sm">
+          <div className="mb-2 flex items-baseline justify-between gap-3">
+            <span className="font-medium">{job.label}…</span>
+            <span className="text-xs tabular-nums text-umber">{Math.max(0, Math.floor((now - job.t0) / 1000))} {id ? "detik" : "s"}</span>
+          </div>
+          <div className="relative h-1 overflow-hidden bg-fog/50" aria-hidden><div className="gd-indet absolute inset-y-0 w-2/5 bg-brass" /></div>
+          <p className="mt-2 text-xs text-umber">{job.step}</p>
+        </div>
+      ) : done && (
+        <p className="mt-4 border-t border-fog pt-4 text-sm text-umber">{id ? "Terakhir" : "Last"}: <span className={tone}>{done.title}</span> · {fmt(done.at)}</p>
+      )}
     </div>
   );
 }
@@ -476,12 +495,11 @@ function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Resul
   const [showFix, setShowFix] = useState(false);
   const ok = useRef<HTMLButtonElement>(null);
   useEffect(() => { ok.current?.focus(); }, []);
-  const tone = result.kind === "ok" ? "border-emerald-500" : result.kind === "warn" ? "border-amber-500" : "border-red-600";
   const icon = result.kind === "ok" ? "check" : result.kind === "warn" ? "bang" : "close";
   const iconTone = result.kind === "ok" ? "bg-emerald-500" : result.kind === "warn" ? "bg-amber-500" : "bg-red-600";
   return (
-    <Pop className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="gdrive-result-title" className={`max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto border-t-4 ${tone} bg-paper p-4 text-left shadow-xl`}>
+    <Pop className="fixed inset-0 z-[60] grid place-items-center p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
+      <div role="alertdialog" aria-modal="true" aria-labelledby="gdrive-result-title" className="max-h-[calc(100dvh-2rem)] w-[min(28rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-fog bg-paper p-5 shadow-xl text-left">
         <div className="mb-2 flex items-center gap-2">
           <span aria-hidden className={`grid h-6 w-6 shrink-0 place-items-center rounded-full text-sm font-bold text-white ${iconTone}`}><LineIcon name={icon} stroke={3} /></span>
           <h3 id="gdrive-result-title" className="type-title-md font-display">{result.title}</h3>
@@ -491,8 +509,8 @@ function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Resul
           {fix && showFix && <div className="mt-3 border-t border-fog pt-3"><FixSteps fix={fix} /></div>}
         </div>
         <div className="mt-4 flex flex-wrap justify-end gap-2">
-          {fix && <button type="button" className="border border-fog px-4 py-1 text-sm font-semibold text-link max-md:py-2.5 hover:bg-fog/40" onClick={() => setShowFix((v) => !v)}>{showFix ? (id ? "Sembunyikan langkah" : "Hide steps") : id ? "Cara memperbaiki" : "How to fix"}</button>}
-          <button ref={ok} type="button" className="border border-fog px-4 py-1 text-sm max-md:py-2.5 hover:bg-fog/40" onClick={onClose}>{result.reload ? (id ? "OK, muat ulang" : "OK, reload") : "OK"}</button>
+          {fix && <button type="button" className="btn max-md:py-2.5" onClick={() => setShowFix((v) => !v)}>{showFix ? (id ? "Sembunyikan langkah" : "Hide steps") : id ? "Cara memperbaiki" : "How to fix"}</button>}
+          <button ref={ok} type="button" className="btn max-md:py-2.5 btn-brass" onClick={onClose}>{result.reload ? (id ? "OK, muat ulang" : "OK, reload") : "OK"}</button>
         </div>
       </div>
     </Pop>
@@ -517,8 +535,8 @@ function FixPopup({ lang, fix, detail, onClose }: { lang: Lang; fix: Fix; detail
   const [raw, setRaw] = useState(false);
   useEffect(() => { ok.current?.focus(); }, []);
   return (
-    <Pop className="fixed inset-0 z-[60] grid place-items-center bg-ink/40 p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
-      <div role="dialog" aria-modal="true" aria-labelledby="gdrive-fix-title" className="max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] overflow-y-auto border-t-4 border-sky-600 bg-paper p-4 text-left shadow-xl">
+    <Pop className="fixed inset-0 z-[60] grid place-items-center p-4" onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}>
+      <div role="dialog" aria-modal="true" aria-labelledby="gdrive-fix-title" className="max-h-[calc(100dvh-2rem)] w-[min(30rem,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-fog bg-paper p-5 shadow-xl text-left">
         <div className="mb-2 flex items-center gap-2">
           <span aria-hidden className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-sky-600 text-sm font-bold text-white">?</span>
           <h3 id="gdrive-fix-title" className="type-title-md font-display">{id ? "Cara memperbaiki" : "How to fix"}</h3>
@@ -529,7 +547,7 @@ function FixPopup({ lang, fix, detail, onClose }: { lang: Lang; fix: Fix; detail
           {raw && <p className="whitespace-pre-line break-words border-l-2 border-fog pl-3 text-xs text-umber">{detail}</p>}
         </div>
         <div className="mt-4 flex justify-end">
-          <button ref={ok} type="button" className="border border-fog px-4 py-1 text-sm max-md:py-2.5 hover:bg-fog/40" onClick={onClose}>OK</button>
+          <button ref={ok} type="button" className="btn max-md:py-2.5 btn-brass" onClick={onClose}>OK</button>
         </div>
       </div>
     </Pop>
