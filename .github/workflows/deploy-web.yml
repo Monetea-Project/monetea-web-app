@@ -31,6 +31,8 @@ jobs:
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
           # Client ID Google (tipe Web application): Settings → Secrets and variables → Actions → tab Variables → GOOGLE_CLIENT_ID
+          # Alamat ini sudah pindah: yang terbit hanya pemberitahuan + unduh data lama. Aplikasinya terbit lewat `npm run deploy:cf`.
+          VITE_PINDAH_KE: https://bdc-monetea-app.ayubigroup.asia/
           VITE_GOOGLE_CLIENT_ID: ${{ vars.GOOGLE_CLIENT_ID }}
       # GitHub Pages tidak punya fallback SPA: 404.html = index.html supaya alamat langsung (mis. /finance) tetap terbuka
       - run: cp dist-web/index.html dist-web/404.html

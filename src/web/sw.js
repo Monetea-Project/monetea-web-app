@@ -20,6 +20,13 @@ self.addEventListener("activate", (e) => {
   })());
 });
 
+// Cloudflare Pages mengalihkan /index.html ke /. Browser menolak jawaban hasil pengalihan untuk membuka halaman,
+// jadi jawabannya disalin dulu tanpa penanda itu.
+const halamanCache = async () => {
+  const r = await caches.match(HALAMAN);
+  return r?.redirected ? new Response(r.body, { status: r.status, headers: r.headers }) : r;
+};
+
 const simpan = async (req, res) => {
   if (res.ok) await (await caches.open(CACHE)).put(req, res.clone());
   return res;
@@ -32,7 +39,7 @@ self.addEventListener("fetch", (e) => {
   const jalur = url.pathname.slice(DASAR.pathname.length);
   if (jalur === "version.json") return; // pengecekan pembaruan harus selalu dari jaringan
   if (request.mode === "navigate") {
-    e.respondWith(fetch(request).catch(async () => (await caches.match(HALAMAN)) ?? Response.error()));
+    e.respondWith(fetch(request).catch(async () => (await halamanCache()) ?? Response.error()));
   } else if (jalur.startsWith("assets/")) {
     // nama berkas mengandung hash isi → aman diambil dari cache dulu
     e.respondWith(caches.match(request).then((ada) => ada ?? fetch(request).then((r) => simpan(request, r))));

@@ -7,6 +7,7 @@
     "dev": "vite",
     "dev:web": "vite --mode web --port 4120",
     "build:web": "tsc --noEmit && vite build --mode web",
+    "deploy:cf": "npm run build:web && npx wrangler pages deploy dist-web --project-name monetea-app --branch main",
     "start:web": "vite preview --mode web --port 4120",
     "build": "tsc --noEmit && vite build",
     "start": "vite preview",

@@ -11,7 +11,15 @@ import "./lib/motion"; // setelan animasi (data-motion di <html>) sebelum render
 
 // Versi web (`vite --mode web`): pasang pengganti server lokal dulu, baru muat aplikasi (vault-api membaca window.monetea saat dimuat)
 if (import.meta.env.MODE === "web") await import("./web/boot");
-const { App } = await import("./App");
+// Alamat lama: hanya pemberitahuan pindah + unduh data lama (lihat pages/MovedPage.tsx)
+const movedTo = import.meta.env.VITE_PINDAH_KE as string | undefined;
+const App = movedTo ? await loadMoved(movedTo) : (await import("./App")).App;
+
+async function loadMoved(to: string) {
+  document.getElementById("splash")?.click(); // layar pembuka dilewati
+  const [{ default: MovedPage }, { LangProvider }] = await Promise.all([import("./pages/MovedPage"), import("./components/i18n/LangProvider")]);
+  return () => <LangProvider><MovedPage to={to} /></LangProvider>;
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

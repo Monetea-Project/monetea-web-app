@@ -1,5 +1,6 @@
 // Tes e2e VERSI WEB di browser sungguhan (agent-browser), di ukuran komputer dan HP:  npm run e2e:web
 // Alur: bahasa awal → buat vault → catat transaksi → muat ulang → tanpa internet → backup .zip → pulihkan.
+// Situs yang sudah terbit:  ALAMAT=https://bdc-monetea-app.ayubigroup.asia/ npm run e2e:web
 // Membangun versi web sendiri dan menyajikannya di port 4121. Vault memakai penyimpanan browser (?device=1) di profil
 // sementara, jadi data asli tidak tersentuh. Perlu: npm i -g agent-browser && agent-browser install
 import assert from "node:assert/strict";
@@ -11,7 +12,8 @@ import { promisify } from "node:util";
 
 const BASE = "/monetea-web-app/"; // sama dengan GitHub Pages: subfolder memengaruhi cakupan service worker
 const PORT = 4121;
-const URL_APP = `http://localhost:${PORT}${BASE}`;
+const ALAMAT = process.env.ALAMAT; // diisi = uji situs itu, tanpa membangun
+const URL_APP = ALAMAT ?? `http://localhost:${PORT}${BASE}`;
 const env = { ...process.env, VITE_BASE: BASE, AGENT_BROWSER_DEFAULT_TIMEOUT: "10000" };
 const VITE = path.resolve("node_modules/vite/bin/vite.js");
 const AB = process.platform === "win32" ? path.join(process.env.APPDATA ?? "", "npm/node_modules/agent-browser/bin/agent-browser-win32-x64.exe") : "agent-browser";
@@ -22,7 +24,7 @@ const tmp = mkdtempSync(path.join(tmpdir(), "monetea-e2e-"));
 async function flow({ name, w, h, langArg, lang }) {
   const dl = path.join(tmp, name);
   const ab = async (...args) => {
-    try { return (await run(AB, ["--session", `monetea-${name}`, "--download-path", dl, ...(langArg ? ["--args", langArg] : []), ...args], { env })).stdout.trim(); }
+    try { return (await run(AB, ["--session", `monetea-${ALAMAT ? "situs-" : ""}${name}`, "--download-path", dl, ...(langArg ? ["--args", langArg] : []), ...args], { env })).stdout.trim(); }
     catch (e) { throw new Error(`${name}: ${args.join(" ")}\n${e.stdout ?? ""}${e.stderr ?? e.message}`); }
   };
   const js = async (code) => JSON.parse(await ab("eval", code));
@@ -45,7 +47,7 @@ async function flow({ name, w, h, langArg, lang }) {
   try {
     await ab("open", `${URL_APP}?device=1`);
     await ab("set", "viewport", String(w), String(h));
-    await until(`document.querySelector("main button")`, "halaman awal");
+    await until(`document.querySelector("main button") && !document.querySelector("#splash")`, "halaman awal setelah layar pembuka");
     assert.equal(await js("document.documentElement.lang"), lang);
     pass(`bahasa awal mengikuti browser (${lang})`);
     if (lang !== "id") await click("ID");
@@ -94,8 +96,8 @@ async function flow({ name, w, h, langArg, lang }) {
   }
 }
 
-execFileSync(process.execPath, [VITE, "build", "--mode", "web", "--logLevel", "error"], { env, stdio: "inherit" });
-const server = spawn(process.execPath, [VITE, "preview", "--mode", "web", "--port", String(PORT), "--strictPort"], { env, stdio: "ignore" });
+if (!ALAMAT) execFileSync(process.execPath, [VITE, "build", "--mode", "web", "--logLevel", "error"], { env, stdio: "inherit" });
+const server = ALAMAT ? null : spawn(process.execPath, [VITE, "preview", "--mode", "web", "--port", String(PORT), "--strictPort"], { env, stdio: "ignore" });
 let failed = false;
 try {
   for (let i = 0; !(await fetch(URL_APP).then((r) => r.ok, () => false)); i++) { if (i > 50) throw new Error(`Server di port ${PORT} tidak menyala`); await sleep(200); }
@@ -105,7 +107,7 @@ try {
   ]);
   for (const r of results) if (r.status === "rejected") { failed = true; console.error("GAGAL ", r.reason.message); }
 } finally {
-  server.kill();
+  server?.kill();
   rmSync(tmp, { recursive: true, force: true });
 }
 console.log(failed ? "ADA YANG GAGAL" : "SEMUA LULUS");
