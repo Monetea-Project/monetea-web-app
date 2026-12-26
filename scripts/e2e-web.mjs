@@ -1,6 +1,6 @@
 // Tes e2e VERSI WEB di browser sungguhan (agent-browser), di ukuran komputer dan HP:  npm run e2e:web
 // Alur: bahasa awal → buat vault → catat transaksi → muat ulang → tanpa internet → backup .zip → pulihkan.
-// Situs yang sudah terbit:  ALAMAT=https://bdc-monetea-app.ayubigroup.asia/ npm run e2e:web
+// Situs yang sudah terbit:  ALAMAT=https://monetea-app.ayubigroup.asia/ npm run e2e:web
 // Membangun versi web sendiri dan menyajikannya di port 4121. Vault memakai penyimpanan browser (?device=1) di profil
 // sementara, jadi data asli tidak tersentuh. Perlu: npm i -g agent-browser && agent-browser install
 import assert from "node:assert/strict";

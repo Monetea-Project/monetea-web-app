@@ -4,7 +4,7 @@ import { useLang } from "@/components/i18n/lang-context";
 import { BRAND } from "@/lib/brand";
 import { vaultApi, type RecentVault } from "@/lib/vault-api";
 
-// HALAMAN PINDAH: menggantikan seluruh aplikasi di alamat lama (GitHub Pages), dipasang bila VITE_PINDAH_KE diisi saat build.
+// HALAMAN PINDAH: menggantikan seluruh aplikasi di alamat lama (GitHub Pages dan bdc-monetea-app), dipilih di main.tsx.
 // Browser mengikat vault ke alamat situs, jadi vault di alamat lama tidak ikut pindah. Karena itu halaman ini juga
 // memberi jalan mengunduh isinya. Jangan hapus alamat lama selama masih ada pengguna yang belum memindahkan datanya.
 

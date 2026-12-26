@@ -18,7 +18,8 @@ document.addEventListener("focusin", (e) => { if (e.target instanceof HTMLInputE
 // Versi web (`vite --mode web`): pasang pengganti server lokal dulu, baru muat aplikasi (vault-api membaca window.monetea saat dimuat)
 if (import.meta.env.MODE === "web") await import("./web/boot");
 // Alamat lama: hanya pemberitahuan pindah + unduh data lama (lihat pages/MovedPage.tsx)
-const movedTo = import.meta.env.VITE_PINDAH_KE as string | undefined;
+// GitHub Pages lewat VITE_PINDAH_KE; bdc-monetea-app memakai hasil build yang sama dengan alamat baru, jadi dikenali dari namanya
+const movedTo = location.hostname === "bdc-monetea-app.ayubigroup.asia" ? "https://monetea-app.ayubigroup.asia/" : (import.meta.env.VITE_PINDAH_KE as string | undefined);
 const App = movedTo ? await loadMoved(movedTo) : (await import("./App")).App;
 
 async function loadMoved(to: string) {
