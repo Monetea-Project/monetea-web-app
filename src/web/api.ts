@@ -1,3 +1,4 @@
+import { exportFile } from "./export";
 import JSZip from "jszip";
 import { cleanFinance } from "../../server/finance-clean.ts";
 import { BRAND } from "@/lib/brand";
@@ -74,6 +75,12 @@ export async function pickFolder(): Promise<string | null> {
     const old = await getHandle(key);
     if (!old || (await old.isSameEntry(h))) { await putHandle(key, h); return key; }
   }
+}
+
+/** Versi web tidak bisa membuka Explorer/Finder, jadi yang dibuka jendela berkas browser yang langsung berada di folder itu. Pilihannya diabaikan. */
+export async function revealFolder(key: string): Promise<void> {
+  const h = await getHandle(key);
+  if (h) await (window as any).showOpenFilePicker({ startIn: h }).catch(() => {});
 }
 
 // ── berkas ──
@@ -155,6 +162,61 @@ async function createVault(parent: unknown, rawName: unknown): Promise<VaultInfo
   await putHandle(key, dir);
   return openVault(key);
 }
+
+/** Entri daftar terakhir `old` kini bernama/berlokasi `v`; sambungan sinkron Drive (berkunci lokasi, src/web/gdrive.ts) ikut pindah. */
+async function relocate(old: string, v: VaultInfo) {
+  const c = await readConfig();
+  c.recent = c.recent.map((r) => (r.path === old ? { ...r, path: v.path, name: v.name } : r));
+  await writeConfig(c);
+  const g = await kv.get<{ sync?: Record<string, unknown> }>("gdrive");
+  if (g?.sync?.[old] && old !== v.path) {
+    const { [old]: link, ...rest } = g.sync;
+    await kv.set("gdrive", { ...g, sync: { ...rest, [v.path]: link } });
+  }
+}
+
+/** Ganti nama vault aktif; nama foldernya tetap (server/vault.ts renameVault). */
+const renameVault = (rawName: unknown) => exclusive(async () => {
+  const name = cleanName(rawName);
+  if (!name) throw fail("Nama vault kosong.");
+  const dir = vault();
+  await writeFile(dir, MARKER, JSON.stringify({ ...JSON.parse((await readText(dir, MARKER)) ?? "{}"), name }, null, 2) + "\n");
+  current = { ...current!, name };
+  const info = { id: current.id, name, path: current.path };
+  await relocate(info.path, info);
+  return info;
+});
+
+async function copyChecked(from: Dir, to: Dir) {
+  for await (const [n, e] of from.entries()) {
+    if (e.kind === "directory") { await copyChecked(e, await to.getDirectoryHandle(n, { create: true })); continue; }
+    await writeFile(to, n, await e.getFile());
+    const [a, b] = await Promise.all([e, await to.getFileHandle(n)].map(async (h: any) => new Uint8Array(await (await h.getFile()).arrayBuffer())));
+    if (a.length !== b.length || a.some((x, i) => x !== b[i])) throw fail(`Salinan ${n} tidak sama dengan aslinya. Vault tidak dipindah.`);
+  }
+}
+
+/** Pindahkan folder vault aktif ke dalam `parent`: disalin, dicocokkan, baru folder lama dihapus (server/vault.ts moveVault). */
+const moveVault = (parent: unknown) => exclusive(async () => {
+  const from = vault(), old = current!.path, name = from.name;
+  if (isDeviceKey(old)) throw fail("Vault ini tersimpan di dalam browser, jadi tidak punya folder untuk dipindah.");
+  const ph = typeof parent === "string" && !isDeviceKey(parent) ? await getHandle(parent) : null;
+  if (!ph) throw fail("Folder tujuan tidak ditemukan.");
+  if (!(await permit(ph, true))) throw fail("Izin akses folder ditolak.");
+  if (await from.resolve(ph)) throw fail("Folder tujuan ada di dalam vault ini sendiri. Pilih folder lain.");
+  const to = await ph.getDirectoryHandle(name, { create: true });
+  if (await to.isSameEntry(from)) throw fail("Vault sudah ada di folder itu.");
+  if (!(await isEmpty(to))) throw fail(`Di folder tujuan sudah ada “${name}”. Pilih folder lain.`);
+  try { await copyChecked(from, to); } catch (e) { await ph.removeEntry(name, { recursive: true }).catch(() => {}); throw e; }
+  const info = { id: current!.id, name: current!.name, path: `${parent}/${name}` };
+  await putHandle(info.path, to);
+  await relocate(old, info);
+  current = { ...info, dir: to };
+  try { await from.remove({ recursive: true }); } catch { return { current: info, leftover: old }; } // browser lama tidak bisa menghapus folder yang dipilih
+  handles.delete(old);
+  await kv.del(`h:${old}`);
+  return { current: info };
+});
 
 /** Vault yang tersimpan di cache perangkat (folder berisi finance.json/kasbook.json di bawah "Perangkat ini"), walau entrinya sudah hilang dari daftar terakhir. */
 async function deviceVaults(): Promise<{ path: string; name: string }[]> {
@@ -298,7 +360,8 @@ export const writeFinanceRaw = (data: unknown, rev: string): Promise<void> => ex
   await writeFile(dir, DATA, JSON.stringify(cleanFinance(data), null, 2) + "\n");
 });
 export const currentVaultKey = () => current?.path ?? "";
-export const currentVaultName = () => current?.name ?? "";
+/** Nama untuk Drive = nama folder (sama dengan versi desktop), jadi ganti nama vault tidak memutus sinkron dan riwayat backup. */
+export const currentVaultName = (): string => current?.dir.name ?? "";
 /** Awalan nama backup vault aktif ("<nama>-backup-…"), untuk mengenali backup lama tanpa tanda vault. */
 export const backupPrefix = () => cleanName(current?.name) || BRAND;
 /** settings.json vault aktif apa adanya (null bila tidak ada / rusak), untuk perbandingan dengan Drive. */
@@ -395,6 +458,8 @@ export async function webApi(p: string, method: string, body: any, query: URLSea
     if (p === "/vault" && method === "GET") return json({ ok: true, ...(await state()) });
     if (p === "/vault/open" && method === "POST") return json({ ok: true, current: await openVault(body?.path) });
     if (p === "/vault/create" && method === "POST") return json({ ok: true, current: await createVault(body?.parent, body?.name) });
+    if (p === "/vault/rename" && method === "POST") return json({ ok: true, current: await renameVault(body?.name) });
+    if (p === "/vault/move" && method === "POST") return json({ ok: true, ...(await moveVault(body?.parent)) });
     if (p === "/vault/close" && method === "POST") { current = null; lock.reason = ""; return json({ ok: true }); }
     if (p === "/vault/forget" && method === "POST") {
       const c = await readConfig();
@@ -421,7 +486,7 @@ export async function webApi(p: string, method: string, body: any, query: URLSea
     }
     if (p === "/finance" && method === "GET") return json(await getFinance());
     if (p === "/finance" && method === "PUT") return json(await putFinance(body));
-    if (p === "/finance/export") return NA("Ekspor XLSX/PDF");
+    if (p === "/finance/export" && method === "POST") return new Response(await exportFile(body?.format === "pdf" ? "pdf" : "xlsx", body?.doc));
     if (p === "/market" && method === "GET") return json(await getMarket(query.has("refresh")));
     if (p === "/market/watch" && method === "GET") return json(await getMarketWatch(query.has("refresh")));
     if (p === "/market/history" && method === "GET") return json(await getMarketHistory(query.get("id") ?? "", query.get("range") ?? "12m"));

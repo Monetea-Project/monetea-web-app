@@ -27,7 +27,7 @@ export const adminApi = {
   /** Ekspor → berkas XLSX/PDF dibuat server (server/finance-export.ts). */
   exportFinance: async (format: "xlsx" | "pdf", doc: unknown): Promise<Blob> => {
     const res = await fetch(BASE + "/finance/export", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ format, doc }) });
-    if (!res.ok) {
+    if (!res.ok || res.headers.get("Content-Type")?.includes("json")) { // kegagalan juga dijawab 200 + pesan
       const msg = await res.json().then((j: { message?: string }) => j.message).catch(() => undefined);
       throw new Error(msg ?? `API gagal (${res.status}).`);
     }

@@ -112,7 +112,7 @@ export function MarketWidget({ lang }: { lang: Lang }) {
         {data && <span className="ml-auto text-xs font-normal text-umber">{L(T.updated)} {time.format(new Date(data.fetchedAt))}</span>}
         <button type="button" onClick={() => void load(true)} disabled={busy} title={L(T.refresh)} aria-label={L(T.refresh)} className={`text-sm font-normal normal-case hover:text-ink disabled:opacity-40 ${busy ? "animate-spin" : ""}`}><LineIcon name="refresh" /></button>
       </h2>
-      <div className={`px-4 text-[13px] ${open ? "" : "hidden"}`} data-market>
+      <div className={`px-4 text-sm ${open ? "" : "hidden"}`} data-market>
         {!data && <p className="text-umber">{err ? L(T.offline) : L(T.loading)}</p>}
         {groups.map((g, i) => (
           <div key={g.key} className={i ? "mt-2" : ""}>

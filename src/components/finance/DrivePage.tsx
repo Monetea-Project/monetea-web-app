@@ -1,7 +1,8 @@
 import { ScrollX } from "@/components/ScrollX";
 import { LineIcon } from "@/components/LineIcon";
 import { ask } from "@/lib/ask";
-import { BusyButton } from "../BusyButton";
+import { appear, swapRows } from "@/lib/autoLayout";
+import { BusyButton, BusyRow, type StartBusy } from "../BusyButton";
 import { Pop } from "../Pop";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Lang } from "@/lib/i18n";
@@ -9,11 +10,13 @@ import type { BackupFile, CheckStatus, CompareKey, ConnCheck, SyncStatus, VaultC
 import { driveFix, type Fix, type FixEnv } from "@/lib/drive-fix";
 import { gdriveApi, isWeb, type GDriveStatus } from "@/lib/vault-api";
 
-// Halaman (tab) "Google Drive": akun & tes koneksi, sinkronisasi (Sinkronisasi/Pull/Push), perbandingan data lokal vs Drive,
+// Halaman (tab) "Storage & Backup": penyimpanan vault (simpan, ekspor, backup .zip, ganti vault), akun & tes koneksi, sinkronisasi (Sinkronisasi/Pull/Push), perbandingan data lokal vs Drive,
 // backup + riwayat backup (unduh, pulihkan, hapus). Logika ada di server/gdrive.ts (desktop) dan src/web/gdrive.ts (web).
 // Semua hasil aksi tampil di pop-up (ResultPopup) beserta alasan bila gagal.
 
-export function DrivePage({ lang }: { lang: Lang }) {
+export type StorageItem = { label: string; hint?: string; onClick: () => void; disabled?: boolean };
+
+export function DrivePage({ lang, storage }: { lang: Lang; storage: StorageItem[] }) {
   const id = lang === "id";
   const [st, setSt] = useState<GDriveStatus | null>(null);
   const [clientId, setClientId] = useState("");
@@ -25,7 +28,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const [result, setResult] = useState<Result | null>(null);
   const [backups, setBackups] = useState<BackupFile[] | null>(null);
   const [backupErr, setBackupErr] = useState("");
-  const [checks, setChecks] = useState<ConnCheck[] | null>(null);
+  const [checks, setChecks] = useState<{ at: number; list: ConnCheck[] } | null>(null);
   const [testing, setTesting] = useState(false);
   const [cmp, setCmp] = useState<VaultCompare | null>(null);
   const [cmpErr, setCmpErr] = useState("");
@@ -33,18 +36,28 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const [txOpen, setTxOpen] = useState(false);
   const [claudeText, setClaudeText] = useState("");
   const claudeFile = useRef<HTMLInputElement>(null);
+  const claudeRun = useRef<StartBusy>(null);
   const [fixOpen, setFixOpen] = useState<{ fix: Fix; detail: string } | null>(null);
-  // proses yang sedang berjalan (Sinkronisasi/Pull/Push/Backup/…) → panel progres di kartu Sinkronisasi; done = hasil terakhir (keduanya kosong → panel tidak tampil)
-  const [job, setJob] = useState<{ label: string; step: string; t0: number } | null>(null);
+  // langkah proses yang sedang berjalan, tampil di bawah garis loading tombolnya (lihat BusyRow)
+  const [stepText, step] = useState("");
   const [done, setDone] = useState<{ title: string; kind: Result["kind"]; at: number } | null>(null);
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => { if (!job) return; const h = setInterval(() => setNow(Date.now()), 500); return () => clearInterval(h); }, [job]);
-  const step = (text: string) => setJob((j) => (j ? { ...j, step: text } : j));
   const asking = () => step(id ? "Menunggu konfirmasi Anda…" : "Waiting for your confirmation…");
   const closeResult = () => { const r = result; setResult(null); if (r?.reload) window.location.reload(); };
   const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-  const refresh = useCallback(() => gdriveApi.status().then(setSt).catch((e: Error) => setMsg(e.message)), []);
+  const page = useRef<HTMLDivElement>(null);
+  const shownSt = useRef<GDriveStatus | null>(null);
+  /** pesan dan hasil tes di kartu Akun */
+  const notes = () => [...(page.current?.querySelectorAll("[data-note]") ?? [])];
+  /** Isi yang berganti saat akun tersambung atau terputus: semua kartu kecuali Penyimpanan, tanpa judul dan bagian yang tetap ada. */
+  const accountParts = () => [...(page.current?.querySelectorAll(":scope > section:not(:first-child) > :not(h2, [data-stay]), :scope > section > [data-stay] > :not(h2), [data-leave]") ?? [])];
+  /** Tampilkan status akun; isi lama memudar dulu, lalu isi baru muncul dan kartunya memanjang/memendek. */
+  const showStatus = useCallback((next: GDriveStatus, also?: () => void) => {
+    const flip = shownSt.current?.connected !== next.connected;
+    shownSt.current = next;
+    swapRows(flip ? accountParts() : also ? notes() : [], () => { setSt(next); also?.(); });
+  }, []);
+  const refresh = useCallback(() => gdriveApi.status().then((s) => showStatus(s)).catch((e: Error) => setMsg(e.message)), [showStatus]);
   useEffect(() => { void refresh(); }, [refresh]);
   const checkSync = useCallback(() => gdriveApi.syncStatus().then(setSync).catch(() => setSync(null)), []);
   const loadBackups = useCallback(() => gdriveApi.backups().then((b) => { setBackups(b); setBackupErr(""); }).catch((e: unknown) => setBackupErr(errText(e))), []);
@@ -55,35 +68,48 @@ export function DrivePage({ lang }: { lang: Lang }) {
   useEffect(() => { if (st?.connected) { void checkSync(); void loadBackups(); void loadCompare(); } }, [st?.connected, checkSync, loadBackups, loadCompare]);
   // setelah login Google di browser (desktop), status berubah → cek ulang saat jendela app kembali difokuskan
   useEffect(() => {
+    if (busy) return; // proses yang sedang berjalan menyegarkan sendiri setelah selesai
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
-  }, [refresh]);
+  }, [refresh, busy]);
   useEffect(() => {
     if (!result && !fixOpen) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); if (fixOpen) setFixOpen(null); else closeResult(); } };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   });
+  const swapNotes = (update: () => void) => { if (notes().length) swapRows(notes(), update); else appear(update); };
+  // hasil keduanya ditampilkan setelah garis loading kembali jadi tombol
   const runTest = async () => {
     setTesting(true);
-    try { setChecks(await gdriveApi.test()); } catch (e) { setChecks([{ id: "session", status: "fail", title: id ? "Tes koneksi" : "Connection test", detail: errText(e) }]); } finally { setTesting(false); }
+    const list = await gdriveApi.test().catch((e: unknown): ConnCheck[] => [{ id: "session", status: "fail", title: id ? "Tes koneksi" : "Connection test", detail: errText(e) }]);
+    return () => { setTesting(false); swapNotes(() => setChecks({ at: Date.now(), list })); };
   };
-  const run = async (fn: () => Promise<string | void>) => {
+  const run = async (fn: () => Promise<string | void>, also?: () => void) => {
     if (busy) return;
     setBusy(true);
-    setMsg("");
-    try { setMsg((await fn()) ?? ""); } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); void refresh(); }
+    const [ok, text] = await fn().then((m) => [true, m ?? ""] as const, (e: unknown) => [false, errText(e)] as const);
+    const next = await gdriveApi.status().catch(() => null);
+    return () => {
+      setBusy(false);
+      const show = () => { setMsg(text); if (ok) also?.(); };
+      if (next) showStatus(next, show); else swapNotes(show);
+    };
   };
   // Backup / Sinkronisasi / Pull / Push: hasilnya (berhasil atau gagal, beserta alasannya) selalu tampil di pop-up.
   // fn mengembalikan undefined bila pengguna membatalkan (tidak ada pop-up).
+  // Yang dikembalikan `act` dijalankan BusyRow setelah garis loading kembali jadi tombol, supaya pop-up tidak menutupi gerakannya.
   const act = async (failTitle: string, fn: () => Promise<Result | void>) => {
     if (busy) return;
     setBusy(true);
-    setMsg("");
-    setJob({ label: failTitle.replace(/ (gagal|failed)$/, ""), step: id ? "Memulai…" : "Starting…", t0: Date.now() });
-    setNow(Date.now());
-    const end = (r: Result) => { setResult(r); setDone({ title: r.title, kind: r.kind, at: Date.now() }); };
-    try { const r = await fn(); if (r) end(r); } catch (e) { end({ kind: "fail", title: failTitle, body: e instanceof Error ? e.message : String(e) }); } finally { setBusy(false); setJob(null); void refresh(); void checkSync(); void loadBackups(); void loadCompare(); }
+    step(id ? "Memulai…" : "Starting…");
+    const r = await fn().catch((e: unknown): Result => ({ kind: "fail", title: failTitle, body: errText(e) }));
+    return () => {
+      setBusy(false);
+      if (msg) swapNotes(() => setMsg(""));
+      if (r) { setDone({ title: r.title, kind: r.kind, at: Date.now() }); setResult(r); }
+      void refresh(); void checkSync(); void loadBackups(); void loadCompare();
+    };
   };
   const reloadNote = id ? "\n\nTampilan akan dimuat ulang saat pesan ini ditutup." : "\n\nThe app will reload when you close this message.";
   const connect = () => run(async () => {
@@ -142,11 +168,11 @@ export function DrivePage({ lang }: { lang: Lang }) {
     } else await dismiss();
     return { kind: problem ? "warn" : "ok", title: problem ? (id ? "Pull selesai, tapi ada masalah" : "Pull done, with a problem") : (id ? "Pull berhasil" : "Pull complete"), body: `${out.trim()}${reloadNote}`, reload: true };
   };
-  const doSync = (mode?: "push" | "pull") => act(
+  const doSync = async (mode?: "push" | "pull") => {
+    if (mode === "push" && !(await ask({ title: id ? "Push ke Google Drive?" : "Push to Google Drive?", body: id ? "Isi Drive untuk vault ini akan ditimpa dengan data di perangkat ini." : "This vault's data in Drive will be overwritten with this device's data.", yes: "Push" }))) return;
+    return act(
     mode === "push" ? (id ? "Push gagal" : "Push failed") : mode === "pull" ? (id ? "Pull gagal" : "Pull failed") : id ? "Sinkronisasi gagal" : "Sync failed",
     async (): Promise<Result | void> => {
-    if (mode === "push") asking();
-    if (mode === "push" && !(await ask({ title: id ? "Push ke Google Drive?" : "Push to Google Drive?", body: id ? "Isi Drive untuk vault ini akan ditimpa dengan data di perangkat ini." : "This vault's data in Drive will be overwritten with this device's data.", yes: "Push" }))) return;
     if (mode === "pull" || (!mode && sync?.state === "remote")) return pullFlow();
     // Push (atau Sinkronisasi yang berujung unggah): ambil dulu apa yang berbeda dengan Drive, supaya setelah terkirim bisa ditampilkan daftarnya
     const willPush = mode === "push" || (!mode && (sync?.state === "local" || sync?.state === "unlinked"));
@@ -171,6 +197,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
     }
     return { kind: "ok", title: id ? "Sudah sinkron" : "Already in sync", body: id ? "Data di perangkat ini dan di Google Drive sudah sama. Tidak ada yang perlu dikirim atau diambil." : "This device and Google Drive already match. Nothing to send or fetch." };
   });
+  };
   // Usulan Claude di versi web: ditempel atau dipilih sendiri, karena client bawaan tidak bisa mencari berkasnya di Drive
   const checkClaude = (text: string) => act(id ? "Usulan gagal" : "Suggestions failed", async (): Promise<Result | void> => {
     step(id ? "Memeriksa usulan…" : "Checking the suggestions…");
@@ -199,7 +226,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
     remote: id ? `Drive punya versi lebih baru${sync.remote?.device ? ` (dari ${sync.remote.device}` : ""}${sync.remote?.at ? `${sync.remote.device ? ", " : " ("}${fmt(sync.remote.at)}` : ""}${sync.remote?.device || sync.remote?.at ? ")" : ""}.` : "Drive has a newer version.",
     conflict: id ? "Perangkat ini dan Drive sama-sama berubah (atau vault ini baru dan Drive sudah punya datanya)." : "Both this device and Drive changed (or this vault is new and Drive already has its data).",
   }[sync.state];
-  const field = "w-full border border-fog bg-paper px-2 py-1 text-sm";
+  const field = "rounded-lg w-full border border-fog bg-paper px-2 py-1 text-sm";
   const last = fmt(st?.lastBackupAt);
 
   const fmtSize = (n: number) => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
@@ -226,13 +253,13 @@ export function DrivePage({ lang }: { lang: Lang }) {
   const CMP_LABEL: Record<CompareKey, string> = id
     ? { transactions: "Transaksi", balances: "Posisi & saldo", budget: "Anggaran", dues: "Tagihan", goals: "Tujuan", other: "Lainnya (kamus ejaan, dll.)", settings: "Pengaturan vault", invoices: "Berkas invoice" }
     : { transactions: "Transactions", balances: "Positions & balances", budget: "Budget", dues: "Bills", goals: "Goals", other: "Other (spelling list, etc.)", settings: "Vault settings", invoices: "Invoice files" };
-  const card = "min-w-0 space-y-3 border border-fog bg-chrome p-5 max-md:p-4";
+  const card = "rounded-2xl min-w-0 space-y-3 border border-fog bg-chrome p-5 max-md:p-4";
   const h2 = "font-display text-lg font-semibold";
   const note = "text-sm text-umber";
-  const big = "border border-fog px-4 py-2 text-sm font-medium transition-colors hover:bg-hover disabled:opacity-50 max-md:w-full max-md:py-2.5";
-  const primary = "border border-brass bg-brass px-4 py-2 text-sm font-medium text-on-brass hover:opacity-90 disabled:opacity-50 max-md:w-full max-md:py-2.5";
+  const big = "rounded-lg border border-fog px-4 py-2 text-sm font-medium transition-colors hover:bg-hover disabled:opacity-50 max-md:w-full max-md:py-2.5";
+  const primary = "rounded-lg border border-brass bg-brass px-4 py-2 text-sm font-medium text-on-brass hover:opacity-90 disabled:opacity-50 max-md:w-full max-md:py-2.5";
   const small = "-my-1 px-2 py-1 text-xs text-link hover:underline disabled:opacity-50";
-  const mBtn = "px-2 py-2 text-[13px] leading-5 font-semibold text-link hover:underline disabled:opacity-50";
+  const mBtn = "px-2 py-2 text-sm leading-5 font-semibold text-link hover:underline disabled:opacity-50";
   const list = (a: string[]) => (a.length ? <ul className="ml-4 list-disc space-y-0.5 break-words text-xs">{a.slice(0, 50).map((x, i) => <li key={i}>{x}</li>)}{a.length > 50 && <li>… {id ? "dan" : "+"} {a.length - 50} {id ? "lainnya" : "more"}</li>}</ul> : null);
   const th = "px-3 font-normal max-md:px-2";
   const td = "px-3 py-2 max-md:px-2";
@@ -247,20 +274,33 @@ export function DrivePage({ lang }: { lang: Lang }) {
   /** Tombol "Cara memperbaiki" di bawah pesan galat/peringatan; tidak tampil bila galatnya tidak dikenali. */
   const fixBtn = (text: string) => {
     const fix = driveFix(text, env);
-    return fix ? <button type="button" className="mt-1 border border-fog bg-paper px-2.5 py-1 text-xs font-semibold text-link hover:bg-hover" onClick={() => setFixOpen({ fix, detail: text })}>{id ? "Cara memperbaiki →" : "How to fix →"}</button> : null;
+    return fix ? <button type="button" className="rounded-lg mt-1 border border-fog bg-paper px-2.5 py-1 text-xs font-semibold text-link hover:bg-hover" onClick={() => setFixOpen({ fix, detail: text })}>{id ? "Cara memperbaiki →" : "How to fix →"}</button> : null;
   };
   const errBox = (text: string) => <div><p className="whitespace-pre-line break-words text-sm text-red-800">{text}</p>{fixBtn(text)}</div>;
 
   return (
     <div className="pb-16">
       <div className="mt-6 mb-6 border-b border-fog pb-4">
-        <h1 className="font-display text-3xl font-semibold">Google Drive</h1>
-        <p className={note}>{id ? "Backup, sinkronisasi, dan pemeriksaan data vault ini di Google Drive Anda." : "Back up, sync, and check this vault's data in your Google Drive."}</p>
+        <h1 className="font-display text-3xl font-semibold">{id ? "Penyimpanan & Pencadangan" : "Storage & Backup"}</h1>
+        <p className={note}>{id ? "Simpan, ekspor, dan backup vault ini, serta sinkronkan lewat Google Drive Anda." : "Save, export, and back up this vault, and sync it through your Google Drive."}</p>
       </div>
-      <div className="grid gap-6">
+      <div ref={page} className="flex flex-col gap-6">
+        <section className={card}>
+          <h2 className={h2}>{id ? "Penyimpanan" : "Storage"}</h2>
+          <div>
+            {storage.map((it) => (
+              <button key={it.label} type="button" onClick={it.onClick} disabled={it.disabled} className="flex w-full items-center gap-3 border-b border-fog py-3.5 text-left text-sm font-medium last:border-b-0 enabled:hover:text-link disabled:opacity-40">
+                <span className="min-w-0 flex-1">{it.label}</span>
+                {it.hint && <span className={`text-xs font-normal text-umber ${/^Ctrl/.test(it.hint) ? "max-md:hidden" : ""}`}>{it.hint}</span>}
+                <span aria-hidden className="text-umber"><LineIcon name="right" /></span>
+              </button>
+            ))}
+          </div>
+        </section>
+
         {/* 1. Akun & koneksi */}
         <section className={card}>
-          <h2 className={h2}>{id ? "Akun & koneksi" : "Account & connection"}</h2>
+          <h2 className={h2}>{id ? "Akun Google Drive" : "Google Drive account"}</h2>
           {!st ? <p className={note}>…</p> : connected ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
@@ -271,14 +311,14 @@ export function DrivePage({ lang }: { lang: Lang }) {
                     <p className="break-all text-sm text-umber">{id ? "Terhubung sebagai" : "Connected as"} {st.email || "Google"}</p>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-2 max-md:w-full">
+                <BusyRow className="flex flex-wrap gap-2" outer="max-md:w-full">
                   <BusyButton className={big} disabled={testing || busy} onRun={runTest}>{id ? "Tes koneksi" : "Test connection"}</BusyButton>
-                  <BusyButton className={big} disabled={busy} onRun={() => run(async () => { await Promise.all([gdriveApi.disconnect(), new Promise((r) => setTimeout(r, 700))]); setChecks(null); setCmp(null); setBackups(null); })}>{id ? "Putuskan" : "Disconnect"}</BusyButton>
-                </div>
+                  <BusyButton className={big} disabled={busy} onRun={() => run(async () => { await gdriveApi.disconnect(); }, () => { setChecks(null); setCmp(null); setBackups(null); })}>{id ? "Putuskan" : "Disconnect"}</BusyButton>
+                </BusyRow>
               </div>
               {checks && (
-                <ul className="space-y-2">
-                  {checks.map((c) => (
+                <ul key={checks.at} data-note className="space-y-2">
+                  {checks.list.map((c) => (
                     <li key={c.id} className="flex gap-2 text-sm">
                       <StatusDot status={c.status} />
                       <div className="min-w-0"><p className="font-medium">{c.title}</p><p className="whitespace-pre-line break-words text-umber">{c.detail}</p>{(c.status === "fail" || c.status === "warn") && fixBtn(c.detail)}</div>
@@ -302,7 +342,7 @@ export function DrivePage({ lang }: { lang: Lang }) {
             </>
           )}
           {st && !connected && <p className={note}>{id ? "Sinkronisasi, perbandingan, dan riwayat backup di bawah aktif setelah akun terhubung." : "Sync, comparison, and backup history below work once your account is connected."}</p>}
-          {msg && <p className="text-sm text-umber" role="status">{msg}</p>}
+          {msg && <p key={msg} data-note className="text-sm text-umber" role="status">{msg}</p>}
         </section>
 
         {/* 2. Sinkronisasi */}
@@ -317,11 +357,11 @@ export function DrivePage({ lang }: { lang: Lang }) {
                     {sync?.lastSyncAt && <p className={note}>{id ? "Sinkron terakhir" : "Last sync"} {fmt(sync.lastSyncAt)}</p>}
                     {(conflict || sync?.state === "conflict") && <p className={note}>{id ? "Perangkat dan Drive sama-sama berubah. Pilih Push (pakai versi perangkat ini) atau Pull (pakai versi Drive); versi yang tidak dipilih tertimpa." : "Both changed. Choose Push (keep this device) or Pull (use Drive); the version you don't pick is overwritten."}</p>}
                   </div>
-                  <div className="flex flex-wrap gap-2">
+                  <BusyRow className="flex flex-wrap gap-2" step={stepText}>
                     <BusyButton className={primary} disabled={busy || conflict || sync?.state === "conflict"} onRun={() => doSync()}>{id ? "Sinkronisasi" : "Sync"}</BusyButton>
                     <BusyButton className={big} disabled={busy} onRun={() => doSync("pull")}>Pull</BusyButton>
                     <BusyButton className={big} disabled={busy} onRun={() => doSync("push")}>Push</BusyButton>
-                  </div>
+                  </BusyRow>
                 </div>
                 <dl className="grid grid-cols-[auto_1fr] content-start gap-x-4 gap-y-1 text-sm text-umber">
                   <dt className="font-medium text-ink">{id ? "Sinkronisasi" : "Sync"}</dt><dd>{id ? "Memilih arah yang tepat secara otomatis" : "Picks the right direction automatically"}</dd>
@@ -329,28 +369,31 @@ export function DrivePage({ lang }: { lang: Lang }) {
                   <dt className="font-medium text-ink">Push</dt><dd>{id ? "Perangkat ini ke Drive; data di Drive ditimpa" : "This device to Drive; Drive's data is overwritten"}</dd>
                 </dl>
               </div>
-              <ProgressPanel id={id} job={job} done={done} now={now} fmt={(t) => fmt(new Date(t).toISOString())} />
+              <div role="status">
+                {done && <p className="mt-4 border-t border-fog pt-4 text-sm text-umber">{id ? "Terakhir" : "Last"}: <span className={done.kind === "fail" ? "text-red-800" : done.kind === "warn" ? "text-link" : "text-olive"}>{done.title}</span> · {fmt(new Date(done.at).toISOString())}</p>}
+              </div>
             </div>
           )}
         </section>
 
         {/* 2b. Usulan Claude (web) */}
-        {isWeb && connected && (
-          <section className={card}>
+        {/* tempatnya selalu ada (setinggi 1px saat kosong), supaya kartu lain tetap digerakkan satu per satu (lib/autoLayout.ts) */}
+        <div className="-mt-6 flow-root shrink-0 empty:-mt-[25px] empty:h-px">{isWeb && connected && (
+          <section data-leave className={`${card} mt-6`}>
             <h2 className={h2}>{id ? "Usulan dari Claude" : "Suggestions from Claude"}</h2>
             <p className={note}>{id ? "Minta Claude menampilkan usulannya sebagai JSON di chat, salin, lalu tempel di sini. Bisa juga memilih berkas monetea-perubahan-….json. Anda melihat daftarnya dulu sebelum ada yang diubah." : "Ask Claude to show its suggestions as JSON in the chat, copy, then paste here. You can also choose the monetea-perubahan-….json file. You see the list before anything changes."}</p>
-            <textarea aria-label={id ? "Teks usulan" : "Suggestion text"} rows={4} spellCheck={false} autoCapitalize="off" autoCorrect="off" className="block w-full border border-fog bg-paper px-3 py-2 font-mono text-sm max-md:text-base" placeholder='{ "app": "monetea", … }' value={claudeText} onChange={(e) => setClaudeText(e.target.value)} />
-            <input ref={claudeFile} type="file" accept=".json,.txt,application/json,text/plain" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void f.text().then((x) => { setClaudeText(x); return checkClaude(x); }); }} />
-            <div className="flex flex-wrap gap-2">
+            <textarea aria-label={id ? "Teks usulan" : "Suggestion text"} rows={4} spellCheck={false} autoCapitalize="off" autoCorrect="off" className="rounded-lg block w-full border border-fog bg-paper px-3 py-2 font-mono text-sm max-md:text-base" placeholder='{ "app": "monetea", … }' value={claudeText} onChange={(e) => setClaudeText(e.target.value)} />
+            <input ref={claudeFile} type="file" accept=".json,.txt,application/json,text/plain" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void f.text().then((x) => { setClaudeText(x); return claudeRun.current?.(id ? "Periksa usulan" : "Check suggestions", () => checkClaude(x)); }); }} />
+            <BusyRow className="flex flex-wrap gap-2" step={stepText} run={claudeRun}>
               <BusyButton className={big} disabled={busy || !claudeText.trim()} onRun={() => checkClaude(claudeText)}>{id ? "Periksa usulan" : "Check suggestions"}</BusyButton>
               <button type="button" className={big} disabled={busy} onClick={() => claudeFile.current?.click()}>{id ? "Pilih berkas" : "Choose file"}</button>
-            </div>
+            </BusyRow>
           </section>
-        )}
+        )}</div>
 
         {/* 3. Perbandingan */}
         <section className={card}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div data-stay className="flex flex-wrap items-center justify-between gap-2">
             <h2 className={h2}>{id ? "Perbandingan Drive vs perangkat ini" : "Drive vs this device"}</h2>
             {connected && <BusyButton className={big} disabled={cmpBusy} onRun={loadCompare}>{id ? "Bandingkan ulang" : "Compare again"}</BusyButton>}
           </div>
@@ -401,13 +444,13 @@ export function DrivePage({ lang }: { lang: Lang }) {
         {/* 4. Backup + riwayat */}
         <section className={card}>
           <h2 className={h2}>Backup</h2>
-          <p className={note}>{id ? "Menyalin seluruh data vault ke satu berkas .zip di folder “Monetea/Backup” (14 terakhir per vault disimpan). Hanya cadangan; tidak mengubah data." : "Copies the whole vault into one .zip in the “Monetea/Backup” folder (last 14 per vault kept). Backup only; it never changes your data."}{isWeb ? (id ? " Otomatis sekali sehari saat data disimpan, selama app terbuka." : " Runs automatically once a day while the app is open.") : (id ? " Otomatis sekali sehari saat data diubah." : " Runs automatically once a day when data changes.")}</p>
+          <p data-stay className={note}>{id ? "Menyalin seluruh data vault ke satu berkas .zip di folder “Monetea/Backup” (14 terakhir per vault disimpan). Hanya cadangan; tidak mengubah data." : "Copies the whole vault into one .zip in the “Monetea/Backup” folder (last 14 per vault kept). Backup only; it never changes your data."}{isWeb ? (id ? " Otomatis sekali sehari saat data disimpan, selama app terbuka." : " Runs automatically once a day while the app is open.") : (id ? " Otomatis sekali sehari saat data diubah." : " Runs automatically once a day when data changes.")}</p>
           {connected && (
             <>
-              <div className="flex flex-wrap items-center gap-3">
-                <BusyButton className={big} disabled={busy} onRun={() => act(id ? "Backup gagal" : "Backup failed", async () => { step(id ? "Mengemas data dan mengunggah ke Monetea/Backup…" : "Packing data and uploading to Monetea/Backup…"); const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{busy ? "…" : id ? "Backup sekarang" : "Back up now"}</BusyButton>
+              <BusyRow className="flex flex-wrap items-center gap-3" step={stepText}>
+                <BusyButton className={big} disabled={busy} onRun={() => act(id ? "Backup gagal" : "Backup failed", async () => { step(id ? "Mengemas data dan mengunggah ke Monetea/Backup…" : "Packing data and uploading to Monetea/Backup…"); const name = await gdriveApi.backupNow(); return { kind: "ok", title: id ? "Backup berhasil" : "Backup complete", body: id ? `Berkas ${name} tersimpan di folder “Monetea/Backup” di Google Drive Anda.\n\n14 backup terbaru vault ini disimpan; yang lebih lama dihapus otomatis.` : `${name} was saved to the “Monetea/Backup” folder in your Google Drive.\n\nThe 14 newest backups of this vault are kept; older ones are removed automatically.` }; })}>{id ? "Backup sekarang" : "Back up now"}</BusyButton>
                 <span className={note}>{last ? `${id ? "Backup terakhir" : "Last backup"} ${last}` : id ? "Belum ada backup" : "No backup yet"}</span>
-              </div>
+              </BusyRow>
               <h3 className="pt-3 font-display text-base font-semibold">{id ? "Riwayat backup" : "Backup history"}</h3>
               {backupErr ? errBox(backupErr) : !backups ? <p className={note}>…</p> : !backups.length ? <p className={note}>{id ? "Belum ada backup untuk vault ini di Drive." : "No backups of this vault on Drive yet."}</p> : (
                 <>
@@ -421,9 +464,11 @@ export function DrivePage({ lang }: { lang: Lang }) {
                       </div>
                       <div className="-mr-2 flex items-center">
                         <span className="min-w-0 flex-1 truncate text-xs text-umber" title={b.name}>{b.device || b.name}</span>
+                        <BusyRow className="flex" outer="shrink-0">
                         <BusyButton className={mBtn} disabled={busy} onRun={() => downloadB(b)}>{id ? "Unduh" : "Download"}</BusyButton>
                         <BusyButton className={mBtn} disabled={busy} onRun={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</BusyButton>
                         <BusyButton className={`${mBtn} text-red-800`} disabled={busy} onRun={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</BusyButton>
+                        </BusyRow>
                       </div>
                     </li>
                   ))}
@@ -439,9 +484,11 @@ export function DrivePage({ lang }: { lang: Lang }) {
                           <td className={`${td} text-right tabular-nums whitespace-nowrap`}>{fmtSize(b.size)}</td>
                           <td className={`${td} text-umber`}>{b.device || "—"}</td>
                           <td className="whitespace-nowrap py-2 pl-3 pr-1 text-right">
-                            <button type="button" className={small} disabled={busy} onClick={() => downloadB(b)}>{id ? "Unduh" : "Download"}</button>
-                            <button type="button" className={small} disabled={busy} onClick={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</button>
-                            <button type="button" className={`${small} text-red-800`} disabled={busy} onClick={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</button>
+                            <BusyRow className="flex justify-end">
+                            <BusyButton className={small} disabled={busy} onRun={() => downloadB(b)}>{id ? "Unduh" : "Download"}</BusyButton>
+                            <BusyButton className={small} disabled={busy} onRun={() => restoreB(b)}>{id ? "Pulihkan" : "Restore"}</BusyButton>
+                            <BusyButton className={`${small} text-red-800`} disabled={busy} onRun={() => deleteB(b)}>{id ? "Hapus" : "Delete"}</BusyButton>
+                            </BusyRow>
                           </td>
                         </tr>
                       ))}
@@ -466,28 +513,6 @@ function StatusDot({ status }: { status: CheckStatus }) {
 }
 
 type Result = { kind: "ok" | "warn" | "fail"; title: string; body: string; reload?: boolean };
-
-/** Panel progres di dasar kartu Sinkronisasi: saat proses berjalan = bar bergerak + langkah + lama berjalan; setelahnya = hasil proses terakhir.
- *  Drive tidak memberi persentase, jadi bar-nya tak tentu (indeterminate). Wadahnya selalu ada supaya pembaca layar mengumumkan isinya. */
-function ProgressPanel({ id, job, done, now, fmt }: { id: boolean; job: { label: string; step: string; t0: number } | null; done: { title: string; kind: Result["kind"]; at: number } | null; now: number; fmt: (t: number) => string }) {
-  const tone = done?.kind === "fail" ? "text-red-800" : done?.kind === "warn" ? "text-link" : "text-olive";
-  return (
-    <div role="status" aria-live="polite" aria-busy={!!job}>
-      {job ? (
-        <div className="mt-4 border-t border-fog pt-4 text-sm">
-          <div className="mb-2 flex items-baseline justify-between gap-3">
-            <span className="font-medium">{job.label}…</span>
-            <span className="text-xs tabular-nums text-umber">{Math.max(0, Math.floor((now - job.t0) / 1000))} {id ? "detik" : "s"}</span>
-          </div>
-          <div className="relative h-1 overflow-hidden bg-fog/50" aria-hidden><div className="gd-indet absolute inset-y-0 w-2/5 bg-brass" /></div>
-          <p className="mt-2 text-xs text-umber">{job.step}</p>
-        </div>
-      ) : done && (
-        <p className="mt-4 border-t border-fog pt-4 text-sm text-umber">{id ? "Terakhir" : "Last"}: <span className={tone}>{done.title}</span> · {fmt(done.at)}</p>
-      )}
-    </div>
-  );
-}
 
 /** Pop-up hasil Backup / Sinkronisasi / Pull / Push. Gagal = merah dengan alasan dan cara memperbaikinya. */
 function ResultPopup({ lang, result, fix, onClose }: { lang: Lang; result: Result; fix: Fix | null; onClose: () => void }) {

@@ -10,7 +10,7 @@ import { getMarketWatch } from "./market-watch.ts";
 import { getMarketHistory } from "./market-history.ts";
 
 import { gdriveAuthUrl, gdriveAutoDaily, gdriveBackupNow, gdriveCallback, gdriveDisconnect, gdriveSaveClient, gdriveStatus, gdriveSync, gdriveSyncStatus, gdriveChanges, gdriveApplyChanges, gdriveSetSnapshot, gdrivePullPreview, gdriveBackups, gdriveBackupDownload, gdriveBackupRestore, gdriveBackupDelete, gdriveCompare, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "./gdrive.ts";
-import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, openVault, readVaultSettings, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeSafe, writeVaultSettings } from "./vault.ts";
+import { backupZip, closeVault, createVault, DATA, dailyBackup, dismissRenameNotice, forgetVault, INVOICE_MIME, invoicePath, moveVault, openVault, readVaultSettings, renameVault, restoreZip, saveInvoice, setAutoOpen, vaultDir, vaultState, writeSafe, writeVaultSettings } from "./vault.ts";
 
 // API lokal: data keuangan ada di VAULT yang sedang dibuka (lihat server/vault.ts). Hanya localhost; menolak Origin lain / non-JSON (CSRF).
 const API = "/api";
@@ -90,6 +90,8 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
       const b = (await readJson(req)) as { parent?: unknown; name?: unknown };
       return send(res, 200, { ok: true, current: createVault(b?.parent, b?.name) });
     }
+    if (p === "/vault/rename" && req.method === "POST") return send(res, 200, { ok: true, current: renameVault(((await readJson(req)) as { name?: unknown })?.name) });
+    if (p === "/vault/move" && req.method === "POST") return send(res, 200, { ok: true, ...moveVault(((await readJson(req)) as { parent?: unknown })?.parent) });
     if (p === "/vault/close" && req.method === "POST") { closeVault(); return send(res, 200, { ok: true }); }
     if (p === "/vault/forget" && req.method === "POST") { forgetVault(((await readJson(req)) as { path?: unknown })?.path); return send(res, 200, { ok: true }); }
     if (p === "/vault/rename-notice" && req.method === "POST") { dismissRenameNotice(); return send(res, 200, { ok: true }); }

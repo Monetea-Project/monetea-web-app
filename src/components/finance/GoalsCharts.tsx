@@ -47,7 +47,7 @@ function useL() {
 
 function ChartCard({ title, sub, children, className = "" }: { title: string; sub: string; children: ReactNode; className?: string }) {
   return (
-    <figure className={`min-w-0 border border-fog p-4 max-md:rounded-2xl ${className}`}>
+    <figure className={`min-w-0 border border-fog p-4 rounded-2xl ${className}`}>
       <figcaption className="mb-3">
         <p className="text-sm font-semibold text-ink">{title}</p>
         <p className="mt-0.5 text-xs leading-relaxed text-umber">{sub}</p>
@@ -208,7 +208,7 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
             : `${state} · ${L({ en: "Estimated", id: "Perkiraan" })} ± ${monthLabel(r.eta!)}${r.goal.target ? ` · ${L({ en: "deadline", id: "tenggat" })} ${monthLabel(r.goal.target)}` : ""}${r.late ? ` · ${L({ en: `${r.late} mo late`, id: `telat ${r.late} bln` })}` : ""}`;
           return (
             <div key={r.goal.id} className="grid items-center gap-x-3 gap-y-1 md:grid-cols-[minmax(7rem,11rem)_1fr]">
-              <p className="truncate text-[13px]" title={r.goal.name}>
+              <p className="truncate text-sm" title={r.goal.name}>
                 <span className="mr-1 text-umber">#{r.rank}</span>
                 <span data-shared={`goal-${r.goal.id}`}>{r.goal.name}</span>
               </p>
@@ -273,11 +273,11 @@ function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel, pho
       {yTicks.map((v, i) => (
         <g key={i}>
           <line x1={PAD_L} x2={W - PAD_R} y1={yOf(v)} y2={yOf(v)} stroke="currentColor" strokeOpacity={0.1} />
-          <text x={PAD_L - 6} y={yOf(v) + 4} textAnchor="end" fontSize={11} fill="currentColor" opacity={0.6}>{compact.format(v)}</text>
+          <text x={PAD_L - 6} y={yOf(v) + 4} textAnchor="end" fontSize={12} fill="currentColor" opacity={0.6}>{compact.format(v)}</text>
         </g>
       ))}
       {ticks.map((k) => (
-        <text key={k} x={xOf(k)} y={H - 8} textAnchor={k === 0 ? "start" : k >= horizon * 0.95 ? "end" : "middle"} fontSize={11} fill="currentColor" opacity={0.6}>
+        <text key={k} x={xOf(k)} y={H - 8} textAnchor={k === 0 ? "start" : k >= horizon * 0.95 ? "end" : "middle"} fontSize={12} fill="currentColor" opacity={0.6}>
           {k === 0 ? L({ en: "Now", id: "Sekarang" }) : monthLabel(shiftYm(thisMonth, k))}
         </text>
       ))}
@@ -288,7 +288,7 @@ function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel, pho
         return (
           <g key={r.goal.id} className={tone}>
             <line x1={PAD_L} x2={W - PAD_R} y1={yOf(v)} y2={yOf(v)} stroke="currentColor" strokeOpacity={0.7} strokeDasharray="5 5" />
-            <text x={W - PAD_R + 8} y={labelY[i]} fontSize={11} fontWeight={500} fill="currentColor">#{r.rank}{phone ? "" : ` ${r.goal.name.length > 17 ? `${r.goal.name.slice(0, 16)}…` : r.goal.name}`}</text>
+            <text x={W - PAD_R + 8} y={labelY[i]} fontSize={12} fontWeight={500} fill="currentColor">#{r.rank}{phone ? "" : ` ${r.goal.name.length > 17 ? `${r.goal.name.slice(0, 16)}…` : r.goal.name}`}</text>
             {k != null && k <= horizon && (
               <circle cx={xOf(k)} cy={yOf(Math.min(v, save(k)))} r={4.5} className="fill-paper" stroke="currentColor" strokeWidth={2.5}>
                 <title>{`#${r.rank} ${r.goal.name}: ${money(v)} · ${k === 0 ? L({ en: "now", id: "sekarang" }) : `± ${monthLabel(r.eta!)}`}`}</title>
@@ -337,7 +337,7 @@ function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; m
       {yTicks.map((v, i) => (
         <g key={i}>
           <line x1={PAD_L} x2={W - PAD_R} y1={yOf(v)} y2={yOf(v)} stroke="currentColor" strokeOpacity={0.1} />
-          <text x={PAD_L - 6} y={yOf(v) + 4} textAnchor="end" fontSize={11} fill="currentColor" opacity={0.6}>{compact.format(v)}</text>
+          <text x={PAD_L - 6} y={yOf(v) + 4} textAnchor="end" fontSize={12} fill="currentColor" opacity={0.6}>{compact.format(v)}</text>
         </g>
       ))}
       <line x1={PAD_L} x2={W - PAD_R} y1={yOf(0)} y2={yOf(0)} stroke="currentColor" strokeOpacity={0.4} />
@@ -350,7 +350,7 @@ function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; m
             <rect x={x - bw / 2} y={y} width={bw} height={h} rx={2} className={v >= 0 ? "fill-olive" : "fill-red-800"} opacity={0.8}>
               <title>{`${monthLabel(surplus.months[i])}: ${v < 0 ? "−" : ""}${money(Math.abs(v))}`}</title>
             </rect>
-            <text x={x} y={H - 8} textAnchor="middle" fontSize={11} fill="currentColor" opacity={0.7}>{monthLabel(surplus.months[i]).split(" ")[0]}</text>
+            <text x={x} y={H - 8} textAnchor="middle" fontSize={12} fill="currentColor" opacity={0.7}>{monthLabel(surplus.months[i]).split(" ")[0]}</text>
           </g>
         );
       })}

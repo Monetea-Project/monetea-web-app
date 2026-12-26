@@ -37,7 +37,7 @@ export function CategorySummary({ t, txs, ym, dict, locale, money, monthLabel }:
   return (
     <section className="@container mt-10" data-shot="dash-categories">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1 border-b border-fog pb-2">
-        <h2 className="font-display text-xl font-semibold">{t["fin.ieSummary"]}</h2>
+        <h2 className="font-display text-lg font-semibold">{t["fin.ieSummary"]}</h2>
         <p className="text-sm text-umber">
           {histN ? t["fin.ie.lead"].replace("{month}", monthLabel(ym)).replace("{n}", String(histN)) : t["fin.ie.leadNoHist"].replace("{month}", monthLabel(ym))}
         </p>
@@ -49,9 +49,9 @@ export function CategorySummary({ t, txs, ym, dict, locale, money, monthLabel }:
       </div>
 
       {(ups.length > 0 || downs.length > 0 || fresh.length > 0) && (
-        <div className="mt-4 border border-fog p-4 max-md:rounded-2xl">
-          <p className="text-sm font-semibold">{t["fin.ie.highlights"]}</p>
-          <div className="mt-2 grid gap-4 @xl:grid-cols-3">
+        <div className="mt-4 border border-fog p-4 rounded-2xl">
+          <p className="text-sm font-semibold">{t["fin.ie.highlights"].replace("{n}", String(histN))}</p>
+          <div className="mt-2 grid gap-x-8 gap-y-4 @4xl:auto-cols-fr @4xl:grid-flow-col">
             <Highlight title={t["fin.ie.up"]} tone="text-red-800" items={ups.map((r) => ({ key: r.key, name: r.name, text: `+${money(r.delta)} (+${pct.format(r.deltaPct!)})` }))} />
             <Highlight title={t["fin.ie.down"]} tone="text-olive" items={downs.map((r) => ({ key: r.key, name: r.name, text: `−${money(-r.delta)} (−${pct.format(-r.deltaPct!)})` }))} />
             <Highlight title={t["fin.ie.fresh"]} tone="" items={fresh.map((r) => ({ key: r.key, name: r.name, text: money(r.amount) }))} />
@@ -63,15 +63,15 @@ export function CategorySummary({ t, txs, ym, dict, locale, money, monthLabel }:
 }
 
 function Highlight({ title, tone, items }: { title: string; tone: string; items: { key: string; name: string; text: string }[] }) {
-  if (!items.length) return <div />;
+  if (!items.length) return null; // kelompok kosong tidak memakan kolom
   return (
-    <div>
+    <div className="@4xl:only:w-1/2">
       <p className="text-xs text-umber">{title}</p>
       <ul className="mt-1.5 space-y-1 text-sm">
         {items.map((x) => (
           <li key={x.key} className="flex items-baseline justify-between gap-3">
             <span className="min-w-0 truncate">{x.name}</span>
-            <span className={`shrink-0 tabular-nums text-xs font-medium ${tone}`}>{x.text}</span>
+            <span className={`shrink-0 tabular-nums font-medium ${tone}`}>{x.text}</span>
           </li>
         ))}
       </ul>
@@ -86,7 +86,7 @@ function Panel({ type, data, t, money, pct, monthLabel }: { type: "in" | "out"; 
   const d = data.total - data.avgTotal;
   const hasHist = data.histMonths.length > 0;
   return (
-    <div className="border border-fog p-4 max-md:rounded-2xl">
+    <div className="border border-fog p-4 rounded-2xl">
       <p className="text-sm font-semibold">{t[type === "in" ? "fin.ie.income" : "fin.ie.expense"]}</p>
       <p className="mt-1 font-display text-2xl font-semibold tabular-nums"><Roll>{money(data.total)}</Roll></p>
       {hasHist && data.avgTotal > 0 && (
@@ -102,7 +102,7 @@ function Panel({ type, data, t, money, pct, monthLabel }: { type: "in" | "out"; 
         <p className="mt-4 text-sm text-umber">{t[type === "in" ? "fin.ie.noneIn" : "fin.ie.noneOut"]}</p>
       ) : (
         <>
-          <div className="mt-3 flex justify-end gap-3 text-[11px] text-umber">
+          <div className="mt-3 flex justify-end gap-3 text-xs text-umber">
             <span className="w-24 whitespace-nowrap text-right">{hasHist ? t["fin.ie.vsAvg"].replace("{n}", String(data.histMonths.length)) : ""}</span>
             <span className="w-22 whitespace-nowrap text-right">{t["fin.ie.trend"].replace("{n}", String(data.trendMonths.length))}</span>
           </div>

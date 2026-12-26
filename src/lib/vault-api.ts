@@ -1,5 +1,6 @@
 // Pemanggil API vault (server/vault.ts) + jembatan desktop (electron/preload.ts).
 import { BRAND } from "@/lib/brand";
+import { isDeviceKey } from "@/web/idbfs";
 import type { BackupFile, ConnCheck, FinanceDiff, SyncChoice, SyncResult, SyncStatus, VaultCompare } from "@/lib/sync";
 
 export type Vault = { id: string; name: string; path: string };
@@ -30,6 +31,9 @@ export const vaultApi = {
   },
   open: (path: string) => post<{ current: Vault }>("/vault/open", { path }),
   create: (parent: string, name: string) => post<{ current: Vault }>("/vault/create", { parent, name }),
+  rename: (name: string) => post<{ current: Vault }>("/vault/rename", { name }),
+  /** `leftover` = folder lama yang gagal dihapus */
+  move: (parent: string) => post<{ current: Vault; leftover?: string }>("/vault/move", { parent }),
   close: () => post<object>("/vault/close"),
   forget: (path: string) => post<object>("/vault/forget", { path }),
   setAutoOpen: (value: boolean) => post<object>("/vault/auto-open", { value }),
@@ -128,6 +132,9 @@ export const gdriveApi = {
 export const isWeb = import.meta.env.MODE === "web";
 /** Browser tanpa pemilih folder (HP): vault disimpan di dalam browser, bukan di folder. */
 export const isBrowserStorage = isWeb && !("showDirectoryPicker" in window);
+
+/** Vault ini berupa folder di komputer (bukan disimpan di dalam browser). */
+export const folderVault = (path: string) => !isWeb || !isDeviceKey(path);
 
 // ── jembatan desktop: hanya ada di aplikasi Electron ──
 type Bridge = { pickFolder: (title?: string) => Promise<string | null>; revealFolder: (dir: string) => Promise<void>; setTitleBar?: (theme: "light" | "dark") => Promise<void> };

@@ -6,8 +6,8 @@ export type Fix = { title: string; steps: string[]; link?: { label: string; url:
 export type FixEnv = { web: boolean; builtin: boolean };
 
 const reconnect = (env: FixEnv): string[] => env.web
-  ? ["Di kartu “Akun & koneksi”, tekan “Masuk dengan Google”.", "Pilih akun Google yang sama seperti sebelumnya.", "Di layar izin Google, centang semua kotak Google Drive lalu tekan Lanjutkan.", "Ulangi aksi yang tadi gagal."]
-  : ["Di kartu “Akun & koneksi”, tekan “Putuskan”.", "Tekan “Hubungkan” (Client ID & secret yang tersimpan dipakai lagi; kolomnya boleh dikosongkan).", "Selesaikan login di browser: pilih akun yang sama dan centang semua kotak Google Drive.", "Kembali ke aplikasi, lalu ulangi aksi yang tadi gagal."];
+  ? ["Di kartu “Akun Google Drive”, tekan “Masuk dengan Google”.", "Pilih akun Google yang sama seperti sebelumnya.", "Di layar izin Google, centang semua kotak Google Drive lalu tekan Lanjutkan.", "Ulangi aksi yang tadi gagal."]
+  : ["Di kartu “Akun Google Drive”, tekan “Putuskan”.", "Tekan “Hubungkan” (Client ID & secret yang tersimpan dipakai lagi; kolomnya boleh dikosongkan).", "Selesaikan login di browser: pilih akun yang sama dan centang semua kotak Google Drive.", "Kembali ke aplikasi, lalu ulangi aksi yang tadi gagal."];
 
 const RULES: { test: RegExp; fix: (env: FixEnv) => Fix }[] = [
   {
@@ -78,11 +78,11 @@ const RULES: { test: RegExp; fix: (env: FixEnv) => Fix }[] = [
   },
   {
     test: /finance\.json di Drive rusak/i,
-    fix: () => ({ title: "Data di Drive rusak", steps: ["Buka aplikasi di perangkat yang datanya benar.", "Buka tab Google Drive, tekan Push. finance.json di Drive ditimpa dengan data yang benar.", "Di perangkat lain, tekan Pull."] }),
+    fix: () => ({ title: "Data di Drive rusak", steps: ["Buka aplikasi di perangkat yang datanya benar.", "Buka tab Penyimpanan & Pencadangan, tekan Push. finance.json di Drive ditimpa dengan data yang benar.", "Di perangkat lain, tekan Pull."] }),
   },
   {
     test: /belum ada di Drive|tidak ada data untuk diambil/i,
-    fix: () => ({ title: "Unggah vault ke Drive dulu", steps: ["Buka aplikasi di perangkat yang punya data vault ini.", "Buka tab Google Drive, tekan Push.", "Pastikan nama vault di kedua perangkat sama persis (huruf besar/kecil tidak masalah).", "Di perangkat ini, tekan Pull."] }),
+    fix: () => ({ title: "Unggah vault ke Drive dulu", steps: ["Buka aplikasi di perangkat yang punya data vault ini.", "Buka tab Penyimpanan & Pencadangan, tekan Push.", "Pastikan nama vault di kedua perangkat sama persis (huruf besar/kecil tidak masalah).", "Di perangkat ini, tekan Pull."] }),
   },
   {
     test: /tidak ditemukan di folder Monetea\/Backup|tidak ada lagi di Drive/i,

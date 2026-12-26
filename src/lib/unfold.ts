@@ -208,8 +208,22 @@ export function shiftFields(form: Element | null, update: () => void) {
   }
 }
 
-/** Ganti tanggal/bulan di sidebar kiri: bagian di bawah kalender bergeser, tanggal (bila bulannya ganti) dan transaksinya muncul berurutan. */
-export function shiftDay(update: () => void) {
+/** Bagian terkecil halaman yang bergerak sendiri-sendiri: baris tabel, tulisan, tombol, grafik, atau blok pendek. Form isian dan judul halaman tetap diam. */
+function pieces(el: Element): Element[] {
+  if (!(el instanceof HTMLElement) || !el.offsetHeight || el.matches("h1, form, :has(> form)")) return [];
+  const r = el.getBoundingClientRect();
+  if (r.bottom <= 0 || r.top >= window.innerHeight) return [];
+  if (el instanceof HTMLTableElement) return [...el.rows];
+  const whole = !el.childElementCount || el.matches("p, h2, h3, li, button, summary, :has(> svg)") || (r.height <= 64 && !el.querySelector("h1"));
+  return whole ? [el] : [...el.children].flatMap(pieces);
+}
+let waiting = false;
+const monthIn = () => { const page = document.querySelector("main article"); if (page) rise(pieces(page), 24, 16); };
+/** HP: kalendernya menutupi halaman, jadi gerakan ganti bulan baru diputar setelah kalender ditutup. */
+export const calendarClosed = () => { if (waiting) monthIn(); waiting = false; };
+
+/** Ganti tanggal/bulan di sidebar kiri: bagian di bawah kalender bergeser, tanggal (bila bulannya ganti) dan transaksinya muncul berurutan. `page` = isi halamannya ikut muncul berurutan. */
+export function shiftDay(update: () => void, page = false) {
   const cal = document.querySelector<HTMLElement>("[data-calendar]");
   const side = cal?.closest("aside");
   if (!cal || !side || motionReduced()) return update();
@@ -218,21 +232,42 @@ export function shiftDay(update: () => void) {
   const before = parts(), { calendar: month, day } = cal.dataset;
   flushSync(update);
   moveFrom(before, parts());
-  if (cal.dataset.calendar !== month) rise([...cal.querySelectorAll("[data-days] button")], 9, 31);
+  if (cal.dataset.calendar !== month) {
+    rise([...cal.querySelectorAll("[data-days] button")], 9, 31);
+    if (page && isPhone()) waiting = true;
+    else if (page) monthIn();
+  }
   if (cal.dataset.day !== day) rise([...side.querySelectorAll("[data-day-rows] > *")], 45);
 }
 
 let morphing = false;
 export const isMorphing = () => morphing;
 
+/** Kartu → bulatan → kartu, seperti penanda navigasi. Titik bulatannya = tengah bagian kartu yang terlihat; perjalanannya di globals.css (doc-orb). */
+function orb(from: DOMRect, to: DOMRect) {
+  const r = 22;
+  const dot = (b: DOMRect) => {
+    const y = ((Math.max(b.top, 0) + Math.min(b.bottom, window.innerHeight)) / 2 - b.top) / b.height * 100;
+    return `inset(calc(${y}% - ${r}px) calc(50% - ${r}px) calc(${100 - y}% - ${r}px) round ${r}px)`;
+  };
+  const card = "inset(0% 0% 0% round 16px)", brass = "var(--color-brass)", chrome = "var(--color-chrome)";
+  return document.documentElement.animate([
+    { clipPath: card, backgroundColor: chrome, easing: EASE },
+    { clipPath: dot(from), backgroundColor: brass, offset: 0.34 },
+    { clipPath: dot(to), backgroundColor: brass, offset: 0.68, easing: EASE },
+    { clipPath: card, backgroundColor: chrome },
+  ], { duration: 900, fill: "both", pseudoElement: "::view-transition-image-pair(doc-orb)" });
+}
+
 /**
  * Morph antarhalaman (layar lebar): `from` berubah menjadi elemen yang dikembalikan `update` di halaman baru.
  * Browser tanpa View Transitions, HP, dan "kurangi animasi" langsung berpindah.
  */
-export function morph(kind: "shot" | "title", from: HTMLElement | null | undefined, update: () => Promise<HTMLElement | null | undefined>) {
+export function morph(kind: "shot" | "title" | "orb", from: HTMLElement | null | undefined, update: () => Promise<HTMLElement | null | undefined>) {
   if (!from || isPhone() || motionReduced() || !document.startViewTransition) return void update();
   const name = `doc-${kind}`;
-  let to: HTMLElement | null | undefined;
+  const start = from.getBoundingClientRect();
+  let to: HTMLElement | null | undefined, ball: Animation | undefined;
   claim();
   morphing = true;
   document.documentElement.dataset.morph = "";
@@ -242,9 +277,10 @@ export function morph(kind: "shot" | "title", from: HTMLElement | null | undefin
     from.style.viewTransitionName = "";
     if (to) to.style.viewTransitionName = name;
   });
-  vt.ready.catch(() => {}); // dilewati browser (mis. tab tersembunyi): halamannya tetap berpindah
+  vt.ready.then(() => { if (kind === "orb" && to) ball = orb(start, to.getBoundingClientRect()); }).catch(() => {}); // dilewati browser (mis. tab tersembunyi): halamannya tetap berpindah
   void vt.finished.catch(() => {}).then(() => {
     morphing = false;
+    ball?.cancel(); // kalau tidak, ia ikut menempel di perpindahan berikutnya
     delete document.documentElement.dataset.morph;
     if (to) to.style.viewTransitionName = "";
   });

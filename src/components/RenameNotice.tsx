@@ -52,19 +52,19 @@ export function RenameNotice() {
         aria-modal="true"
         aria-labelledby="rename-title"
         aria-describedby="rename-body"
-        className="w-[min(26rem,94vw)] rounded-lg border border-fog bg-chrome-2 p-6 text-ink shadow-2xl"
+        className="w-[min(26rem,94vw)] rounded-2xl border border-fog bg-chrome-2 p-6 text-ink shadow-2xl"
       >
         <div className="mb-4 flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-10 w-10 shrink-0" />
           <div>
-            <h2 id="rename-title" className="text-[15px] font-semibold">{L(UI.title)}</h2>
+            <h2 id="rename-title" className="text-base font-semibold">{L(UI.title)}</h2>
             <p className="text-xs text-umber">{L(TAGLINE)}</p>
           </div>
         </div>
         <p id="rename-body" className="text-sm leading-relaxed">{L(UI.body)}</p>
         <p className="mt-2 text-xs leading-relaxed text-umber">{L(UI.detail)}</p>
         <div className="mt-5 flex justify-end">
-          <button ref={okRef} type="button" onClick={close} className="rounded bg-brass px-4 py-1.5 text-[13px] font-semibold text-on-brass">
+          <button ref={okRef} type="button" onClick={close} className="rounded bg-brass px-4 py-1.5 text-sm font-semibold text-on-brass">
             {L(UI.ok)}
           </button>
         </div>

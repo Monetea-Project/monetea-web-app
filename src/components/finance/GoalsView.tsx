@@ -1,4 +1,4 @@
-import { changeRows } from "@/lib/unfold";
+import { changeRows, unfold } from "@/lib/unfold";
 import { DateField } from "@/components/Picker";
 import { ScrollX } from "@/components/ScrollX";
 import { ask } from "@/lib/ask";
@@ -9,6 +9,7 @@ import { TabMark } from "../TabMark";
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import type { DictKey } from "@/lib/i18n";
 import { parseRupiah } from "@/lib/finance";
+import { RupiahInput } from "./RupiahInput";
 import { GoalsCharts } from "@/components/finance/GoalsCharts";
 import { InfoNote } from "@/components/finance/InfoNote";
 import { useLang } from "@/components/i18n/lang-context";
@@ -117,7 +118,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
   };
 
   const h2 = "mb-3 font-display text-lg font-semibold";
-  const tool = "inline-flex h-9 items-center gap-2 rounded-lg border border-fog bg-paper px-3 text-[13px] text-ink hover:bg-hover";
+  const tool = "inline-flex h-9 items-center gap-2 rounded-lg border border-fog bg-paper px-3 text-sm text-ink hover:bg-hover";
   const iconBtn = "inline-flex size-7 items-center justify-center rounded-md border border-fog bg-paper text-ink hover:bg-hover disabled:cursor-default disabled:opacity-30";
   const fieldCls = "w-full rounded-md border border-fog bg-paper px-2 py-1.5 text-sm";
   const surplusRange = surplus.months.length ? `${monthLabel(surplus.months[0])} – ${monthLabel(surplus.months.at(-1)!)}` : "";
@@ -134,16 +135,19 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
       {/* ringkasan: satu panel, kas bebas paling besar; saklar Investasi di sini karena mengubah kas bebas, grafik, dan daftar */}
       <h2 className={h2}>{t["fin.g.sec.summary"]}</h2>
-      <div className="@container mb-10 border border-fog bg-chrome max-md:rounded-2xl">
+      <div className="@container mb-10 border border-fog bg-chrome rounded-2xl">
         <div className="grid divide-fog @max-4xl:divide-y @4xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @4xl:divide-x">
           <div className="p-4">
             <p className="text-xs text-umber">{t["fin.g.kas"]}</p>
-            <p className={`font-display text-3xl font-semibold tabular-nums ${kas < 0 ? "text-red-800" : ""}`}>{kas < 0 ? "−" : ""}<Roll>{money(Math.abs(kas))}</Roll></p>
+            <p className={`font-display text-3xl font-bold tabular-nums ${kas < 0 ? "text-red-800" : ""}`}>{kas < 0 ? "−" : ""}<Roll>{money(Math.abs(kas))}</Roll></p>
             <p className="mt-1 text-xs leading-relaxed text-umber">
-              {t["fin.g.kasNote"].replace("{a}", money(cash.usable)).replace("{b}", money(cash.bills)).replace("{c}", money(cash.budget))}
-              {useInv && ` ${t["fin.g.kasInv"].replace("{x}", money(cash.inv))}`}
+              <span data-kas-note>{t["fin.g.kasNote"].replace("{a}", money(cash.usable)).replace("{b}", money(cash.bills)).replace("{c}", money(cash.budget))}</span>{" "}
+              {useInv && <span className="inline-block">{t["fin.g.kasInv"].replace("{x}", money(cash.inv))}</span>}
             </p>
-            <button type="button" role="switch" aria-checked={useInv} className="mt-3 inline-flex items-center gap-2 py-1 text-left text-[13px] text-ink" onClick={() => onUseInv(!useInv)}>
+            <button type="button" role="switch" aria-checked={useInv} className="mt-3 inline-flex items-center gap-2 py-1 text-left text-sm text-ink" onClick={(e) => {
+              const note = e.currentTarget.parentElement!.querySelector("[data-kas-note]");
+              unfold(note, () => onUseInv(!useInv), useInv && note?.nextElementSibling ? [note.nextElementSibling] : []);
+            }}>
               <span aria-hidden className={`relative inline-block h-5 w-8 shrink-0 rounded-full transition-colors ${useInv ? "bg-olive" : "bg-fog"}`}>
                 <span className={`absolute left-0.5 top-0.5 size-4 rounded-full bg-paper transition-transform ${useInv ? "translate-x-3" : ""}`} />
               </span>
@@ -201,7 +205,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
         <label className="flex h-9 w-56 items-center gap-2 rounded-lg border border-fog bg-paper px-3 text-umber">
           <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m20 20-3.5-3.5" /></svg>
           <span className="sr-only">{t["fin.g.search"]}</span>
-          <input type="search" placeholder={t["fin.g.search"]} value={q} onChange={(e) => setQ(e.target.value)} className="w-full bg-transparent text-[13px] text-ink outline-none" />
+          <input type="search" placeholder={t["fin.g.search"]} value={q} onChange={(e) => setQ(e.target.value)} className="w-full bg-transparent text-sm text-ink outline-none" />
         </label>
 
         <div ref={menuRef} className="relative">
@@ -212,8 +216,8 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
           {menuOpen && (
             <Pop kind="menu" className="absolute left-0 top-11 z-20 flex w-52 flex-col rounded-xl border border-fog bg-chrome-2 p-1.5 shadow-lg">
               {STATUSES.map((s) => (
-                <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-[13px] hover:bg-hover">
-                  <input type="checkbox" checked={show[s]} onChange={() => setShow((v) => ({ ...v, [s]: !v[s] }))} className="size-4 accent-[var(--color-ink)]" />
+                <label key={s} className="flex cursor-pointer items-center gap-2.5 rounded-md px-2.5 py-2 text-sm hover:bg-hover">
+                  <input type="checkbox" checked={show[s]} onChange={() => setShow((v) => ({ ...v, [s]: !v[s] }))} />
                   <span aria-hidden className={`size-2 rounded-full ${S_DOT[s]}`} />
                   {t[S_LABEL[s]]}
                 </label>
@@ -222,7 +226,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
           )}
         </div>
 
-        <button type="button" className="btn btn-brass ml-auto !h-9 !px-4 !text-[13px] !font-semibold" onClick={openNew}>
+        <button type="button" className="btn btn-brass ml-auto !h-9 !px-4 !text-sm !font-semibold" onClick={openNew}>
           <svg aria-hidden width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M12 5v14M5 12h14" /></svg>
           {t["fin.g.add"]}
         </button>
@@ -230,7 +234,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
       {/* form tambah / ubah */}
       {editing && (
-        <form onSubmit={submit} className="mb-4 border border-fog bg-chrome p-4">
+        <form onSubmit={submit} className="rounded-2xl mb-4 border border-fog bg-chrome p-4">
           <p className="mb-3 text-sm font-semibold">{editing === "new" ? t["fin.g.f.addTitle"] : t["fin.g.f.editTitle"]}</p>
           <div className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(12rem,1fr))]">
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.name"]}</span>
@@ -238,7 +242,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.note"]}</span>
               <input className={fieldCls} value={form.note} maxLength={120} onChange={(e) => setForm({ ...form, note: e.target.value })} /></label>
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.amount"]}</span>
-              <input inputMode="numeric" className={fieldCls + " tabular-nums"} value={form.amount} placeholder="0" onChange={(e) => setForm({ ...form, amount: e.target.value })} /></label>
+              <RupiahInput className={fieldCls + " tabular-nums"} value={form.amount} placeholder="0" onChange={(v) => setForm({ ...form, amount: v })} /></label>
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.target"]}</span>
               <DateField type="month" className={fieldCls} value={form.target} min={editing === "new" ? thisMonth : undefined} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
           </div>
@@ -252,7 +256,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
       {/* tabel */}
       <ScrollX>
-        <table className="w-full text-[13px] tabular-nums max-md:block max-md:border-0 md:min-w-[52rem]">
+        <table className="w-full text-sm tabular-nums max-md:block max-md:border-0 md:min-w-[52rem]">
           <thead className="max-md:hidden">
             <tr className="bg-chrome text-left text-xs text-umber">
               <th scope="col" className="w-24 px-3 py-2.5 font-semibold">{t["fin.g.col.priority"]}</th>
@@ -304,11 +308,11 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
       {/* cara hitung (HP: tombol ⓘ → pop-up) */}
       <InfoNote title={t["fin.g.sec.how"]} label={t["fin.g.sec.how"]}>
         <h2 className={`${h2} mt-10 max-md:hidden`}>{t["fin.g.sec.how"]}</h2>
-        <div className="grid gap-4 border border-fog bg-chrome p-4 max-md:border-0 max-md:p-0 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
+        <div className="md:rounded-2xl grid gap-4 border border-fog bg-chrome p-4 max-md:border-0 max-md:p-0 [grid-template-columns:repeat(auto-fit,minmax(16rem,1fr))]">
           {(["1", "2", "3"] as const).map((n) => (
             <div key={n}>
-              <p className="text-[13px] font-semibold">{t[`fin.g.how${n}t`]}</p>
-              <p className="mt-1 text-[13px] leading-relaxed text-umber">{t[`fin.g.how${n}`]}</p>
+              <p className="text-sm font-semibold">{t[`fin.g.how${n}t`]}</p>
+              <p className="mt-1 text-sm leading-relaxed text-umber">{t[`fin.g.how${n}`]}</p>
             </div>
           ))}
         </div>
@@ -327,7 +331,7 @@ function Row(p: {
   const isDone = r.status === "done";
   const eta = r.status === "covered" ? t["fin.g.now"] : r.eta ? (isDone ? monthLabel(r.eta) : `± ${monthLabel(r.eta)}`) : "—";
   const needSub = r.need == null ? "" : p.surplus <= 0 ? t["fin.g.noSurplus"] : r.need > p.surplus ? t["fin.g.needOver"] : r.rank > 1 ? t["fin.g.needQueue"] : "";
-  const menuItem = "block w-full rounded-md px-3 py-2 text-left text-[13px] hover:bg-hover";
+  const menuItem = "block w-full rounded-md px-3 py-2 text-left text-sm hover:bg-hover";
   // menu memakai position: fixed (dihitung dari tombol) supaya tidak terpotong kotak gulir tabel
   const btnRef = useRef<HTMLButtonElement>(null);
   const [menuPos, setMenuPos] = useState<CSSProperties>();

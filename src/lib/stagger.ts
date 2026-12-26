@@ -66,3 +66,17 @@ export function staggerIn(root: HTMLElement | null) {
   const parts = inside(root).flatMap((el) => split(el, phone() ? 1 : 3));
   rise(parts, phone() ? STEP : DESK_STEP);
 }
+
+/** Penanda aktif yang pindah: kotak mengecil jadi bulatan, berjalan, lalu melebar lagi jadi kotak. `label` = tombol tujuannya, warna aktifnya menunggu kotaknya melebar. */
+export function bead(marks: Iterable<HTMLElement>, label?: Element | null) {
+  if (motionReduced()) return;
+  const ease = "cubic-bezier(0.2, 0, 0, 1)", time = 620;
+  for (const el of marks) {
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const r = h > 6 ? Math.min(11, h * 0.3) : 11; // garis tipis: jadi garis pendek
+    const side = (size: number) => (size > 2 * r ? `calc(50% - ${r}px)` : "0px");
+    const box = `inset(0px 0px round ${getComputedStyle(el).borderTopLeftRadius})`, dot = `inset(${side(h)} ${side(w)} round ${r}px)`;
+    el.animate([{ clipPath: box, easing: ease }, { clipPath: dot, offset: 0.28 }, { clipPath: dot, offset: 0.48, easing: ease }, { clipPath: box }], { duration: time, id: "bead" });
+  }
+  label?.animate([{ color: "var(--color-umber)" }, { color: "var(--color-umber)", offset: 0.5 }, { offset: 0.65 }, {}], { duration: time, id: "bead" });
+}

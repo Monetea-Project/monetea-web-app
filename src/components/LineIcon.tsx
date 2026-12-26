@@ -9,6 +9,7 @@ const P = {
   trend: <path d="m3 17 6-6 4 4 8-8M15 7h6v6" />,
   target: <><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="4.5" /><circle cx="12" cy="12" r="0.6" fill="currentColor" /></>,
   letters: <><path d="m2.5 17 4.5-11 4.5 11M4.1 13h5.8" /><circle cx="17.5" cy="13.8" r="3.2" /><path d="M20.7 10.6V17" /></>,
+  trash: <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5" />,
   pencil: <path d="M4 20l1-4.5L16.2 4.3a1.8 1.8 0 0 1 2.5 0l1 1a1.8 1.8 0 0 1 0 2.5L8.5 19ZM14 6.5l3.5 3.5" />,
   cloud: <path d="M7 18a4.5 4.5 0 0 1-.6-8.96A6 6 0 0 1 18 8.5a4.75 4.75 0 0 1-.5 9.5Z" />,
   learn: <><path d="m12 4.5 9.5 4.5-9.5 4.5L2.5 9Z" /><path d="M6.5 11v5c1.6 1.4 3.4 2 5.5 2s3.9-.6 5.5-2v-5M21.5 9v5.5" /></>,
@@ -69,6 +70,6 @@ export function LineIcon({ name, size = "1em", stroke = 1.7, className = "" }: {
 const OF_EMOJI: Record<string, LineIconName> = {
   "🛠": "tool", "🧹": "tool", "▤": "list", "≡": "list", "📱": "phone", "▮": "phone", "▭": "phone", "☁": "cloud", "⬆": "upload", "⤓": "download", "⇩": "download",
   "✓": "check", "✎": "pencil", "✏": "pencil", "◧": "panel", "⏳": "clock", "⏱": "clock", "↗": "trend", "∿": "trend", "🔢": "bars", "🔐": "lock", "📎": "clip",
-  "🌐": "globe", "⚖": "scale", "♥": "heart", "🤝": "heart", "☺": "user", "☀": "sun", "◎": "target", "◕": "half", "◔": "half", "▣": "vault",
+  "🌐": "globe", "⚖": "scale", "♥": "heart", "🤝": "heart", "☺": "user", "☀": "sun", "◎": "target", "◕": "half", "◔": "half", "◐": "half", "☾": "moon", "▣": "vault",
 };
 export const changeIcon = (emoji: string): LineIconName => OF_EMOJI[emoji.replace(/\uFE0F/g, "")] ?? "spark";

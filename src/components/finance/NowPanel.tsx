@@ -60,7 +60,7 @@ export function PanelSection({ id, title, link, onLink, action, children }: { id
     setOpen(!open);
   };
   return (
-    <section className={`shrink-0 border-b border-fog text-[13px] ${open ? "pb-3" : ""}`}>
+    <section className={`shrink-0 border-b border-fog text-sm ${open ? "pb-3" : ""}`}>
       <h2 className={PANEL_H2}>
         <button type="button" onClick={(e) => { const h = e.currentTarget.closest("h2"); unfold(h, toggle, open && h?.nextElementSibling ? [h.nextElementSibling] : []); }} aria-expanded={open} className="flex min-w-0 items-center gap-1 hover:text-ink">
           <span className="flex min-w-0 items-center gap-1.5 truncate">{title}</span>

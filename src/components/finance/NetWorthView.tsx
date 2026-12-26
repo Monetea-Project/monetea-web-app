@@ -13,11 +13,17 @@ type LinePt = { key: string; v: number | null; faded?: boolean; detail: ReactNod
  * rentangnya melewati nol. Titik hijau/merah per tanda nilai; hover/tap kolom untuk rinciannya. Nilai null = garis terputus.
  * Angka tertinggi & terendah ada di tepi kiri, di luar jalur garis.
  */
-function LineTrend({ pts, labels, h }: { pts: LinePt[]; labels: string[]; h: number }) {
+function LineTrend({ pts, labels, h, money, empty }: { pts: LinePt[]; labels: string[]; h: number; money: (n: number) => string; /** keterangan selama datanya belum cukup */ empty: string }) {
   const { lang } = useLang();
   const compact = new Intl.NumberFormat(LANG_HTML[lang] === "en" ? "en-GB" : LANG_HTML[lang], { notation: "compact", maximumFractionDigits: 1 });
   const vals = pts.flatMap((x) => (x.v === null ? [] : [x.v]));
-  if (!vals.length) return null;
+  // satu titik belum bisa jadi garis: tampilkan angkanya, bukan sumbu kosong
+  if (vals.length < 2) return (
+    <div className="grid place-content-center gap-1 rounded-xl bg-fog/20 px-4 text-center" style={{ height: h }}>
+      {vals.length === 1 && <strong className={`text-xl tabular-nums ${vals[0] < 0 ? "text-red-800" : ""}`}>{money(vals[0])}</strong>}
+      <span className="text-xs text-umber">{empty}</span>
+    </div>
+  );
   const min = Math.min(...vals), max = Math.max(...vals);
   const pad = (max - min) * 0.12 || Math.abs(max) * 0.12 || 1;
   const lo = min - pad, hi = max + pad;
@@ -30,11 +36,11 @@ function LineTrend({ pts, labels, h }: { pts: LinePt[]; labels: string[]; h: num
     pen = true;
   });
   return (
-    <div className="pl-12">
+    <div className="pl-16">
     <div className="relative" style={{ height: h }}>
       {(min === max ? [max] : [max, min]).map((v) => (
         <span key={v} aria-hidden className="pointer-events-none absolute inset-x-0 border-t border-fog/60" style={{ top: `${y(v)}%` }}>
-          <span className="absolute right-full -translate-y-1/2 whitespace-nowrap pr-2 text-[11px] tabular-nums text-umber">{compact.format(v)}</span>
+          <span className="absolute right-full -translate-y-1/2 whitespace-nowrap pr-2 text-xs tabular-nums text-umber">{compact.format(v)}</span>
         </span>
       ))}
       <svg className="pointer-events-none absolute inset-0 h-full w-full overflow-visible" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
@@ -59,10 +65,10 @@ function LineTrend({ pts, labels, h }: { pts: LinePt[]; labels: string[]; h: num
         ))}
       </div>
     </div>
-      {/* HP: label selang-seling, dihitung dari yang terakhir */}
+      {/* sempit: label selang-seling, dihitung dari yang terakhir */}
       <div className="mt-1 flex">
         {pts.map((p, i) => (
-          <span key={p.key} className={`flex min-w-0 flex-1 justify-center whitespace-nowrap text-[11px] ${p.v === null ? "text-umber/50" : "text-umber"} ${(pts.length - 1 - i) % 2 ? "max-md:invisible" : ""}`}>{labels[i]}</span>
+          <span key={p.key} className={`flex min-w-0 flex-1 justify-center whitespace-nowrap text-xs ${p.v === null ? "text-umber/50" : "text-umber"} ${(pts.length - 1 - i) % 2 ? "@max-5xl:invisible" : ""}`}>{labels[i]}</span>
         ))}
       </div>
     </div>
@@ -93,7 +99,10 @@ export function NetWorthView(p: {
   liquid: number;
   avgExpense: { value: number; months: number };
 }) {
-  const { t, money, change: c } = p;
+  const { t, change: c } = p;
+  const minus = (n: number, f: (x: number) => string) => (n < 0 ? "−" : "") + f(Math.abs(n));
+  const money = (n: number) => minus(n, p.money);
+  const pct = (n: number) => minus(n, p.pct);
   const nw = p.assets - p.liabilities;
   const signed = (v: number) => (v === 0 ? money(0) : (v > 0 ? "+" : "−") + money(Math.abs(v)));
   const tone = (v: number) => (v > 0 ? "text-olive" : v < 0 ? "text-red-800" : "text-umber");
@@ -149,7 +158,7 @@ export function NetWorthView(p: {
         .filter(([, v]) => v !== 0)
         .map(([k, v]) => <DetailRow key={k} label={t[k]} value={signed(v)} />)}
       <DetailRow strong label={t["fin.debt.total"]} value={signed(c.tx.total)} />
-      <span className="mt-2 block text-[0.68rem] text-umber">{t["fin.nw.txNote"]}</span>
+      <span className="mt-2 block text-xs text-umber">{t["fin.nw.txNote"]}</span>
     </>
   );
   const lines: [DictKey, number, DictKey | null, ReactNode?][] = [
@@ -172,10 +181,10 @@ export function NetWorthView(p: {
   const ratios: { k: DictKey; value: string; tone: string; note: string; detail: ReactNode }[] = [
     {
       k: "fin.nw.solv",
-      value: solv === null ? "—" : p.pct(solv),
+      value: solv === null ? "—" : pct(solv),
       tone: solv === null ? "" : solv < 0 ? "text-red-800" : solv < 0.5 ? "text-brass" : "text-olive",
       note: t["fin.nw.solvNote"],
-      detail: <><DetailRow label={t["fin.netWorth"]} value={money(nw)} /><DetailRow label={`÷ ${t["fin.assets"]}`} value={money(p.assets)} /><DetailRow strong label={t["fin.nw.solv"]} value={solv === null ? "—" : p.pct(solv)} /></>,
+      detail: <><DetailRow label={t["fin.netWorth"]} value={money(nw)} /><DetailRow label={`÷ ${t["fin.assets"]}`} value={money(p.assets)} /><DetailRow strong label={t["fin.nw.solv"]} value={solv === null ? "—" : pct(solv)} /></>,
     },
     {
       k: "fin.nw.emerg",
@@ -195,7 +204,7 @@ export function NetWorthView(p: {
       k: "fin.nw.growth",
       value: growth === null ? "—" : signed(growth),
       tone: growth === null ? "" : tone(growth),
-      note: old ? t["fin.nw.growthNote"].replace("{month}", p.monthLabel(old.m)) : "—",
+      note: old ? t["fin.nw.growthNote"].replace("{month}", p.monthLabel(old.m)) : t["fin.nw.growthNone"],
       detail: old ? <><DetailRow label={`${t["fin.netWorth"]} · ${p.monthLabel(p.month)}`} value={money(nw)} /><DetailRow label={`− ${p.monthLabel(old.m)}`} value={money(old.a - old.l)} /><DetailRow strong label={t["fin.nw.growth"]} value={growth === null ? "—" : signed(growth)} /></> : "—",
     },
   ];
@@ -204,32 +213,28 @@ export function NetWorthView(p: {
     <div className="@container">
       <p className="text-xs text-umber">{t["fin.nw.equity"]}</p>
 
-      {/* 1. dua grafik garis berdampingan: 12 bulan · 10 tahun (angka lengkap di tooltip) */}
+      {/* satu grid 2 × 2, jadi tepi kolom dan tinggi kartu tiap baris selalu sama. 1. dua grafik garis: 12 bulan · 10 tahun (angka lengkap di tooltip) */}
       <div className="mt-4 grid gap-4 @3xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+        <section className="min-w-0 border border-fog p-4 rounded-2xl">
           <h2 className="text-sm font-semibold">{t["fin.nw.trend"]}</h2>
           <div className="mt-3">
-            <LineTrend pts={monthPts} labels={p.trend.map((x, i) => p.monthShort(x.m) + (i === 0 || x.m.endsWith("-01") ? ` ${x.m.slice(2, 4)}` : ""))} h={180} />
+            <LineTrend pts={monthPts} labels={p.trend.map((x, i) => p.monthShort(x.m) + (i === 0 || x.m.endsWith("-01") ? ` ${x.m.slice(2, 4)}` : ""))} h={180} money={money} empty={t["fin.nw.trendEmpty"]} />
           </div>
-          <p className="mt-2 text-xs text-umber">{t["fin.nw.trendNote"]}</p>
+          {monthPts.filter((x) => x.v !== null).length > 1 && <p className="mt-2 text-xs text-umber">{t["fin.nw.trendNote"]}</p>}
         </section>
 
-        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+        <section className="min-w-0 border border-fog p-4 rounded-2xl">
           <h2 className="text-sm font-semibold">{t["fin.nw.yearly"]}</h2>
           <div className="mt-3">
-            <LineTrend pts={yearPts} labels={years.map((x) => x.y + (x.partial ? "*" : ""))} h={180} />
+            <LineTrend pts={yearPts} labels={years.map((x) => x.y + (x.partial ? "*" : ""))} h={180} money={money} empty={t["fin.nw.yearOne"]} />
           </div>
-          <p className="mt-2 text-xs text-umber">
-            {t["fin.nw.yearlyNote"]}{withData === 1 ? ` ${t["fin.nw.yearOne"]}` : ""}
-          </p>
+          {withData > 1 && <p className="mt-2 text-xs text-umber">{t["fin.nw.yearlyNote"]}</p>}
         </section>
-      </div>
 
-      <div className="mt-4 grid items-start gap-4 @3xl:grid-cols-2">
         {/* 2. laporan perubahan kekayaan bersih (= perubahan ekuitas) */}
-        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+        <section className="flex min-w-0 flex-col border border-fog p-4 rounded-2xl">
           <h2 className="text-sm font-semibold">{t["fin.nw.change"].replace("{month}", p.monthLabel(p.month))}</h2>
-          <dl className="mt-3 text-sm tabular-nums">
+          <dl className="mt-3 flex flex-1 flex-col text-sm tabular-nums">
             <div className="flex items-baseline justify-between gap-3 py-1">
               <dt>{t["fin.nw.start"]}</dt>
               <dd className={`font-semibold ${c.start < 0 ? "text-red-800" : ""}`}>{money(c.start)}</dd>
@@ -243,7 +248,7 @@ export function NetWorthView(p: {
                 <dd className={tone(v)}>{detail ? <HoverDetail detail={detail}>{signed(v)}</HoverDetail> : signed(v)}</dd>
               </div>
             ))}
-            <div className="flex items-baseline justify-between gap-3 mt-1 border-t-[3px] border-double border-umber pt-2 font-semibold">
+            <div className="flex items-baseline justify-between gap-3 mt-auto border-t-[3px] border-double border-umber pt-2 font-semibold">
               <dt>{t["fin.nw.end"]}</dt>
               <dd className={c.end < 0 ? "text-red-800" : ""}>{money(c.end)}</dd>
             </div>
@@ -251,7 +256,7 @@ export function NetWorthView(p: {
         </section>
 
         {/* 3. rasio kesehatan neraca */}
-        <section className="min-w-0 border border-fog p-4 max-md:rounded-2xl">
+        <section className="min-w-0 border border-fog p-4 rounded-2xl">
           <h2 className="text-sm font-semibold">{t["fin.nw.ratios"]}</h2>
           <dl className="mt-2 divide-y divide-fog text-sm">
             {ratios.map((r) => (

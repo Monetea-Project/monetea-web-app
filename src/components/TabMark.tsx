@@ -1,6 +1,6 @@
-import { SPRING } from "../lib/unfold";
+import { EASE } from "../lib/unfold";
 import { useLayoutEffect, useRef } from "react";
-import { motionReduced } from "../lib/stagger";
+import { bead, motionReduced } from "../lib/stagger";
 
 // Kotak penanda terakhir per grup tab. Penanda lama dilepas dan yang baru dipasang di commit React yang sama (satu tugas
 // sinkron), jadi catatannya dibuang di microtask berikutnya: grup yang baru dibuka lagi tidak ikut bergeser.
@@ -24,10 +24,10 @@ export function TabMark({ group, line, lineOnPhone, tone = line ? "bg-brass" : "
     el.getAnimations().forEach((x) => x.cancel()); // StrictMode menjalankan efek ini dua kali: ukur letak tujuan, bukan letak di tengah gerakan
     const to = boxOf(el);
     if (from && from.width > 0 && to.width > 0 && !motionReduced()) {
-      el.animate(
-        [{ transform: `translate(${from.left - to.left}px, ${from.top - to.top}px) scale(${from.width / to.width}, ${from.height / to.height})` }, { transform: "none" }],
-        { duration: 420, easing: SPRING },
-      );
+      // titik tengah ke titik tengah: ukurannya berganti selagi penanda masih berupa bulatan
+      const x = from.left - to.left + (from.width - to.width) / 2, y = from.top - to.top + (from.height - to.height) / 2;
+      el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: "none" }], { duration: 440, delay: 60, easing: EASE, fill: "backwards" });
+      bead([el], el.offsetHeight > 6 ? el.closest("button") : null);
     }
     return () => {
       const box = boxOf(el);
@@ -35,5 +35,5 @@ export function TabMark({ group, line, lineOnPhone, tone = line ? "bg-brass" : "
       queueMicrotask(() => { if (last.get(group) === box) last.delete(group); });
     };
   }, [group]);
-  return <span ref={ref} aria-hidden className={`pointer-events-none absolute origin-top-left ${line ? `inset-x-0 -bottom-0.5 h-0.5 ${tone}` : `inset-0 -z-10 ${tone} ${lineOnPhone ? "max-md:inset-x-0 max-md:-bottom-0.5 max-md:top-auto max-md:h-0.5 max-md:rounded-none" : ""}`}`} />;
+  return <span ref={ref} aria-hidden className={`pointer-events-none absolute ${line ? `inset-x-0 -bottom-0.5 h-0.5 ${tone}` : `inset-0 -z-10 ${tone} ${lineOnPhone ? "max-md:inset-x-0 max-md:-bottom-0.5 max-md:top-auto max-md:h-0.5 max-md:rounded-none" : ""}`}`} />;
 }

@@ -98,7 +98,7 @@ export function cleanFinance(raw: unknown) {
         ...text("sub"),
         ...text("category"),
         ...(kind === "asset"
-          ? { ...money("amount", true), ...money("purchase"), ...money("current"), ...money("locked") }
+          ? { ...money("amount", true), ...money("purchase"), ...money("current"), ...money("locked"), ...(typeof b.due === "string" && (b.due === "" || day.test(b.due)) ? { due: b.due } : {}) }
           : { ...money("total", true), ...money("installment"), ...money("paid", true) }),
       };
     });

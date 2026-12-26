@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import JSZip from "jszip";
@@ -182,6 +182,63 @@ export function createVault(parent: unknown, rawName: unknown): VaultInfo {
   writeMarker(dir, name);
   writeFileSync(path.join(dir, DATA), JSON.stringify({ transactions: [], balances: [], budget: [], spelling: [], dues: [], goals: [] }, null, 2) + "\n");
   return openVault(dir);
+}
+
+/** Daftar vault terakhir: entri folder `old` kini bernama/berlokasi `v`; sambungan sinkron Drive (berkunci lokasi) ikut pindah. */
+function relocate(old: string, v: VaultInfo) {
+  const c = readConfig();
+  c.recent = c.recent.map((r) => (path.resolve(r.path) === path.resolve(old) ? { ...r, path: v.path, name: v.name } : r));
+  const link = c.gdrive?.sync?.[old];
+  if (link && old !== v.path) {
+    c.gdrive!.sync![v.path] = link;
+    delete c.gdrive!.sync![old];
+  }
+  writeConfig(c);
+  current = v;
+}
+
+/** Ganti nama vault aktif. Nama FOLDER tetap: folder sinkron di Drive dikenali dari nama folder. */
+export function renameVault(rawName: unknown): VaultInfo {
+  const name = cleanName(rawName);
+  if (!name) throw new Error("Nama vault kosong.");
+  const dir = vaultDir(), marker = path.join(dir, MARKER);
+  writeSafe(marker, JSON.stringify({ ...JSON.parse(readFileSync(marker, "utf-8")), name }, null, 2) + "\n");
+  relocate(dir, { ...current!, name });
+  return current!;
+}
+
+function copyChecked(from: string, to: string) {
+  mkdirSync(to, { recursive: true });
+  for (const e of readdirSync(from, { withFileTypes: true })) {
+    const a = path.join(from, e.name), b = path.join(to, e.name);
+    if (e.isDirectory()) { copyChecked(a, b); continue; }
+    copyFileSync(a, b);
+    if (!readFileSync(a).equals(readFileSync(b))) throw new Error(`Salinan ${e.name} tidak sama dengan aslinya. Vault tidak dipindah.`);
+  }
+}
+
+/** Pindahkan folder vault aktif ke dalam `parent`. Beda drive: disalin, dicocokkan, baru folder lama dihapus.
+ *  `leftover` = folder lama yang tidak bisa dihapus (isinya sudah aman di tempat baru). */
+export function moveVault(parent: unknown): { current: VaultInfo; leftover?: string } {
+  const from = vaultDir(), base = absDir(parent), to = path.join(base, path.basename(from));
+  if (!path.basename(from)) throw new Error("Vault ini tepat di akar drive, jadi foldernya tidak bisa dipindah.");
+  if (!existsSync(base) || !statSync(base).isDirectory()) throw new Error("Folder tujuan tidak ditemukan.");
+  const rel = path.relative(from, to);
+  if (!rel) throw new Error("Vault sudah ada di folder itu.");
+  if (!path.isAbsolute(rel) && rel.split(path.sep)[0] !== "..") throw new Error("Folder tujuan ada di dalam vault ini sendiri. Pilih folder lain.");
+  if (existsSync(to)) {
+    if (!statSync(to).isDirectory() || readdirSync(to).length > 0) throw new Error(`Di folder tujuan sudah ada “${path.basename(from)}”. Pilih folder lain.`);
+    rmdirSync(to); // kosong
+  }
+  let copied = false;
+  try { renameSync(from, to); } catch {
+    // beda drive, atau ada berkas yang sedang dibuka program lain
+    try { copyChecked(from, to); } catch (e) { rmSync(to, { recursive: true, force: true }); throw e; }
+    copied = true;
+  }
+  relocate(from, { ...current!, path: to });
+  if (copied) try { rmSync(from, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch { /* dilaporkan di bawah */ }
+  return { current: current!, ...(copied && existsSync(from) ? { leftover: from } : {}) };
 }
 
 export function closeVault() {

@@ -1,11 +1,11 @@
 // Uji server lokal versi desktop (server/api.ts lewat electron/server.ts): asal permintaan, ukuran data, penulisan berkas.
 // Memakai folder sementara. Jalankan: npm run test:api
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { startServer } from "../electron/server.ts";
-import { createVault, vaultDir, vaultState, writeSafe } from "../server/vault.ts";
+import { createVault, moveVault, readGDrive, renameVault, vaultDir, vaultState, writeGDrive, writeSafe } from "../server/vault.ts";
 
 let pass = 0, fail = 0;
 const check = (name: string, ok: boolean, detail = "") => {
@@ -55,6 +55,36 @@ mkdirSync(path.join(tmp, "d.json")); // ganti nama ke folder pasti gagal → jal
 let err = false;
 try { writeSafe(path.join(tmp, "d.json"), "x"); } catch { err = true; }
 check("gagal tulis dilaporkan, bukan didiamkan", err);
+
+// ganti nama & pindah folder vault
+const threw = (fn: () => unknown) => { try { fn(); return ""; } catch (e) { return (e as Error).message || "galat"; } };
+const asal = vaultDir(), isi = readFileSync(path.join(asal, "finance.json"), "utf-8");
+mkdirSync(path.join(asal, "invoices"));
+writeFileSync(path.join(asal, "invoices", "struk é.pdf"), "struk");
+writeGDrive({ clientId: "x", clientSecret: "y", sync: { [asal]: { fileId: "folder-drive", localRev: "a", remoteRev: "a", at: "" } } });
+const id = vaultState().current!.id;
+check("ganti nama: nama baru, folder dan id tetap", renameVault("  Keluarga: Baru ").name === "Keluarga Baru" && vaultDir() === asal && JSON.parse(readFileSync(path.join(asal, "kasbook.json"), "utf-8")).id === id);
+check("ganti nama ikut di daftar vault", vaultState().recent.some((r) => r.path === asal && r.name === "Keluarga Baru"));
+check("nama kosong ditolak", !!threw(() => renameVault("  ")) && vaultState().current!.name === "Keluarga Baru");
+check("pindah ke tempat yang sama / ke dalam dirinya / ke folder yang tidak ada ditolak", [path.dirname(asal), path.join(asal, "invoices"), asal, path.join(tmp, "tidak-ada")].every((p) => threw(() => moveVault(p))) && vaultDir() === asal);
+const penuh = path.join(tmp, "penuh");
+mkdirSync(path.join(penuh, "Uji"), { recursive: true });
+writeFileSync(path.join(penuh, "Uji", "milik-orang.txt"), "jangan ditimpa");
+check("tujuan yang sudah berisi ditolak dan tidak disentuh", !!threw(() => moveVault(penuh)) && readdirSync(path.join(penuh, "Uji")).join() === "milik-orang.txt" && vaultDir() === asal);
+const utuh = (d: string) => readFileSync(path.join(d, "finance.json"), "utf-8") === isi && readFileSync(path.join(d, "invoices", "struk é.pdf"), "utf-8") === "struk";
+const baru = path.join(tmp, "baru");
+mkdirSync(baru);
+const r1 = moveVault(baru);
+check("pindah folder: isi utuh, folder lama hilang", r1.current.path === path.join(baru, "Uji") && !r1.leftover && utuh(r1.current.path) && !existsSync(asal));
+check("pindah folder: daftar vault dan sambungan Drive ikut", vaultState().recent.length === 1 && vaultState().recent[0].path === r1.current.path && readGDrive()!.sync![r1.current.path]?.fileId === "folder-drive" && !readGDrive()!.sync![asal]);
+check("setelah pindah tetap bisa dibaca lewat API", (await call("GET", {})).data.transactions.length === 20_000);
+// berkas sedang dibuka program lain: Windows menolak memindah langsung → jalur salin (sama seperti beda drive)
+const fd = openSync(path.join(r1.current.path, "finance.json"), "r"), lain = path.join(tmp, "lain");
+mkdirSync(lain);
+const r2 = moveVault(lain);
+closeSync(fd);
+check("berkas sedang dibuka: tetap pindah dengan isi utuh", vaultDir() === path.join(lain, "Uji") && utuh(vaultDir()), JSON.stringify(r2));
+console.log("      jalur salin:", existsSync(r1.current.path) || !!r2.leftover ? "ya, folder lama dilaporkan" : "folder lama bersih");
 
 rmSync(tmp, { recursive: true, force: true });
 console.log(`\n${pass} lulus, ${fail} gagal`);

@@ -1,7 +1,5 @@
 import { useCallback, useSyncExternalStore } from "react";
-import { flushSync } from "react-dom";
 import { isReducedMotion } from "./motion";
-import { EASE } from "./unfold";
 
 /** Tema tampilan (terang/gelap): kelas `dark` di <html>, disimpan di localStorage. index.html memasangnya sebelum render (tanpa kedip). */
 export type Theme = "light" | "dark";
@@ -40,7 +38,7 @@ const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16))
 const mix = (a: string, b: string, t: number) =>
   "#" + hex(a).map((x, i) => Math.round(x + (hex(b)[i] - x) * t).toString(16).padStart(2, "0")).join("");
 /** warna satu variabel pada tingkat kegelapan `level` (0–100) */
-export const dimColor = (theme: Theme, name: string, level: number) => {
+const dimColor = (theme: Theme, name: string, level: number) => {
   const [a, b] = DIM[theme][name];
   return mix(a, b, Math.min(100, Math.max(0, level)) / 100);
 };
@@ -67,9 +65,9 @@ function writeDimStyle() {
   el.textContent = `html:not(.dark){${rule("light")}}html.dark{${rule("dark")}}`;
 }
 
-/** Aplikasi desktop: warna tombol jendela (_ □ X) ikut tema & kegelapan (= warna title bar / chrome). */
+/** Aplikasi desktop: warna simbol tombol jendela (_ □ X) ikut tema; latarnya tembus. */
 const syncTitleBar = (theme: Theme) =>
-  (globalThis as { monetea?: { setTitleBar?: (t: Theme, color?: string) => Promise<void> } }).monetea?.setTitleBar?.(theme, dimColor(theme, "--color-chrome", readDim(theme))).catch(() => {});
+  (globalThis as { monetea?: { setTitleBar?: (t: Theme) => Promise<void> } }).monetea?.setTitleBar?.(theme).catch(() => {});
 
 if (typeof document !== "undefined") {
   writeDimStyle();
@@ -83,44 +81,188 @@ export function applyTheme(theme: Theme) {
   window.dispatchEvent(new Event(EVENT));
 }
 
-const BULB = `<svg viewBox="0 0 96 184" width="96" height="184" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-  <defs><radialGradient id="bulb-halo"><stop offset="0.35" stop-color="#ffc94d" stop-opacity="0.45"/><stop offset="1" stop-color="#ffc94d" stop-opacity="0"/></radialGradient></defs>
-  <path d="M48 0v92" stroke="var(--color-umber)"/>
-  <circle data-lit cx="48" cy="136" r="46" fill="url(#bulb-halo)"/>
-  <path d="M39 108c0 8-13 13-13 28a22 22 0 0 0 44 0c0-15-13-20-13-28Z" fill="var(--color-chrome-2)" stroke="var(--color-umber)"/>
-  <path data-lit d="M39 108c0 8-13 13-13 28a22 22 0 0 0 44 0c0-15-13-20-13-28Z" fill="#ffd166" stroke="#d98e04"/>
-  <path d="M44 110v14l-5 8 9 6 9-6-5-8v-14" stroke="var(--color-umber)"/>
-  <path data-lit d="M44 110v14l-5 8 9 6 9-6-5-8v-14" stroke="#b45309"/>
-  <rect x="38" y="90" width="20" height="18" rx="3" fill="#6b7280"/><path d="M38 96h20M38 102h20" stroke="#4b5563"/>
-</svg>`;
+/** Tema Otomatis: terang jam 06.00–17.59, gelap di luar itu (jam perangkat). KEY tetap menyimpan tema yang terakhir tampil, jadi aplikasi dibuka dengan tema lama dulu, lalu berganti. */
+export type ThemePref = Theme | "auto";
+const AUTO_KEY = "finance-theme-auto";
+const readPref = (): ThemePref => { try { return localStorage.getItem(AUTO_KEY) ? "auto" : readTheme(); } catch { return readTheme(); } };
+const themeNow = (): Theme => { const h = new Date().getHours(); return h >= 6 && h < 18 ? "light" : "dark"; };
+/** Pilihan pengguna: memilih terang/gelap sendiri mematikan Otomatis. */
+function pickTheme(v: ThemePref) {
+  try { if (v === "auto") localStorage.setItem(AUTO_KEY, "1"); else localStorage.removeItem(AUTO_KEY); } catch { /* penyimpanan tidak tersedia */ }
+  window.dispatchEvent(new Event(EVENT));
+  void switchTheme(v === "auto" ? themeNow() : v);
+}
+if (typeof document !== "undefined") {
+  const due = () => readPref() === "auto" && themeNow() !== readTheme();
+  // layar pembuka selesai (index.html): langitnya naik menutupi logo, jadi layar itu tidak perlu memudar sendiri
+  window.addEventListener("splash-end", (e) => {
+    if (!due()) return;
+    if (!isReducedMotion() && !document.hidden) e.preventDefault();
+    void switchTheme(themeNow());
+  });
+  // selama aplikasi terbuka, termasuk setelah laptop bangun dari tidur
+  setInterval(() => { if (!document.hidden && !document.getElementById("splash") && document.getElementById("root")?.childElementCount && due()) void switchTheme(themeNow()); }, 1000);
+}
+
+const RAYS = [0, 45, 90, 135, 180, 225, 270, 315].map((r) => `<path d="M60 8v14" transform="rotate(${r} 60 60)"/>`).join("");
+const SKY: Record<Theme, string> = {
+  light: `<g stroke="#f59e0b" stroke-width="7" stroke-linecap="round">${RAYS}</g><circle cx="60" cy="60" r="28" fill="#ffc53d"/>`,
+  dark: `<path d="M98 74A42 42 0 1 1 46 22a34 34 0 0 0 52 52Z" fill="#f3d27a" stroke="#d9a93a" stroke-width="3" stroke-linejoin="round"/>`,
+};
+
+/** Satu gambar yang bisa berubah dari matahari ke bulan: sinarnya hilang, bulatannya membesar, lalu tergigit jadi sabit. Letaknya sama dengan SKY. */
+const SUN_MOON = `<mask id="moon-bite"><path d="M-60-60h240v240h-240z" fill="#fff"/><circle cx="72" cy="48" r="36.8" fill="#000"/></mask>
+  <g stroke="#f59e0b" stroke-width="7" stroke-linecap="round">${RAYS}</g><g mask="url(#moon-bite)"><circle cx="58" cy="62" r="42"/></g>`;
+
+/** Animasi ganti tema (Pengaturan → Tampilan), per perangkat. */
+export type ThemeFx = "swipe" | "radial";
+export const THEME_FX: ThemeFx[] = ["swipe", "radial"];
+const FX_KEY = "finance-theme-fx";
+const readFx = (): ThemeFx => {
+  try { const v = localStorage.getItem(FX_KEY) as ThemeFx; return THEME_FX.includes(v) ? v : "swipe"; } catch { return "swipe"; }
+};
+const setFx = (v: ThemeFx) => {
+  try { localStorage.setItem(FX_KEY, v); } catch { /* penyimpanan tidak tersedia */ }
+  window.dispatchEvent(new Event(EVENT));
+};
+
+const GLIDE = "cubic-bezier(0.45, 0, 0.15, 1)"; // mulai pelan, lalu melambat panjang sampai berhenti
+const play = (el: Element, frames: Keyframe[], duration: number, more?: KeyframeAnimationOptions) => el.animate(frames, { duration, easing: GLIDE, fill: "forwards", ...more }).finished;
+
+/** Lekukan tepi langit (viewBox 1440×320): puncak dan lembah bergantian dengan tinggi dan jarak acak, jadi bentuknya beda setiap ganti tema. */
+function wavePath() {
+  const n = 8 + Math.floor(Math.random() * 5), first = Math.random() < 0.5 ? 0 : 1;
+  const y = (i: number) => Math.round(i % 2 === first ? 10 + Math.random() * 100 : 150 + Math.random() * 110);
+  let x0 = 0, y0 = y(0), d = `M0 ${y0}`;
+  for (let i = 1; i <= n; i++) {
+    const x1 = i === n ? 1440 : Math.round((i + (Math.random() - 0.5) * 0.6) * 1440 / n), y1 = y(i), mid = (x0 + x1) / 2;
+    d += `C${mid} ${y0} ${mid} ${y1} ${x1} ${y1}`;
+    [x0, y0] = [x1, y1];
+  }
+  return `${d}V320H0Z`;
+}
+const wave = (sky: Theme, edge: "top" | "bottom") => `<svg class="theme-wave" data-sky="${sky}" data-edge="${edge}" viewBox="0 0 1440 320"><path d="${wavePath()}"/></svg>`;
+
+/** Langit tema LAMA naik bersama mataharinya (atau bulannya) → satu ketukan di tengah: matahari ↔ bulan dan warna langit ikut berganti → keluar ke atas. */
+async function swipe(sky: Element, orb: SVGElement, theme: Theme, swap: () => Promise<void>) {
+  orb.innerHTML = SUN_MOON;
+  const next = document.createElement("i");
+  next.dataset.sky = theme;
+  orb.before(next);
+  // tepi atas terlihat saat naik (langit lama), tepi bawah saat keluar (langit baru); ditaruh di belakang langit supaya sambungannya tidak tampak
+  sky.insertAdjacentHTML("afterbegin", wave(theme === "dark" ? "light" : "dark", "top") + wave(theme, "bottom"));
+  const [bite, disc] = orb.querySelectorAll("circle"), rays = orb.querySelector("g")!;
+  // [matahari, bulan]; ke tema terang dimainkan terbalik
+  const turn = ([
+    [rays, "60px 60px", { transform: "none", opacity: 1 }, { transform: "rotate(45deg) scale(0.4)", opacity: 0 }],
+    [disc, "58px 62px", { transform: "translate(2px, -2px) scale(0.667)", fill: "#ffc53d" }, { transform: "none", fill: "#f3d27a" }],
+    [bite, "72px 48px", { transform: "translate(64px, -64px)" }, { transform: "none" }],
+  ] as [SVGElement, string, Keyframe, Keyframe][]).map(([el, origin, sun, moon]) => {
+    el.style.transformOrigin = origin;
+    return el.animate(theme === "dark" ? [sun, moon] : [moon, sun], { duration: 480, delay: 110, easing: GLIDE, fill: "both" });
+  });
+  turn.push(next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 480, delay: 110, easing: "ease-in-out", fill: "both" }));
+  turn.forEach((a) => a.pause());
+  await Promise.all([
+    play(sky, [{ transform: "translateY(calc(100% + var(--wave)))" }, { transform: "none" }], 700),
+    play(orb, [{ transform: "translateY(45vh)" }, { transform: "none" }], 900),
+  ]);
+  turn.forEach((a) => a.play());
+  await Promise.all([
+    play(orb, [
+      { transform: "none", easing: "ease-in" },
+      { transform: "scale(0.8)", offset: 0.18, easing: "ease-out" },
+      { transform: "scale(1.12)", offset: 0.6, easing: "ease-in-out" },
+      { transform: "none" },
+    ], 620, { easing: "linear" }),
+    ...turn.map((a) => a.finished),
+  ]);
+  await swap();
+  await play(sky, [{ transform: "none" }, { transform: "translateY(calc(-100% - var(--wave)))" }], 700);
+}
+
+/** Matahari/bulan naik sedikit melewati tengah lalu mendarat di tengah → warna polos menyebar dari situ, lalu ia hilang dan warnanya terbuka dari tengah. */
+async function radial(fill: Element, orb: Element, swap: () => Promise<void>) {
+  const time = 1150, land = 0.78; // bagian waktu saat menyentuh tengah
+  await Promise.all([
+    play(orb, [
+      { transform: "translateY(calc(50vh + 100%))", easing: GLIDE },
+      { transform: "translateY(-32px)", offset: 0.6, easing: "ease-in" },
+      { transform: "scale(0.92)", offset: land, easing: "ease-out" },
+      { transform: "translateY(-8px)", offset: 0.89, easing: "ease-in" },
+      { transform: "none" },
+    ], time, { easing: "linear" }),
+    play(fill, [{ "--edge": "0px" }, { "--edge": "calc(75vmax + 100px)" }], 750, { delay: time * land }),
+  ]);
+  await swap();
+  await Promise.all([
+    play(orb, [{ transform: "none", opacity: 1 }, { transform: "scale(0)", opacity: 0 }], 260),
+    play(fill, [{ "--hole": "-100px" }, { "--hole": "75vmax" }], 750),
+  ]);
+}
+
+/** Gaya tampilan (Pengaturan → Tampilan): data-glass = kartu & jendela kaca, data-aurora = warna bergerak di latar (globals.css). */
+export type UiStyle = "flat" | "flat-aurora" | "glass" | "glass-aurora";
+export const UI_STYLES: UiStyle[] = ["flat", "flat-aurora", "glass", "glass-aurora"];
+const UI_KEY = "finance-ui";
+const readUi = (): UiStyle => {
+  try {
+    const v = localStorage.getItem(UI_KEY) as UiStyle;
+    // sebelum ada pilihan ini, aurora 0 berarti semuanya mati
+    return UI_STYLES.includes(v) ? v : localStorage.getItem(AURORA_KEY) === "0" ? "flat" : "glass-aurora";
+  } catch { return "glass-aurora"; }
+};
+/** Kepekatan aurora, 5–100; dipasang sebagai --aurora di <html>. */
+const AURORA_KEY = "finance-aurora", AURORA_DEFAULT = 75;
+const readAurora = () => {
+  try {
+    const v = Number(localStorage.getItem(AURORA_KEY));
+    return v > 0 ? Math.min(100, v) : AURORA_DEFAULT;
+  } catch { return AURORA_DEFAULT; }
+};
+function paintUi() {
+  const ui = readUi(), root = document.documentElement;
+  root.toggleAttribute("data-glass", ui.startsWith("glass"));
+  root.toggleAttribute("data-aurora", ui.endsWith("aurora"));
+  root.style.setProperty("--aurora", `${readAurora() * 0.2}%`); // paling pekat 20% warna: teks abu harus tetap terbaca
+}
+const saveUi = (key: string, v: string) => {
+  try { localStorage.setItem(key, v); } catch { /* penyimpanan tidak tersedia */ }
+  paintUi();
+  window.dispatchEvent(new Event(EVENT));
+};
+const setUi = (v: UiStyle) => saveUi(UI_KEY, v);
+const setAurora = (v: number) => saveUi(AURORA_KEY, String(v));
+if (typeof document !== "undefined") paintUi();
 
 let switching = false;
-/** Ganti tema oleh pengguna: lampu menyala lalu tirai membuka (terang), atau lampu padam lalu tirai menutup (gelap). */
+/** Ganti tema dengan animasi: tema berganti selagi layar tertutup penuh oleh animasi pilihannya. */
 export async function switchTheme(theme: Theme) {
   if (theme === readTheme() || switching) return;
-  if (isReducedMotion() || document.hidden || !document.startViewTransition) return applyTheme(theme);
+  if (isReducedMotion() || document.hidden) return applyTheme(theme);
   switching = true;
-  const root = document.documentElement, on = theme === "light";
-  const bulb = document.createElement("div");
-  bulb.className = "theme-bulb";
-  bulb.setAttribute("aria-hidden", "true");
-  bulb.innerHTML = BULB;
-  const lit = [...bulb.querySelectorAll<SVGElement>("[data-lit]")];
-  lit.forEach((el) => { el.style.opacity = on ? "0" : "1"; });
-  document.body.append(bulb);
+  const root = document.documentElement, fx = readFx();
+  const sky = document.createElement("div");
+  sky.className = "theme-sky";
+  sky.dataset.fx = fx;
+  sky.setAttribute("aria-hidden", "true");
+  sky.innerHTML = `<i data-sky="${fx === "radial" ? theme : readTheme()}"></i><svg viewBox="0 0 120 120" width="120" height="120" fill="none">${SKY[theme]}</svg>`;
+  document.body.append(sky);
+  const fill = sky.querySelector("i")!, orb = sky.querySelector("svg")!;
+  const swap = async () => {
+    root.dataset.theming = "";
+    applyTheme(theme);
+    document.getElementById("splash")?.remove();
+    // tema baru digambar dulu selagi masih tertutup, supaya gerakan keluarnya tidak tersendat
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done, 80)));
+  };
   try {
-    const up = { transform: "translateY(-100%)" }, down = { transform: "none" };
-    await bulb.animate([up, down], { duration: 220, easing: EASE }).finished;
-    await Promise.all(lit.map((el) => el.animate([{ opacity: on ? 0 : 1 }, { opacity: on ? 1 : 0 }], { duration: 140, easing: "ease-out", fill: "forwards" }).finished));
-    root.dataset.curtain = on ? "open" : "close";
-    const vt = document.startViewTransition(() => flushSync(() => applyTheme(theme)));
-    vt.ready.catch(() => {}); // dilewati browser: temanya tetap berganti
-    await vt.finished;
-    await bulb.animate([down, up], { duration: 200, easing: EASE }).finished;
+    await (fx === "radial" ? radial(fill, orb, swap) : swipe(sky, orb, theme, swap));
   } finally {
     if (readTheme() !== theme) applyTheme(theme);
-    delete root.dataset.curtain;
-    bulb.remove();
+    document.getElementById("splash")?.remove();
+    delete root.dataset.theming;
+    sky.remove();
     switching = false;
   }
 }
@@ -128,7 +270,6 @@ export async function switchTheme(theme: Theme) {
 export function applyDim(theme: Theme, level: number) {
   try { localStorage.setItem(DIM_KEY[theme], String(Math.min(100, Math.max(0, Math.round(level))))); } catch { /* penyimpanan tidak tersedia */ }
   writeDimStyle();
-  if (readTheme() === theme) void syncTitleBar(theme);
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -139,8 +280,12 @@ const subscribe = (cb: () => void) => {
 
 export function useTheme(): [Theme, (t: Theme) => void] {
   const theme = useSyncExternalStore(subscribe, readTheme, () => "light" as Theme);
-  return [theme, useCallback((t: Theme) => void switchTheme(t), [])];
+  return [theme, useCallback((t: Theme) => pickTheme(t), [])];
 }
+export const useThemePref = (): [ThemePref, (v: ThemePref) => void] => [useSyncExternalStore(subscribe, readPref, () => "light" as ThemePref), pickTheme];
+export const useThemeFx = (): [ThemeFx, (v: ThemeFx) => void] => [useSyncExternalStore(subscribe, readFx, () => "swipe" as ThemeFx), setFx];
+export const useUi = (): [UiStyle, (v: UiStyle) => void] => [useSyncExternalStore(subscribe, readUi, () => "glass-aurora" as UiStyle), setUi];
+export const useAurora = (): [number, (v: number) => void] => [useSyncExternalStore(subscribe, readAurora, () => AURORA_DEFAULT), setAurora];
 /** kegelapan tema `theme` (0–100) + pengaturnya */
 export function useDim(theme: Theme): [number, (v: number) => void] {
   const level = useSyncExternalStore(subscribe, () => readDim(theme), () => 0);

@@ -32,7 +32,7 @@ export function AccountLedger({ ledger, pid, name, liability, cashLike, monthLab
   const hDown = acct ? t[liability ? "fin.bl.debit" : "fin.bl.credit"] : t[liability ? "fin.bl.debtDown" : "fin.bl.out"];
   const upTone = liability ? "text-red-800" : "text-olive";
   const downTone = liability ? "text-olive" : "text-red-800";
-  const tag = <span className="ml-1.5 whitespace-nowrap border border-brass/60 px-1 text-[0.65rem] text-brass">{t["fin.bl.notTx"]}</span>;
+  const tag = <span className="rounded ml-1.5 whitespace-nowrap border border-brass/60 px-1 text-xs text-brass">{t["fin.bl.notTx"]}</span>;
   const desc = (x: FinanceTx) => {
     const other = x.from === pid ? x.to : x.to === pid ? x.from : undefined;
     const arrow = other ? `${x.from === pid ? "→" : "←"} ${nameOf(other)}` : "";

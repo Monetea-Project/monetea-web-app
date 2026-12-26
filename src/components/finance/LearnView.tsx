@@ -74,7 +74,7 @@ const TOPICS: { section: string; icon: IconKey; title: Bi }[] = [
   { section: "journal", icon: "journal", title: { en: "Journal", id: "Jurnal" } },
   { section: "dict", icon: "dict", title: { en: "Spelling Dictionary", id: "Kamus Ejaan" } },
   { section: "dash", icon: "chart", title: { en: "Dashboard & charts", id: "Dasbor & diagram" } },
-  { section: "drive", icon: "cloud", title: { en: "Google Drive", id: "Google Drive" } },
+  { section: "drive", icon: "cloud", title: { en: "Storage & Backup", id: "Penyimpanan & Pencadangan" } },
   { section: "claude", icon: "claude", title: { en: "Suggestions from Claude", id: "Usulan dari Claude" } },
   { section: "phone", icon: "phone", title: { en: "On a phone", id: "Di HP" } },
   { section: "vault", icon: "vault", title: { en: "Vaults & backup", id: "Vault & backup" } },
@@ -85,7 +85,7 @@ const Arrow = () => (
   <svg aria-hidden viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className="ml-auto shrink-0 text-umber transition-colors duration-150 group-hover:text-ink"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
 );
 
-const CARD = "group border border-fog bg-chrome p-4 text-left transition-colors duration-150 hover:bg-hover max-md:rounded-2xl";
+const CARD = "group border border-fog bg-chrome p-4 text-left transition-colors duration-150 hover:bg-hover rounded-2xl";
 
 export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (link: DocLink) => void }) {
   const L = (v: Bi) => (lang === "id" ? v.id : v.en);
@@ -112,7 +112,7 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (link: DocLink
   }, []);
   const head = (title: Bi, note: Bi) => (
     <div data-part className="border-b border-fog pb-2">
-      <h2 className="font-display text-xl font-semibold">{L(title)}</h2>
+      <h2 className="font-display text-lg font-semibold">{L(title)}</h2>
       <p className="mt-1 text-sm text-umber">{L(note)}</p>
     </div>
   );
@@ -131,7 +131,7 @@ export function LearnView({ lang, onOpen }: { lang: Lang; onOpen: (link: DocLink
             <button key={f.target} data-part type="button" onClick={() => onOpen({ target: f.target, kind: "title" })} className={`${CARD} flex flex-col ${f.wide ? "@2xl:col-span-2" : ""}`}>
               <span className="flex w-full items-center gap-3">
                 <span className="text-umber">{ICONS[f.icon]}</span>
-                <span data-doc={`title-${f.target}`} className="font-display text-xl font-semibold">{L(f.title)}</span>
+                <span data-doc={`title-${f.target}`} className="font-display text-lg font-semibold">{L(f.title)}</span>
                 <Arrow />
               </span>
               <span className="mt-2 block text-pretty text-sm text-umber">{L(f.body)}</span>

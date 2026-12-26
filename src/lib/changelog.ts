@@ -7,6 +7,164 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.0.0",
+    date: "2026-12-26",
+    items: [
+      {
+        icon: "✦",
+        title: { en: "Aurora and glass", id: "Aurora dan kaca" },
+        text: {
+          en: "Soft colours move behind the pages, and cards, sidebars, menus and Settings now look like glass. The colours follow your accent colour. Choose Flat, Flat + Aurora, Glassmorphism or Glassmorphism + Aurora in Settings → Appearance → Interface style.",
+          id: "Warna lembut bergerak di latar, dan kartu, sidebar, menu, serta Pengaturan kini tampak seperti kaca. Warnanya mengikuti warna aksen. Pilih Flat, Flat + Aurora, Glassmorphism, atau Glassmorphism + Aurora di Pengaturan → Tampilan → Gaya tampilan.",
+        },
+      },
+      {
+        icon: "◐",
+        title: { en: "Automatic theme", id: "Tema otomatis" },
+        text: {
+          en: "Choose Auto in Settings → Appearance → Theme: light from 6 am to 6 pm, dark at night. If day has turned to night since you last opened Monetea, the change plays right after the logo. Picking Light or Dark yourself turns Auto off.",
+          id: "Pilih Otomatis di Pengaturan → Tampilan → Tema: terang jam 06.00–18.00, gelap di malam hari. Kalau siang sudah berganti malam sejak terakhir dibuka, pergantiannya tampil tepat setelah logo. Memilih Terang atau Gelap sendiri mematikan Otomatis.",
+        },
+      },
+      {
+        icon: "☾",
+        title: { en: "The sun turns into the moon", id: "Matahari berubah jadi bulan" },
+        text: {
+          en: "Switching themes brings up a sky with a wavy edge, different every time. In the middle the sun becomes the moon, or the other way round, and the sky changes with it. Prefer another look? Choose Radial in Settings → Appearance → Theme transition.",
+          id: "Ganti tema kini memunculkan langit dengan tepi berlekuk yang bentuknya selalu beda. Di tengah, matahari berubah jadi bulan atau sebaliknya, dan langitnya ikut berganti. Mau gaya lain? Pilih Radial di Pengaturan → Tampilan → Animasi ganti tema.",
+        },
+      },
+      {
+        icon: "⇩",
+        title: { en: "Export with a preview", id: "Ekspor dengan preview" },
+        text: {
+          en: "Export now has its own page: Storage & Backup → Export. Choose the tabs, the period and the format, and see the result before you download it.",
+          id: "Ekspor kini punya halaman sendiri: Penyimpanan & Pencadangan → Ekspor. Pilih tab, periode, dan formatnya, lalu lihat hasilnya sebelum diunduh.",
+        },
+      },
+      {
+        icon: "▤",
+        title: { en: "Excel and PDF on the web", id: "Excel dan PDF di versi web" },
+        text: {
+          en: "The web version can now make Excel and PDF files too. Your data stays on your device while the file is made. The first time needs internet.",
+          id: "Versi web kini juga bisa membuat berkas Excel dan PDF. Datamu tetap di perangkat selama berkasnya dibuat. Pemakaian pertama butuh internet.",
+        },
+      },
+      {
+        icon: "+",
+        title: { en: "A form for every row", id: "Formulir untuk tiap baris" },
+        text: {
+          en: "+ Add row and Edit now open a form that asks only for what that table needs. Edit and Delete sit at the end of each row.",
+          id: "+ Tambah baris dan Edit kini membuka formulir yang isinya sesuai tabelnya. Tombol Edit dan Hapus ada di ujung tiap baris.",
+        },
+      },
+      {
+        icon: "⇄",
+        title: { en: "Money you lent", id: "Piutang" },
+        text: {
+          en: "The Debt tab is now Debt/Lent. Record money you lent or paid for someone, see what each person still owes in Wealth System, and get a reminder when the promised date arrives.",
+          id: "Tab Utang kini menjadi Utang/Piutang. Catat uang yang kamu pinjamkan atau talangi, lihat sisa tiap orang di Sistem Kekayaan, dan dapatkan pengingat saat tanggal janjinya tiba.",
+        },
+      },
+      {
+        icon: "÷",
+        title: { en: "Debt and paylater counted apart", id: "Utang dan paylater dihitung terpisah" },
+        text: {
+          en: "This month's summary in General Journal now shows debts and paylater separately.",
+          id: "Ringkasan bulan ini di Jurnal Umum kini menampilkan utang dan paylater masing-masing.",
+        },
+      },
+      {
+        icon: "✓",
+        title: { en: "Income and expenses use cash accounts", id: "Pemasukan dan pengeluaran lewat pos kas" },
+        text: {
+          en: "Only Current Assets are offered now. If someone will not pay you back, record it under Debts / Receivables → Not repaid.",
+          id: "Yang ditawarkan kini hanya Aset Lancar. Kalau piutang tidak akan dibayar, catat di Utang/Piutang → Tidak dibayar.",
+        },
+      },
+      {
+        icon: "⏳",
+        title: { en: "Budget ideas from last month", id: "Saran anggaran dari bulan lalu" },
+        text: {
+          en: "In a new month, each budget row shows what you actually spent last month. Use that figure or set your own.",
+          id: "Di bulan baru, baris anggaran menampilkan aktual bulan lalu. Ikuti angkanya atau atur sendiri.",
+        },
+      },
+      {
+        icon: "🔢",
+        title: { en: "Fairer spending pace", id: "Kecepatan belanja lebih tepat" },
+        text: {
+          en: "The percentage only compares rows that have a budget. The new Spent vs budget card counts all money out, including spending without a budget.",
+          id: "Persennya hanya membandingkan baris yang punya anggaran. Kartu baru Uang keluar vs anggaran menghitung semuanya, termasuk belanja tanpa anggaran.",
+        },
+      },
+      {
+        icon: "≡",
+        title: { en: "Calculate in amount fields", id: "Hitung langsung di isian jumlah" },
+        text: {
+          en: "Type =5600+59500 in an amount field and it becomes 65100, like in Excel. On phones, use the + − × ÷ buttons below the field.",
+          id: "Ketik =5600+59500 di isian jumlah dan hasilnya jadi 65100, seperti di Excel. Di HP, pakai tombol + − × ÷ di bawah isian.",
+        },
+      },
+      {
+        icon: "☁",
+        title: { en: "Storage & Backup", id: "Penyimpanan & Pencadangan" },
+        text: {
+          en: "The Google Drive page is now Storage & Backup. Save, export and switch vault moved there from Settings. You can also rename a vault, move its folder, and switch vaults from a list. The Monetea logo opens the Main Menu. The Backup vault (.zip) button is gone: use Back up now, then Download in the backup list.",
+          id: "Halaman Google Drive kini bernama Penyimpanan & Pencadangan. Simpan, ekspor, dan ganti vault pindah ke sana dari Pengaturan. Di sana kamu juga bisa mengganti nama vault, memindahkan foldernya, dan berganti vault dari daftar. Logo Monetea membuka Menu Utama. Tombol Backup vault (.zip) dihapus: pakai Backup sekarang, lalu Unduh di daftar backup.",
+        },
+      },
+      {
+        icon: "↗",
+        title: { en: "Open the vault folder", id: "Buka folder vault" },
+        text: {
+          en: "The vault list shows the whole path, with a button to open the folder.",
+          id: "Daftar vault menampilkan lokasi secara utuh, lengkap dengan tombol untuk membuka foldernya.",
+        },
+      },
+      {
+        icon: "≡",
+        title: { en: "Asset mix opens up", id: "Komposisi aset bisa dibuka" },
+        text: {
+          en: "In Wealth System, click an asset group to see every item in it. The circle is bigger, and its numbers roll when they change.",
+          id: "Di Sistem Kekayaan, klik satu golongan aset untuk melihat semua posnya. Lingkarannya lebih besar, dan angkanya bergulir saat berganti.",
+        },
+      },
+      {
+        icon: "▭",
+        title: { en: "New bottom menu on phones", id: "Menu bawah baru di HP" },
+        text: {
+          en: "The open page now shows its name. Google Drive moved to the bottom menu, and Profile moved to the top right.",
+          id: "Halaman yang dibuka kini menampilkan namanya. Google Drive pindah ke menu bawah, dan Profil pindah ke kanan atas.",
+        },
+      },
+      {
+        icon: "▭",
+        title: { en: "Choices and details as pop-ups", id: "Pilihan dan rincian jadi pop-up" },
+        text: {
+          en: "On computers, choices and details open near the top of the page, growing out of the button you clicked. Notes also suggest what you wrote before.",
+          id: "Di komputer, pilihan dan rincian terbuka di dekat bagian atas halaman, tumbuh dari tombol yang diklik. Isian keterangan juga memberi saran dari catatan lama.",
+        },
+      },
+      {
+        icon: "✎",
+        title: { en: "Motion that explains", id: "Gerakan yang memberi tahu" },
+        text: {
+          en: "Every page now moves when you pick another month. Buttons merge into a loading line while they work, text rolls over when you switch language, and rows slide when you add or delete one. Reduce it all in Settings → Appearance → Animation.",
+          id: "Semua halaman kini bergerak saat bulan diganti. Tombol menyatu jadi garis loading saat bekerja, teks berganti perlahan saat bahasa diubah, dan baris bergeser saat ditambah atau dihapus. Semuanya bisa dikurangi di Pengaturan → Tampilan → Animasi.",
+        },
+      },
+      {
+        icon: "✓",
+        title: { en: "Smoother and more consistent", id: "Lebih halus dan seragam" },
+        text: {
+          en: "Cards, buttons and fields all have rounded corners, and table rows highlight smoothly. Choose how light and dark switch in Settings → Appearance. Shift + scroll moves wide tables again.",
+          id: "Kartu, tombol, dan kotak isian semuanya bersudut bulat, dan sorotan baris tabel lebih halus. Pilih animasi ganti terang-gelap di Pengaturan → Tampilan. Shift + scroll untuk menggeser tabel lebar berfungsi lagi.",
+        },
+      },
+    ],
+  },
+  {
     version: "2.12.0",
     date: "2026-12-25",
     items: [

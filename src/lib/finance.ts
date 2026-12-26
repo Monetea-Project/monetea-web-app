@@ -243,6 +243,8 @@ export type BalanceItem = {
   total?: number;
   installment?: number;
   paid?: number;
+  /** piutang: tanggal janji bayar ("" = dihapus) */
+  due?: string;
   removed?: boolean;
 };
 
@@ -265,6 +267,7 @@ export type Position = {
   current?: number;
   locked?: number;
   installment?: number;
+  due?: string;
   total: number;
   paid: number;
   totalFlow: number;
@@ -282,7 +285,9 @@ export function normalizeTxs(txs: FinanceTx[], liabPids: Set<string>): FinanceTx
 }
 
 /** Golongan aset (urutan tampil) — mengikuti sheet Wealth System pemilik; "Aset Tetap" digabung ke Tidak Lancar. */
-export const ASSET_GROUPS = ["current", "investment", "noncurrent", "productive", "personal"] as const;
+/** PIUTANG ("receivable") = uang yang dipinjamkan / ditalangi, satu pos per orang. Bukan kas (tidak ikut Sisa aman), tetap aset.
+ *  Pinjamkan = transfer kas → piutang · dibayar kembali = transfer piutang → kas · tidak dibayar = pengeluaran DARI pos piutang. */
+export const ASSET_GROUPS = ["current", "investment", "noncurrent", "productive", "personal", "receivable"] as const;
 /** Golongan kewajiban: utang/tunggakan · paylater & pinjaman daring · DANA TITIPAN (uang milik orang/lembaga lain yang dipegang
  *  di kas sendiri, mis. uang kas sekolah). Titipan BUKAN utang: tidak masuk ringkasan/ramalan/tagihan utang, tetapi tetap
  *  mengurangi kekayaan bersih dan "Sisa aman" (uangnya bukan milik Anda). Terima = transfer DARI pos titipan KE kas;
@@ -299,6 +304,7 @@ export const groupOf = (b: { kind: "asset" | "liability"; group?: BalanceGroup }
       ? "current"
       : "debt";
 /** Pos dana titipan? (lihat LIABILITY_GROUPS) */
+export const isReceivable = (b: { kind: "asset" | "liability"; group?: BalanceGroup }) => b.kind === "asset" && groupOf(b) === "receivable";
 export const isTrust = (b: { kind: "asset" | "liability"; group?: BalanceGroup }) => b.kind === "liability" && groupOf(b) === "trust";
 /**
  * PERBAIKAN DATA 2.5.2–2.5.4: validasi simpan lama membuang golongan "trust", jadi pos Dana titipan tersimpan tanpa golongan
@@ -327,7 +333,7 @@ export const usableOf = (p: { amount: number; locked?: number }) => Math.max(0, 
 const remaining = (total: number, paid: number) => Math.max(0, total - paid);
 
 type Work = Omit<Position, "opening" | "flow" | "adjust" | "totalFlow" | "paidFlow" | "group"> & { group?: BalanceGroup };
-const META = ["group", "name", "sub", "category", "purchase", "current", "locked", "installment"] as const;
+const META = ["group", "name", "sub", "category", "purchase", "current", "locked", "installment", "due"] as const;
 
 /**
  * Posisi akhir tiap bulan dari `fromYm` s.d. `toYm` ("YYYY-MM"), dihitung berantai mulai bulan catatan pertama.
@@ -516,10 +522,34 @@ export function balanceSheet(txs: FinanceTx[], year: number) {
  * Pemisah (titik/koma) yang diikuti 1–2 angka di AKHIR = desimal (dibuang, dibulatkan); pemisah lain = ribuan.
  */
 export function parseRupiah(s: string): number {
-  const t = s.replace(/[^\d.,]/g, "");
+  if (s.trim().startsWith("=")) return formula(s) ?? 0;
+  return Math.round(readNumber(s.replace(/[^\d.,]/g, "")));
+}
+function readNumber(t: string): number {
   const m = /^(.*)[.,](\d{1,2})$/.exec(t);
   const int = Number((m ? m[1] : t).replace(/[.,]/g, "") || 0);
-  return Math.round(m ? int + Number(`0.${m[2]}`) : int);
+  return m ? int + Number(`0.${m[2]}`) : int;
+}
+
+/** Hitungan ala Excel di isian jumlah: "=5600+59500" → 65100. Mengenal + - * / ( ) dan persen. Belum lengkap, salah tulis, atau hasil minus → null. */
+export function formula(s: string): number | null {
+  const src = s.trim().slice(1).replace(/\s/g, "").replace(/[×x]/gi, "*").replace(/[÷:]/g, "/").replace(/−/g, "-");
+  const tok = src.match(/[\d.,]+|[-+*/()%]/g) ?? [];
+  if (tok.join("") !== src) return null;
+  let i = 0;
+  const atom = (): number => {
+    const t = tok[i++];
+    if (t === "-") return -atom();
+    let v = NaN;
+    if (t === "(") { v = sum(); if (tok[i++] !== ")") return NaN; }
+    else if (t && /\d/.test(t)) v = /^0[.,]\d+$/.test(t) ? Number(t.replace(",", ".")) : readNumber(t); // 0,125 = desimal, 1.250 = ribuan
+    while (tok[i] === "%") { i++; v /= 100; }
+    return v;
+  };
+  const product = (): number => { let v = atom(); while (tok[i] === "*" || tok[i] === "/") v = tok[i++] === "*" ? v * atom() : v / atom(); return v; };
+  const sum = (): number => { let v = product(); while (tok[i] === "+" || tok[i] === "-") v = tok[i++] === "+" ? v + product() : v - product(); return v; };
+  const v = sum();
+  return i === tok.length && Number.isFinite(v) && v >= 0 ? Math.round(v) : null;
 }
 
 /** Baca bilangan desimal (kuantitas): koma atau titik = pemisah desimal ("1,5" → 1.5). Tak terbaca → NaN. */
@@ -659,6 +689,28 @@ export function allocateActuals(lines: BudgetLine[], txs: FinanceTx[], ym: strin
   const sorted = (m: Map<string, { category: string; amount: number }>) => [...m.values()].sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
   const unbudgetedBy = { in: sorted(unByKey.in), out: sorted(unByKey.out) };
   return { actual, unbudgeted, unbudgetedBy };
+}
+
+/** Saran angka anggaran bulan `ym` = aktual bulan sebelumnya, hanya untuk baris terbawa yang belum dikonfirmasi dan yang angkanya memang berbeda. */
+export function budgetSuggest(budget: BudgetLine[], txs: FinanceTx[], ym: string, dict: SpellEntry[] = []) {
+  const prev = shiftYm(ym, -1);
+  const { actual } = allocateActuals(budgetAt(budget, prev).lines, txs, prev, dict);
+  return new Map(budgetAt(budget, ym).lines.flatMap((l) => {
+    const a = actual.get(l.id) ?? 0;
+    return l.from && a > 0 && a !== l.qty * l.price ? [[l.id, a] as const] : [];
+  }));
+}
+
+/** Terpakai vs anggaran. Baris beranggaran 0 dipisah ke `extra`: kalau ikut dibagi, persennya melonjak padahal anggarannya tidak dilewati. */
+export function budgetUse(lines: BudgetLine[], actual: Map<string, number>) {
+  const r = { budget: 0, used: 0, extra: 0 };
+  for (const l of lines) {
+    const p = l.qty * l.price, a = actual.get(l.id) ?? 0;
+    r.budget += p;
+    if (p > 0) r.used += a;
+    else r.extra += a;
+  }
+  return r;
 }
 
 // ── TAGIHAN UTANG BERJADWAL (Cash Flow → "Debt payments") ──

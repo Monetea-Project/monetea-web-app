@@ -1,5 +1,5 @@
 import {
-  allocateActuals, budgetAt, cfBudgetTxs, cfType, isCashGroup, isPurchase, isTrust, monthOutlook, shiftYm, wealthSeries,
+  allocateActuals, budgetAt, cfBudgetTxs, cfType, isCashGroup, isPurchase, isReceivable, isTrust, monthOutlook, shiftYm, wealthSeries,
   type BalanceItem, type BudgetLine, type DebtDue, type FinanceTx, type OutlookBill, type Position, type SpellEntry,
 } from "./finance";
 
@@ -99,6 +99,16 @@ export function buildTips(x: TipInput): Tip[] {
     tips.push({
       id: `trust:${ym}`, level: "warn",
       text: L(`Money held for others (${money(o.trustHeld)}) is more than your cash (${money(o.cashOwn)}). ${money(o.trustHeld - o.cashOwn)} of it has been used for personal needs — set it aside again before it is due back.`, `Dana titipan (${money(o.trustHeld)}) lebih besar dari kas (${money(o.cashOwn)}). Sebanyak ${money(o.trustHeld - o.cashOwn)} sudah terpakai untuk keperluan pribadi — sisihkan lagi sebelum harus diserahkan.`),
+      action: { tab: "wealth" }, actionLabel: L("Open Wealth", "Buka Kekayaan"),
+    });
+  }
+
+  // 1c) PIUTANG yang tanggal janji bayarnya sudah tiba
+  for (const p of x.positions) {
+    if (!isReceivable(p) || !p.due || p.due > today || p.amount <= 0) continue;
+    tips.push({
+      id: `lent:${p.pid}:${p.due}`, level: "warn",
+      text: L(`${p.name} promised to pay you back by ${x.dayMonth(p.due)}. Still owed to you: ${money(p.amount)}.`, `${p.name} berjanji membayar paling lambat ${x.dayMonth(p.due)}. Sisa piutangmu ${money(p.amount)}.`),
       action: { tab: "wealth" }, actionLabel: L("Open Wealth", "Buka Kekayaan"),
     });
   }

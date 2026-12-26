@@ -336,7 +336,7 @@ export async function guardDevice(): Promise<SyncStatus | null> {
   if (!valid()) return null; // tanpa sesi Google status tidak bisa dicek: kunci yang sudah ada dibiarkan
   // Jangan kosongkan kunci sebelum hasil cek datang: simpan otomatis yang berjalan di sela-sela cek ini harus tetap ditolak.
   const st = await syncStatus();
-  lock.reason = st.state === "remote" || st.state === "conflict" ? "Drive punya data yang lebih baru. Tarik dulu lewat tab Google Drive (ikon awan) → Pull, baru ubah data." : "";
+  lock.reason = st.state === "remote" || st.state === "conflict" ? "Drive punya data yang lebih baru. Tarik dulu lewat tab Penyimpanan & Pencadangan (ikon awan) → Pull, baru ubah data." : "";
   return st;
 }
 

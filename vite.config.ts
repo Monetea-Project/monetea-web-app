@@ -52,7 +52,7 @@ const installable = (): Plugin => {
     // sesudah semua berkas tertulis: daftar yang disimpan untuk dipakai tanpa internet = kode, gaya, dan huruf Latin
     writeBundle({ dir }) {
       const out = dir ?? "dist-web";
-      const assets = readdirSync(join(out, "assets")).filter((f) => /\.(js|css)$/.test(f) || /^google-sans-latin-\d+-normal.*\.woff2$/.test(f));
+      const assets = readdirSync(join(out, "assets")).filter((f) => (/\.(js|css)$/.test(f) && !f.startsWith("export-worker-")) || /^(google-sans|playfair-display)-latin-\d+-normal.*\.woff2$/.test(f));
       const files = ["index.html", "manifest.webmanifest", "logo.svg", "favicon.ico", "logo-192.png", ...assets.map((f) => `assets/${f}`)];
       const template = readFileSync(new URL("./src/web/sw.js", import.meta.url), "utf8");
       const hash = createHash("sha256").update(template);
@@ -72,6 +72,6 @@ export default defineConfig(({ mode }) => ({
   define: { __APP_VERSION__: JSON.stringify(VERSION) },
   ...(mode === "web" ? { base: process.env.VITE_BASE ?? "/", build: { outDir: "dist-web", target: "es2022" } } : {}),
   resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { host: "localhost", port: 4110, strictPort: true, watch: { ignored: ["**/data/**"] } },
+  server: { host: "localhost", port: 4110, strictPort: true, watch: { ignored: ["**/data/**", "**/release/**"] } },
   preview: { host: "localhost", port: 4110, strictPort: true },
 }));

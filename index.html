@@ -86,6 +86,7 @@
           if (!((app.childElementCount && (skip || t >= min)) || t >= 8000)) return;
           clearInterval(timer);
           removeEventListener("keydown", onKey, true);
+          if (!dispatchEvent(new Event("splash-end", { cancelable: true }))) return; // diteruskan oleh animasi ganti tema (src/lib/theme.ts)
           el.classList.add("sp-out");
           setTimeout(() => el.remove(), 320);
         }, 50);

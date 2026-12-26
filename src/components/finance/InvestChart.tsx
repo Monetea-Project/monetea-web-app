@@ -15,7 +15,7 @@ export function RangePicker({ value, onChange }: { value: Range; onChange: (r: R
   return (
     <div role="group" aria-label={lang === "id" ? "Rentang" : "Range"} className="flex gap-1">
       {RANGES.map(([k, lab]) => (
-        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 max-md:py-2 ${value === k ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+        <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)} className={`rounded px-3 py-1 text-sm transition-colors duration-150 max-md:py-2 ${value === k ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
           {value === k && <TabMark group="invest-range" />}
           {lang === "id" ? lab.id : lab.en}
         </button>
@@ -103,11 +103,11 @@ export function InvestChart({ months, series, label, monthLabel, money, gap, zer
         {ticks.map((v) => (
           <g key={v}>
             <line x1={L} x2={w - R} y1={y(v)} y2={y(v)} stroke="currentColor" className="text-fog" />
-            <text x={L - 8} y={y(v) + 4} textAnchor="end" fontSize={11} className="fill-umber tabular-nums">{compact.format(v)}</text>
+            <text x={L - 8} y={y(v) + 4} textAnchor="end" fontSize={12} className="fill-umber tabular-nums">{compact.format(v)}</text>
           </g>
         ))}
         {months.map((m, i) => (n - 1 - i) % every === 0 && (
-          <text key={m} x={x(i)} y={H - 6} textAnchor={i === n - 1 ? "end" : "middle"} fontSize={11} className="fill-umber">{monthLabel(m)}</text>
+          <text key={m} x={x(i)} y={H - 6} textAnchor={i === n - 1 ? "end" : "middle"} fontSize={12} className="fill-umber">{monthLabel(m)}</text>
         ))}
         {gap && (
           <>

@@ -50,6 +50,8 @@ function useL() {
 }
 
 const card = "rounded-xl border border-fog";
+/** uang bertanda: +Rp / −Rp */
+const signer = (money: (n: number) => string) => (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${money(Math.abs(n))}`;
 const tone = (n: number) => (n > 0 ? "text-olive" : n < 0 ? "text-red-800" : "");
 
 export function InvestView(p: Props) {
@@ -107,7 +109,7 @@ function Empty({ onOpenWealth }: { onOpenWealth: () => void }) {
 
 function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: Props & { onAll: () => void }) {
   const { L, pctFmt, shareFmt } = useL();
-  const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${money(Math.abs(n))}`;
+  const signed = signer(money);
   const [pick, setPick] = useState<string>(""); // "" = seluruh portofolio
   const sel: InvestRow | undefined = r.rows.find((x) => x.pid === pick);
   const flow = sel ? sel.monthFlow : r.deposit - r.withdraw;
@@ -137,7 +139,7 @@ function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: P
           <p className="text-sm text-umber">{L({ en: "Portfolio value", id: "Nilai portofolio" })}</p>
         )}
         <div className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <p className="font-display text-3xl font-semibold tabular-nums"><Roll>{money(now.value)}</Roll></p>
+          <p className="font-display text-3xl font-bold tabular-nums"><Roll>{money(now.value)}</Roll></p>
           {share != null && (
             <p className="text-sm text-umber">
               {(sel ? L({ en: "{x} of the portfolio", id: "{x} dari portofolio" }) : L({ en: "{x} of net worth", id: "{x} dari kekayaan bersih" })).replace("{x}", shareFmt.format(share))}
@@ -200,7 +202,7 @@ function ValueChart({ points, money, monthLabel }: { points: InvestPoint[]; mone
           ]}
           foot={(i) => {
             const g = pts[i].value - pts[i].capital;
-            return <p className="mt-1.5 flex justify-between gap-2 border-t border-fog pt-1.5"><span className="text-umber">{L({ en: "Return", id: "Hasil" })}</span><span className={`font-semibold tabular-nums ${tone(g)}`}>{g > 0 ? "+" : g < 0 ? "−" : ""}{money(Math.abs(g))}</span></p>;
+            return <p className="mt-1.5 flex justify-between gap-2 border-t border-fog pt-1.5"><span className="text-umber">{L({ en: "Return", id: "Hasil" })}</span><span className={`font-semibold tabular-nums ${tone(g)}`}>{signer(money)(g)}</span></p>;
           }}
         />
       )}
@@ -251,7 +253,7 @@ function Activity({ r, pick, money, monthLabel, dateLabel, posName }: { r: Inves
           key={`${x.pid}-${h.ym}`}
           a={`${h.gain > 0 ? L({ en: "Value up", id: "Nilai naik" }) : L({ en: "Value down", id: "Nilai turun" })}${many ? ` · ${x.name || "—"}` : ""}`}
           b={monthLabel(h.ym)}
-          c={<span className={tone(h.gain)}>{h.gain > 0 ? "+" : "−"}{money(Math.abs(h.gain))}</span>}
+          c={<span className={tone(h.gain)}>{signer(money)(h.gain)}</span>}
           d={base > 0 ? pctFmt.format(h.gain / base) : undefined}
         />
       ));
@@ -261,7 +263,7 @@ function Activity({ r, pick, money, monthLabel, dateLabel, posName }: { r: Inves
       <CardHead title={L({ en: "Activity", id: "Aktivitas" })} />
       <div role="tablist" aria-label={L({ en: "Activity", id: "Aktivitas" })} className="grid grid-cols-2 border-b border-fog">
         {([["moves", { en: "Deposits & withdrawals", id: "Setor & cair" }], ["value", { en: "Value changes", id: "Perubahan nilai" }]] as const).map(([k, lab]) => (
-          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setFull(false); }} className={`relative -mb-px pb-2 pt-1 text-[13px] max-md:pt-2 ${tab === k ? "font-semibold text-ink" : "text-umber hover:text-ink"}`}>
+          <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => { setTab(k); setFull(false); }} className={`relative -mb-px pb-2 pt-1 text-sm max-md:pt-2 ${tab === k ? "font-semibold text-ink" : "text-umber hover:text-ink"}`}>
             {tab === k && <TabMark group="invest-activity" line />}
             {L(lab)}
           </button>
@@ -288,7 +290,7 @@ function Performance({ points, money, monthLabel }: { points: InvestPoint[]; mon
   const year = points.slice(-12);
   const avg = year.reduce((s, x) => s + x.gain, 0) / (year.length || 1);
   const won = year.filter((x) => x.gain > 0).length;
-  const sign = (n: number) => (n > 0 ? "+" : n < 0 ? "−" : "");
+  const signed = signer(money);
   return (
     <section className={`${card} p-5 max-md:p-4`}>
       <CardHead title={L({ en: "Monthly performance", id: "Kinerja bulanan" })} right={<span className="text-xs text-umber">{L({ en: "Month-end value", id: "Nilai akhir bulan" })}</span>} />
@@ -301,14 +303,14 @@ function Performance({ points, money, monthLabel }: { points: InvestPoint[]; mon
               a={monthLabel(x.ym)}
               b={x.flow ? `${x.flow > 0 ? L({ en: "deposit", id: "setor" }) : L({ en: "withdrawal", id: "cair" })} ${money(Math.abs(x.flow))}` : L({ en: "no deposits", id: "tanpa setoran" })}
               c={money(x.value)}
-              d={x.gain ? <span className={tone(x.gain)}>{sign(x.gain)}{money(Math.abs(x.gain))}{start > 0 && ` (${pctFmt.format(x.gain / start)})`}</span> : undefined}
+              d={x.gain ? <span className={tone(x.gain)}>{signed(x.gain)}{start > 0 && ` (${pctFmt.format(x.gain / start)})`}</span> : undefined}
             />
           );
         })}
       </ul>
       <p className="border-t border-fog pt-3 text-xs text-umber">
         {year.some((x) => x.gain)
-          ? L({ en: "Average return {x} a month, up in {a} of the last {b} months", id: "Rata-rata hasil {x} per bulan, untung di {a} dari {b} bulan terakhir" }).replace("{x}", `${sign(avg)}${money(Math.abs(avg))}`).replace("{a}", String(won)).replace("{b}", String(year.length))
+          ? L({ en: "Average return {x} a month, up in {a} of the last {b} months", id: "Rata-rata hasil {x} per bulan, untung di {a} dari {b} bulan terakhir" }).replace("{x}", signed(avg)).replace("{a}", String(won)).replace("{b}", String(year.length))
           : L({ en: "No return recorded in the last {b} months", id: "Belum ada hasil yang tercatat dalam {b} bulan terakhir" }).replace("{b}", String(year.length))}
       </p>
     </section>
@@ -361,7 +363,7 @@ type SortKey = "name" | "category" | "capital" | "value" | "gain" | "month" | "s
 
 function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWealth }: Props) {
   const { L, pctFmt, shareFmt } = useL();
-  const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${money(Math.abs(n))}`;
+  const signed = signer(money);
   // HP: tiap baris jadi kartu, judul kolom ditulis di depan angkanya
   const td = "px-3 py-2.5";
   const num = `${td} text-right tabular-nums max-md:flex max-md:items-baseline max-md:justify-between max-md:gap-3 max-md:border-0 max-md:px-0 max-md:py-1 before:text-xs before:font-normal before:text-umber before:content-[attr(data-label)] md:before:hidden`;
@@ -419,7 +421,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
         {cats.length > 1 && (
           <div role="group" aria-label={L({ en: "Type", id: "Jenis" })} className="flex flex-wrap gap-1">
             {["", ...cats].map((c) => (
-              <button key={c || "all"} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 max-md:py-2 ${cat === c ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
+              <button key={c || "all"} type="button" aria-pressed={cat === c} onClick={() => setCat(c)} className={`rounded px-3 py-1 text-sm transition-colors duration-150 max-md:py-2 ${cat === c ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}>
                 {cat === c && <TabMark group="invest-cat" />}
                 {c === "—" ? L({ en: "No type", id: "Tanpa jenis" }) : c || L({ en: "All types", id: "Semua jenis" })}
               </button>
@@ -534,7 +536,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
 /** Rincian satu pos (baris tabel dibuka): riwayat per bulan + setoran/pencairan dari transaksi. */
 function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWealth, onClose }: { x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
   const { L, pctFmt } = useL();
-  const signed = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${money(Math.abs(n))}`;
+  const signed = signer(money);
   const hist = [...x.history].reverse().slice(0, 12);
   const moves = r.moves.filter((m) => m.pid === x.pid).slice(0, 12);
   const deposits = r.moves.filter((m) => m.pid === x.pid).reduce((s, m) => s + (m.dir === "in" ? m.amount : -m.amount), 0);
@@ -555,7 +557,7 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2">
         <div className="min-w-0">
           <p className={title}>{L({ en: "Month by month", id: "Riwayat per bulan" })}</p>
-          <ScrollX><table className="w-full whitespace-nowrap text-[13px] tabular-nums">
+          <ScrollX><table className="w-full whitespace-nowrap text-sm tabular-nums">
             <thead>
               <tr className="text-left text-xs">
                 <th className={c}>{L({ en: "Month", id: "Bulan" })}</th>
@@ -586,7 +588,7 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
         <div className="grid min-w-0 gap-4">
           <div>
             <p className={title}>{L({ en: "Summary", id: "Ringkasan" })}</p>
-            <table className="w-full table-fixed text-[13px] tabular-nums">
+            <table className="w-full table-fixed text-sm tabular-nums">
               <tbody>
                 {[stats.slice(0, 2), stats.slice(2)].map((pair, i) => (
                   <tr key={i}>
@@ -604,7 +606,7 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
 
           <div>
             <p className={title}>{L({ en: "Deposits & withdrawals", id: "Setoran & pencairan" })}</p>
-            <table className="w-full text-[13px] tabular-nums">
+            <table className="w-full text-sm tabular-nums">
               <thead>
                 <tr className="text-left text-xs">
                   <th className={`${c} w-24`}>{L({ en: "Date", id: "Tanggal" })}</th>

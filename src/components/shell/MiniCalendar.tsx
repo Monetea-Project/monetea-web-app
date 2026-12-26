@@ -44,7 +44,7 @@ export function MiniCalendar({
           <button type="button" className={nav} aria-label={labels.prevYear} title={labels.prevYear} onClick={() => shift(-12)}><LineIcon name="left2" /></button>
           <button type="button" className={nav} aria-label={labels.prevMonth} title={labels.prevMonth} onClick={() => shift(-1)}><LineIcon name="left" /></button>
         </div>
-        <span className={`${big ? "text-base" : "text-[13px]"} font-semibold capitalize`}>{title}</span>
+        <span className={`${big ? "text-base" : "text-sm"} font-semibold capitalize`}>{title}</span>
         <div className="flex">
           <button type="button" className={nav} aria-label={labels.nextMonth} title={labels.nextMonth} onClick={() => shift(1)}><LineIcon name="right" /></button>
           <button type="button" className={nav} aria-label={labels.nextYear} title={labels.nextYear} onClick={() => shift(12)}><LineIcon name="right2" /></button>

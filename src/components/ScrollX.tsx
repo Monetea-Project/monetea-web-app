@@ -10,6 +10,7 @@ export function ScrollX({ className = "", children }: { className?: string; chil
     const draw = () => {
       const { clientWidth: w, scrollWidth: all, scrollLeft: x } = el;
       track.style.display = all > w + 1 ? "" : "none";
+      el.toggleAttribute("data-cut", all > w + 1);
       thumb.style.width = `${(w / all) * 100}%`;
       thumb.style.transform = `translateX(${(x / w) * 100}%)`;
     };

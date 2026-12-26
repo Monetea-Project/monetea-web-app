@@ -1,11 +1,14 @@
+import { trapTab } from "@/lib/trap-tab";
 import { Select } from "@/components/Picker";
 import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
-import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { arrowPick, Segmented } from "@/components/Segmented";
+import { bead } from "@/lib/stagger";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { DICT, LANG_NAMES, UI_LANGS, type Lang } from "@/lib/i18n";
 import { useDebtMode } from "@/lib/debt-mode";
-import { useDim, useTheme } from "@/lib/theme";
+import { THEME_FX, UI_STYLES, useAurora, useDim, useTheme, useThemeFx, useThemePref, useUi, type UiStyle } from "@/lib/theme";
 import { useCatPrefs } from "@/lib/cat-prefs";
 import { ACCENTS, useAccent } from "@/lib/accent";
 import { CHART_GRAINS, useChartGrain, useChartShade, useChartStyle, type ChartStyle } from "@/lib/chart-style";
@@ -33,16 +36,26 @@ const UI = {
   language: { en: "Language", id: "Bahasa" },
   categories: { en: "Categories", id: "Kategori" },
   calc: { en: "Calculation", id: "Perhitungan" },
-  storage: { en: "Storage", id: "Penyimpanan" },
   about: { en: "About & updates", id: "Tentang & pembaruan" },
   // baris
   nick: { en: "Nickname", id: "Nama panggilan" },
   nickDesc: { en: "Used to greet you on the Dashboard. Leave empty for a greeting without a name. Saved with this vault.", id: "Dipakai untuk menyapamu di Dasbor. Kosongkan untuk sapaan tanpa nama. Tersimpan bersama vault ini." },
   nickPh: { en: "e.g. Hans", id: "mis. Hans" },
   theme: { en: "Theme", id: "Tema" },
-  themeDesc: { en: "Light or dark interface", id: "Antarmuka terang atau gelap" },
+  themeDesc: { en: "Auto is light from 6 am to 6 pm and dark at night", id: "Otomatis: terang jam 06.00–18.00, gelap di malam hari" },
+  themeAuto: { en: "Auto", id: "Otomatis" },
+  themeFx: { en: "Theme transition", id: "Animasi ganti tema" },
+  themeFxDesc: { en: "Plays when you switch between light and dark", id: "Tampil saat berganti terang atau gelap" },
+  swipe: { en: "Smooth", id: "Halus" },
+  radial: { en: "Radial", id: "Radial" },
   light: { en: "Light", id: "Terang" },
   dark: { en: "Dark", id: "Gelap" },
+  ui: { en: "Interface style", id: "Gaya tampilan" },
+  uiDesc: { en: "Solid or glass cards and windows, with or without moving colours behind them", id: "Kartu dan jendela padat atau kaca, dengan atau tanpa warna bergerak di latar" },
+  aurora: { en: "Aurora strength", id: "Kepekatan aurora" },
+  auroraDesc: { en: "Moving colours behind the pages, following the accent colour", id: "Warna bergerak di latar, mengikuti warna aksen" },
+  auroraMin: { en: "Soft", id: "Tipis" },
+  auroraMax: { en: "Strong", id: "Pekat" },
   dim: { en: "Darkness", id: "Kegelapan" },
   dimDesc: { en: "Dims the background. Saved separately for Light and Dark.", id: "Meredupkan latar. Tersimpan terpisah untuk Terang dan Gelap." },
   dimLight: { en: "Bright", id: "Terang" },
@@ -50,7 +63,7 @@ const UI = {
   dimDark: { en: "Dark grey", id: "Abu gelap" },
   dimDarkMax: { en: "Pure black", id: "Hitam pekat" },
   accent: { en: "Accent colour", id: "Warna aksen" },
-  accentDesc: { en: "For buttons, tabs and highlights", id: "Untuk tombol, tab, dan sorotan" },
+  accentDesc: { en: "For buttons, tabs, highlights and the aurora", id: "Untuk tombol, tab, sorotan, dan aurora" },
   sat: { en: "Up / down colours", id: "Warna naik / turun" },
   satDesc: { en: "Green and red in charts and numbers", id: "Hijau dan merah di grafik dan angka" },
   soft: { en: "Soft", id: "Lembut" },
@@ -93,10 +106,8 @@ const UI = {
   devBuild: { en: "Updates are only checked in the installed app", id: "Pembaruan hanya dicek di aplikasi yang terpasang" },
 } satisfies Record<string, Record<Lang, string>>;
 
-export type SectionId = "profile" | "appearance" | "chart" | "language" | "categories" | "calc" | "storage" | "about";
-const SECTIONS: SectionId[] = ["profile", "appearance", "chart", "language", "categories", "calc", "storage", "about"];
-/** satu tindakan di bagian Penyimpanan (simpan, ekspor, backup, ganti vault, …) */
-export type StorageItem = { label: string; hint?: string; onClick: () => void; disabled?: boolean };
+export type SectionId = "profile" | "appearance" | "chart" | "language" | "categories" | "calc" | "about";
+const SECTIONS: SectionId[] = ["profile", "appearance", "chart", "language", "categories", "calc", "about"];
 /** bagian terakhir yang dibuka diingat selama app berjalan */
 let lastSection: SectionId = "appearance";
 
@@ -107,7 +118,6 @@ const ICON: Record<SectionId, ReactNode> = {
   language: <><circle cx="12" cy="12" r="8.5" /><path d="M3.5 12h17M12 3.5c2.5 2.6 2.5 14.4 0 17M12 3.5c-2.5 2.6-2.5 14.4 0 17" /></>,
   categories: <><path d="M4 4h7l9 9-7 7-9-9Z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" /></>,
   about: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="0.9" fill="currentColor" /></>,
-  storage: <><ellipse cx="12" cy="6" rx="7.5" ry="2.8" /><path d="M4.5 6v12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8V6M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8" /></>,
   calc: <><rect x="5" y="3.5" width="14" height="17" rx="1.5" /><path d="M8 7.5h8M8.5 12h1M11.5 12h1M14.5 12h1M8.5 15.5h1M11.5 15.5h1M14.5 15.5h1" /></>,
 };
 const Icon = ({ id }: { id: SectionId }) => (
@@ -124,33 +134,6 @@ function Row({ title, desc, children, htmlFor, full }: { title: string; desc?: R
         {desc && <p className="mt-0.5 text-xs text-umber">{desc}</p>}
       </div>
       {children && <div className={`max-w-full shrink-0 ${full === "always" ? "w-full" : full === "phone" ? "max-md:w-full" : ""}`}>{children}</div>}
-    </div>
-  );
-}
-
-/** Tombol panah di dalam radiogroup: pindah ke pilihan sebelum/sesudahnya (berputar) dan langsung memilihnya. */
-function arrowPick(e: KeyboardEvent<HTMLElement>) {
-  const step = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 0;
-  if (!step) return;
-  const all = [...e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')];
-  const next = all[(all.indexOf(document.activeElement as HTMLElement) + step + all.length) % all.length];
-  e.preventDefault();
-  next.focus();
-  next.click();
-}
-
-/** Pilihan tunggal berjajar. Yang aktif = satu tingkat lebih terang + garis tipis (warna aksen disimpan untuk slider & sakelar). */
-function Segmented<V extends string>({ label, value, options, onChange }: { label: string; value: V; options: { value: V; label: string; icon?: ReactNode }[]; onChange: (v: V) => void }) {
-  return (
-    <div className="flex w-fit max-w-full gap-1 rounded-lg border border-fog p-1" role="radiogroup" aria-label={label} onKeyDown={arrowPick}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <button key={o.value} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => onChange(o.value)} className={`inline-flex items-center gap-2 rounded px-3 py-1.5 text-sm transition-colors duration-150 ${on ? "bg-hover font-medium text-ink ring-1 ring-inset ring-umber/40" : "text-umber hover:text-ink"}`}>
-            {o.icon}{o.label}
-          </button>
-        );
-      })}
     </div>
   );
 }
@@ -189,6 +172,19 @@ function UpdateCheck({ t }: { t: (k: keyof typeof UI) => string }) {
       </button>
       <p role="status" aria-live="polite" className={`max-w-64 text-xs sm:text-right ${res?.kind === "failed" ? "text-red-800" : "text-umber"}`}>{msg}</p>
     </div>
+  );
+}
+
+const UI_NAME: Record<UiStyle, string> = { flat: "Flat", "flat-aurora": "Flat + Aurora", glass: "Glassmorphism", "glass-aurora": "Glassmorphism + Aurora" };
+/** Pratinjau mini gaya tampilan: kartu di atas garis; kartu kaca membuat garis di baliknya terbayang. */
+function UiPreview({ kind }: { kind: UiStyle }) {
+  const glass = kind.startsWith("glass");
+  return (
+    <span aria-hidden className="relative block h-14 w-full overflow-hidden rounded border border-fog bg-paper" style={kind.endsWith("aurora") ? { backgroundImage: "linear-gradient(120deg, color-mix(in srgb, var(--aurora-1) 45%, transparent), color-mix(in srgb, var(--aurora-2) 45%, transparent), color-mix(in srgb, var(--aurora-3) 45%, transparent))" } : undefined}>
+      <span className="absolute inset-x-0 top-4 h-1.5 bg-umber/60" />
+      <span className="absolute inset-x-0 top-8 h-1.5 bg-umber/60" />
+      <span className={`absolute inset-y-2 left-1/4 right-1/4 rounded-md border border-fog ${glass ? "" : "bg-chrome-2"}`} style={glass ? { backgroundColor: "color-mix(in srgb, var(--color-chrome-2) 45%, transparent)", backdropFilter: "blur(3px)" } : undefined} />
+    </span>
   );
 }
 
@@ -236,10 +232,14 @@ function ChartPreview({ kind }: { kind: ChartStyle }) {
   );
 }
 
-export function SettingsDialog({ onClose, section: initial, storage }: { onClose: () => void; section?: SectionId; storage: StorageItem[] }) {
-  const { lang, setLang } = useLang();
+export function SettingsDialog({ onClose, section: initial }: { onClose: () => void; section?: SectionId }) {
+  const { lang, picked, setLang } = useLang();
   const t = (k: keyof typeof UI) => UI[k][lang];
-  const [theme, setTheme] = useTheme();
+  const [theme] = useTheme();
+  const [themePref, setThemePref] = useThemePref();
+  const [themeFx, setThemeFx] = useThemeFx();
+  const [ui, setUi] = useUi();
+  const [aurora, setAurora] = useAurora();
   const [dim, setDim] = useDim(theme);
   const catPrefs = useCatPrefs();
   const [accent, setAccent] = useAccent();
@@ -254,6 +254,14 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
   const [section, setSectionState] = useState<SectionId>(() => (initial && SECTIONS.includes(initial) ? (lastSection = initial) : lastSection));
   const setSection = (s: SectionId) => { lastSection = s; setSectionState(s); };
   const [q, setQ] = useState("");
+  const setList = useRef<HTMLDivElement>(null);
+  const markAt = useRef(section);
+  useLayoutEffect(() => {
+    const list = setList.current;
+    if (markAt.current !== section && list) bead(list.querySelectorAll<HTMLElement>(".set-goo > i"), list.querySelector("[aria-current]"));
+    markAt.current = section;
+  }, [section]);
+
   // HP: halaman penuh bertingkat ala Facebook (daftar bagian → isi bagian), bukan pop-up
   const [mobile, setMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 767px)").matches);
   useEffect(() => {
@@ -268,15 +276,7 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
   useEffect(() => {
     const key = (e: globalThis.KeyboardEvent) => {
       if (e.key === "Escape") { onClose(); return; }
-      // fokus TERKUNCI di dalam pop-up: Tab di elemen terakhir → kembali ke pertama (Shift+Tab sebaliknya)
-      if (e.key !== "Tab" || !boxRef.current) return;
-      const els = [...boxRef.current.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
-        .filter((el) => !el.hasAttribute("disabled") && el.tabIndex >= 0 && el.offsetParent !== null);
-      if (!els.length) return;
-      const first = els[0], last = els[els.length - 1];
-      const at = document.activeElement;
-      if (e.shiftKey && (at === first || !boxRef.current.contains(at))) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (at === last || !boxRef.current.contains(at))) { e.preventDefault(); first.focus(); }
+      trapTab(e, boxRef.current);
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -294,18 +294,48 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
       section: "profile", key: "nick", find: `${t("nick")} ${t("nickDesc")} nama name nickname panggilan sapaan greeting profil profile`,
       node: (
         <Row title={t("nick")} desc={t("nickDesc")} htmlFor="s-nick">
-          <input id="s-nick" className="field !w-full !max-w-56 !py-1.5" maxLength={40} placeholder={t("nickPh")} value={nick} onChange={(e) => setNick(e.target.value)} autoComplete="nickname" />
+          <input id="s-nick" className="field !w-full !max-w-56 !py-1.5" maxLength={40} placeholder={t("nickPh")} value={nick} onChange={(e) => setNick(e.target.value)} />
         </Row>
       ),
     },
     {
-      section: "appearance", key: "theme", find: `${t("theme")} ${t("themeDesc")} ${t("light")} ${t("dark")} theme`,
+      section: "appearance", key: "theme", find: `${t("theme")} ${t("themeDesc")} ${t("light")} ${t("dark")} ${t("themeAuto")} theme jam siang malam`,
       node: (
         <Row title={t("theme")} desc={t("themeDesc")}>
-          <Segmented label={t("theme")} value={theme} onChange={setTheme} options={[
+          <Segmented label={t("theme")} value={themePref} onChange={setThemePref} options={[
             { value: "light", label: t("light"), icon: <LineIcon name="sun" size={16} stroke={1.5} /> },
             { value: "dark", label: t("dark"), icon: <LineIcon name="moon" size={16} stroke={1.5} /> },
+            { value: "auto", label: t("themeAuto"), icon: <LineIcon name="clock" size={16} stroke={1.5} /> },
           ]} />
+        </Row>
+      ),
+    },
+    {
+      section: "appearance", key: "ui", find: `${t("ui")} ${t("uiDesc")} ${Object.values(UI_NAME).join(" ")} kaca glass aurora datar`,
+      node: (
+        <Row title={t("ui")} desc={t("uiDesc")} full="always">
+          <div className="grid grid-cols-2 gap-2 md:grid-cols-4 md:gap-3" role="radiogroup" aria-label={t("ui")} onKeyDown={arrowPick}>
+            {UI_STYLES.map((k) => {
+              const on = ui === k;
+              return (
+                <button key={k} type="button" role="radio" aria-checked={on} tabIndex={on ? 0 : -1} onClick={() => setUi(k)} className={`flex flex-col gap-2 rounded-lg border p-2 text-left transition-colors duration-150 ${on ? "border-brass bg-hover ring-1 ring-brass" : "border-fog hover:bg-hover"}`}>
+                  <UiPreview kind={k} />
+                  <span className="flex flex-1 items-start justify-between gap-2 text-xs font-medium">
+                    {UI_NAME[k]}
+                    <span aria-hidden className={`grid size-4 shrink-0 place-items-center rounded-full border text-[10px] ${on ? "border-brass bg-brass text-on-brass" : "border-fog"}`}>{on && <LineIcon name="check" stroke={2.6} />}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </Row>
+      ),
+    },
+    {
+      section: "appearance", key: "themeFx", find: `${t("themeFx")} ${t("themeFxDesc")} ${THEME_FX.map((f) => t(f)).join(" ")} transisi matahari bulan`,
+      node: (
+        <Row title={t("themeFx")} desc={t("themeFxDesc")}>
+          <Segmented label={t("themeFx")} value={themeFx} onChange={setThemeFx} options={THEME_FX.map((f) => ({ value: f, label: t(f) }))} />
         </Row>
       ),
     },
@@ -324,6 +354,18 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
         </Row>
       ),
     },
+    ...(ui.endsWith("aurora") ? [{
+      section: "appearance" as const, key: "aurora", find: `${t("aurora")} ${t("auroraDesc")} background latar glass`,
+      node: (
+        <Row title={t("aurora")} desc={t("auroraDesc")} htmlFor="s-aurora" full="phone">
+          <div className="grid grid-cols-[minmax(0,1fr)_2.25rem] items-center gap-x-3 gap-y-1 md:w-60">
+            <input id="s-aurora" type="range" min={5} max={100} step={5} value={aurora} onChange={(e) => setAurora(Number(e.target.value))} className="range" style={{ "--v": `${((aurora - 5) / 95) * 100}%` } as CSSProperties} aria-valuetext={`${aurora}%`} />
+            <span className="text-right text-xs tabular-nums text-umber">{aurora}%</span>
+            <div className="flex justify-between text-xs text-umber"><span>{t("auroraMin")}</span><span>{t("auroraMax")}</span></div>
+          </div>
+        </Row>
+      ),
+    }] : []),
     {
       section: "appearance", key: "accent", find: `${t("accent")} ${t("accentDesc")} ${ACCENTS.map((a) => a.name[lang]).join(" ")}`,
       node: (
@@ -431,7 +473,7 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
       section: "language", key: "lang", find: `${t("lang")} ${t("langDesc")} language bahasa ${UI_LANGS.map((l) => LANG_NAMES[l]).join(" ")}`,
       node: (
         <Row title={t("lang")} desc={t("langDesc")} htmlFor="s-lang">
-          <Select id="s-lang" className="field !w-auto !py-1.5 pr-8" value={lang} onChange={(e) => setLang(e.target.value as Lang)}>
+          <Select id="s-lang" className="field !w-auto !py-1.5 pr-8" value={picked} onChange={(e) => setLang(e.target.value as Lang)}>
             {UI_LANGS.map((l) => <option key={l} value={l}>{LANG_NAMES[l]}</option>)}
           </Select>
         </Row>
@@ -466,16 +508,6 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
         </Row>
       ),
     },
-    ...storage.map((it) => ({
-      section: "storage" as const, key: it.label, find: `${it.label} simpan save ekspor export cadangkan backup vault file berkas`,
-      node: (
-        <button type="button" onClick={it.onClick} disabled={it.disabled} className="flex w-full items-center gap-3 border-b border-fog py-3.5 text-left text-sm font-medium last:border-b-0 enabled:hover:text-link disabled:opacity-40">
-          <span className="min-w-0 flex-1">{it.label}</span>
-          {it.hint && <span className={`text-xs font-normal text-umber ${/^Ctrl/.test(it.hint) ? "max-md:hidden" : ""}`}>{it.hint}</span>}
-          <span aria-hidden className="text-umber"><LineIcon name="right" /></span>
-        </button>
-      ),
-    })),
     {
       section: "about", key: "version", find: `${t("version")} ${t("check")} versi version update pembaruan perbarui tentang about`,
       node: (
@@ -549,7 +581,7 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        className="flex h-[min(40rem,88dvh)] w-[min(62rem,100%)] flex-col overflow-hidden rounded-lg border border-fog bg-chrome-2 text-ink shadow-2xl outline-none"
+        className="flex h-[min(40rem,88dvh)] w-[min(62rem,100%)] flex-col overflow-hidden rounded-2xl border border-fog bg-chrome-2 text-ink shadow-2xl outline-none"
       >
         <header className="flex h-12 shrink-0 items-center justify-between border-b border-fog px-4">
           <h2 id="settings-title" className="text-sm font-semibold">{t("title")}</h2>
@@ -570,6 +602,8 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
                 className="min-w-0 flex-1 bg-transparent text-sm text-ink outline-none placeholder:text-umber"
               />
             </label>
+            <div ref={setList} className="set-list" style={{ "--i": SECTIONS.indexOf(section) } as CSSProperties}>
+            {!needle && <span aria-hidden className="set-goo"><i /><i /><i /></span>}
             {SECTIONS.map((s) => {
               const on = needle ? hitSections.has(s) : section === s;
               const dimmed = !!needle && !hitSections.has(s);
@@ -580,13 +614,14 @@ export function SettingsDialog({ onClose, section: initial, storage }: { onClose
                   data-section={s}
                   aria-current={!needle && section === s ? "page" : undefined}
                   onClick={() => { setQ(""); setSection(s); }}
-                  className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-sm transition-colors duration-150 ${on ? "bg-hover font-medium text-ink" : "text-umber hover:bg-hover hover:text-ink"} ${dimmed ? "opacity-50" : ""}`}
+                  className={`flex shrink-0 items-center gap-2.5 whitespace-nowrap rounded-lg px-2.5 py-2 text-left text-sm ${on ? (needle ? "bg-hover font-medium text-ink" : "font-medium text-on-brass") : "text-umber hover:bg-hover hover:text-ink"} ${dimmed ? "opacity-50" : ""}`}
                 >
                   <Icon id={s} />
                   {UI[s][lang]}
                 </button>
               );
             })}
+            </div>
           </nav>
 
           {/* kanan: isi bagian (atau hasil pencarian dari semua bagian) */}

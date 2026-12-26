@@ -9,7 +9,7 @@ import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
 import { debtCostYear, debtForecast, monthDebtBills } from "../src/lib/finance-debt.ts";
 import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
-import { type Position, allocateActuals, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
+import { type Position, formula, parseRupiah, allocateActuals, budgetConfirm, budgetPatch, budgetSuggest, budgetUse, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
 
 // Uji 0–12 menguji cara hitung LAMA ("buy" = utang dihitung saat belanja). Cara "pay" (saat bayar) diuji di Uji 13.
 configureDebt("buy", [], new Set());
@@ -580,6 +580,32 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   eq("Buku besar: lebih bayar dipotong ke sisa 0 lewat baris selisih", [overL.lines.at(-1)!.kind, overL.lines.at(-1)!.balance, overL.end], ["rest", 0, 0]);
 }
 
+// ── Uji PIUTANG: aset di luar kas, bukan pengeluaran/pemasukan ──
+{
+  configureDebt("pay", [], new Set());
+  const budi: BalanceItem = { id: "bud", pid: "bud", ym: "2026-11", kind: "asset", group: "receivable", name: "Budi", sub: "", category: "", amount: 0, due: "2026-11-20" };
+  const b0: Books = { ...start(), balances: [...start().balances, budi] };
+  const tx = (id: string, type: "transfer" | "out", from: string, to: string | undefined, amount: number): FinanceTx => ({ id, date: "2026-11-05", type, from, to, category: "Piutang", amount, note: "" });
+  const b1: Books = { ...b0, txs: [...b0.txs, tx("p1", "transfer", "bca", "bud", 500_000)] };
+  const b2: Books = { ...b1, txs: [...b1.txs, tx("p2", "transfer", "bud", "bca", 200_000)] };
+  const b3: Books = { ...b2, txs: [...b2.txs, tx("p3", "out", "bud", undefined, 300_000)] };
+  const [s0, s1, s2, s3] = [b0, b1, b2, b3].map((b) => snap(b, "2026-11"));
+  const posOf = (b: Books, m = "2026-11") => wealthSeries(b.balances, b.txs, "2026-11", m).get(m)!;
+  const left = (b: Books) => posOf(b).find((p) => p.pid === "bud")!.amount;
+  const safe = (b: Books) => monthOutlook({ ym: "2026-11", today: "2026-11-12", txs: [], dues: [], lines: [], actual: new Map(), positions: posOf(b) }).safe;
+  eq("Pinjamkan: kas −500 rb, piutang 500 rb, kekayaan & pengeluaran tetap, sisa aman −500 rb", [s1.cash.bca - s0.cash.bca, left(b1), s1.nw - s0.nw, s1.expense - s0.expense, safe(b1) - safe(b0)], [-500_000, 500_000, 0, 0, -500_000]);
+  eq("Dibayar sebagian: kas +200 rb, sisa 300 rb, bukan pemasukan", [s2.cash.bca - s1.cash.bca, left(b2), s2.nw - s1.nw, incomeOf(b2.txs.at(-1)!)], [200_000, 300_000, 0, 0]);
+  eq("Tidak jadi dibayar: kas tetap, sisa 0, jadi pengeluaran", [s3.cash.bca - s2.cash.bca, left(b3), s3.nw - s2.nw, s3.expense - s2.expense], [0, 0, -300_000, 300_000]);
+  eq("Janji bayar terbawa ke bulan berikutnya", posOf(b2, "2026-12").find((p) => p.pid === "bud")!.due, "2026-11-20");
+  const saved = (due: unknown) => (cleanFinance({ transactions: [], budget: [], balances: [{ ...budi, due }] } as never) as unknown as { balances: BalanceItem[] }).balances[0];
+  eq("Simpan: golongan & janji bayar tetap, tanggal rusak dibuang", [saved("2026-11-20").group, saved("2026-11-20").due, saved("").due, saved("besok").due], ["receivable", "2026-11-20", "", undefined]);
+  const lent = (b: Books, today: string) => buildTips({ lang: "id", today, txs: [], dues: [], budget: [], dict: [], positions: posOf(b), money: (n) => `Rp${n}`, dayMonth: (d) => d.slice(8), monthName: (m) => m, billName: (x) => x.pid ?? "?" }).some((t) => t.id.startsWith("lent:"));
+  eq("Saran: muncul mulai tanggal janji, hilang bila lunas", [lent(b2, "2026-11-19"), lent(b2, "2026-11-20"), lent(b3, "2026-11-25")], [false, true, false]);
+  // menalangi pakai paylater: belanja dengan utang yang asetnya di golongan Piutang
+  const pl = must(addPurchase(start(), { ...laptop("productive"), id: "tiket", note: "Tiket Budi", assetGroup: "receivable" }, newId));
+  eq("Talangi pakai paylater: masuk Piutang, bukan pengeluaran", [posOf(pl).filter((p) => p.group === "receivable").map((p) => p.amount), snap(pl, "2026-11").expense - snap(start(), "2026-11").expense], [[3_000_000], 0]);
+}
+
 // ── Uji DANA TITIPAN (mis. uang sekolah di rekening sendiri): kewajiban "trust", bukan utang, bukan pemasukan/pengeluaran ──
 {
   configureDebt("pay", [], new Set()); // cara "pay": titipan tetap bukan pengeluaran karena dicatat sebagai transfer
@@ -664,6 +690,34 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   }
   configureDebt("buy", [], new Set());
 }
+
+// ── kecepatan belanja: baris tanpa anggaran tidak ikut dibagi ──
+{
+  const l = (id: string, price: number) => ({ id, pid: id, ym: "2026-12", section: "variable" as const, item: id, sub: "", qty: 1, price });
+  eq("Terpakai vs anggaran: belanja tanpa anggaran dipisah", budgetUse([l("makan", 198_000), l("hobi", 0)], new Map([["makan", 279_100], ["hobi", 1_106_663]])), { budget: 198_000, used: 279_100, extra: 1_106_663 });
+  eq("Terpakai vs anggaran: tanpa anggaran sama sekali", budgetUse([l("hobi", 0)], new Map([["hobi", 5]])), { budget: 0, used: 0, extra: 5 });
+}
+
+// ── saran anggaran bulan baru dari aktual bulan lalu ──
+{
+  const l = (id: string, price: number) => ({ id, key: id, ym: "2026-12", section: "discretionary" as const, item: id, sub: "", qty: 1, price });
+  const b = [l("hobi", 0), l("kopi", 50_000), l("buku", 70_000)];
+  const tx = (category: string, amount: number, date = "2026-12-20"): FinanceTx => ({ id: category + date, date, type: "out", category, amount, note: "" });
+  const txs = [tx("hobi", 1_106_663), tx("kopi", 50_000), tx("hobi", 9, "2027-01-02")];
+  const got = (x: typeof b, ym = "2027-01") => Object.fromEntries(budgetSuggest(x, txs, ym));
+  eq("Saran anggaran: hanya yang angkanya beda dari bulan lalu", got(b), { hobi: 1_106_663 });
+  eq("Saran anggaran: tidak ada di bulan baris itu dibuat", got(b, "2026-12"), {});
+  eq("Saran anggaran: hilang setelah diikuti", got(budgetPatch(b, "2027-01", "hobi", { qty: 1, price: 1_106_663 }) as typeof b), {});
+  eq("Saran anggaran: hilang setelah dikonfirmasi", got(budgetConfirm(b, "2027-01", ["hobi"]) as typeof b), {});
+}
+
+// ── hitungan di isian jumlah ──
+for (const [s, want] of [
+  ["=5600+59500", 65100], ["=5.600 + 59.500", 65100], ["=(10000+5000)*2", 30000], ["=100000-10000*2", 80000], ["=100000/3", 33333], ["=2,5x10.000", 25000],
+  ["=100000*11%", 11000], ["=1000×0,125", 125], ["=-500+1500", 1000], ["=65100", 65100],
+  ["=", null], ["=5600+", null], ["=(5600", null], ["=5/0", null], ["=100-500", null], ["=12abc", null], ["=5600 59500*", null],
+] as const) check(`Hitungan ${s} → ${want}`, formula(s) === want && parseRupiah(s) === (want ?? 0));
+check("Jumlah biasa tetap terbaca sama", parseRupiah("Rp12.500,00") === 12500 && parseRupiah("12,500.50") === 12501 && parseRupiah("5600+59500") === 560059500);
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

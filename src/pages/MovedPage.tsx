@@ -57,7 +57,7 @@ export default function MovedPage({ to }: { to: string }) {
 
       {vaults.length > 0 && (
         <section className="rounded-lg border border-fog p-5">
-          <h2 className="text-[15px] font-semibold">{L(UI.data)}</h2>
+          <h2 className="text-base font-semibold">{L(UI.data)}</h2>
           <p className="mt-1 text-sm text-umber">{L(UI.why)}</p>
           <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm">
             <li>{L(UI.s1)}</li>
@@ -71,7 +71,7 @@ export default function MovedPage({ to }: { to: string }) {
                   <span className="block truncate font-semibold">{v.name}</span>
                   {done.includes(v.path) && <span role="status" className="text-xs text-umber">{L(UI.done)}</span>}
                 </span>
-                <BusyButton onRun={() => download(v.path)} className="shrink-0 rounded border border-fog px-3 py-2 text-[13px] hover:bg-hover">{L(UI.download)}</BusyButton>
+                <BusyButton onRun={() => download(v.path)} className="shrink-0 rounded border border-fog px-3 py-2 text-sm hover:bg-hover">{L(UI.download)}</BusyButton>
               </li>
             ))}
           </ul>

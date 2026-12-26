@@ -72,7 +72,7 @@ export function DriveImport({ lang, busy: outer, onDone, onError, defaultParent 
   const doImport = () => pick && guard(async () => { await gdriveApi.importRemote(pick.folderId, name.trim(), parent.trim()); onDone(); });
   const browse = async () => { const p = await desktop?.pickFolder(id ? "Lokasi vault" : "Vault location"); if (p) setParent(p); };
 
-  const btn = "rounded px-3 py-1.5 text-[13px]";
+  const btn = "rounded px-3 py-1.5 text-sm";
   const primary = `${btn} bg-brass font-semibold text-on-brass disabled:opacity-40`;
   const label = "mb-1 block text-xs text-umber";
   const when = (v: RemoteVault) => `${v.modifiedTime ? new Date(v.modifiedTime).toLocaleString(id ? "id-ID" : "en-US") : ""}${v.device ? ` · ${v.device}` : ""}`;
@@ -86,7 +86,7 @@ export function DriveImport({ lang, busy: outer, onDone, onError, defaultParent 
         </span>
       </button>
       {open && (
-        <div className="mt-2 space-y-3 border border-fog p-4 text-sm">
+        <div className="rounded-2xl mt-2 space-y-3 border border-fog p-4 text-sm">
           {!st ? (
             <p className="text-umber">…</p>
           ) : !st.connected ? (
@@ -103,7 +103,7 @@ export function DriveImport({ lang, busy: outer, onDone, onError, defaultParent 
           ) : list === null ? (
             <p className="text-umber">…</p>
           ) : list.length === 0 ? (
-            <p className="text-umber">{id ? "Belum ada vault di Drive. Di perangkat yang punya datanya, buka tab Google Drive (ikon awan) lalu tekan Push." : "No vault on Drive yet. On the device that has the data, open the Google Drive tab (cloud icon) and press Push."}</p>
+            <p className="text-umber">{id ? "Belum ada vault di Drive. Di perangkat yang punya datanya, buka tab Penyimpanan & Pencadangan (ikon awan) lalu tekan Push." : "No vault on Drive yet. On the device that has the data, open the Storage & Backup tab (cloud icon) and press Push."}</p>
           ) : pick ? (
             // desktop: nama & lokasi folder vault baru
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void doImport(); }}>

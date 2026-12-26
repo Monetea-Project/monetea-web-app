@@ -5,7 +5,7 @@ import { contextBridge, ipcRenderer } from "electron";
 contextBridge.exposeInMainWorld("monetea", {
   pickFolder: (title?: string): Promise<string | null> => ipcRenderer.invoke("monetea:pick-folder", title),
   revealFolder: (dir: string): Promise<void> => ipcRenderer.invoke("monetea:reveal-folder", dir),
-  setTitleBar: (theme: "light" | "dark", color?: string): Promise<void> => ipcRenderer.invoke("monetea:titlebar", theme, color),
+  setTitleBar: (theme: "light" | "dark"): Promise<void> => ipcRenderer.invoke("monetea:titlebar", theme),
   // update otomatis (electron/updater.ts): keadaan sekarang, unduh, pasang & mulai ulang, dan langganan perubahan keadaan
   update: {
     state: (): Promise<unknown> => ipcRenderer.invoke("monetea:update-state"),

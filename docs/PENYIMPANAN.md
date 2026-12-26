@@ -1,6 +1,6 @@
 # Sistematika penyimpanan file Monetea
 
-Dokumen ini menjelaskan di mana Monetea menyimpan data, apa isi tiap file, dan kapan file itu ditulis. Berlaku untuk versi 2.12.0.
+Dokumen ini menjelaskan di mana Monetea menyimpan data, apa isi tiap file, dan kapan file itu ditulis. Berlaku untuk versi 3.0.0.
 
 ## Ringkasnya
 
@@ -152,8 +152,8 @@ Tanggal pada nama file dan batas "hari" memakai waktu UTC. Di WIB, hari baru dim
 | Jenis | Lokasi | Isi | Jumlah |
 | --- | --- | --- | --- |
 | Salinan harian | `<vault>/backups/` | `finance.json` saja | 14 terakhir |
-| Backup `.zip` manual | Tempat unduhan pengguna | Penanda, data, pengaturan, dan invoice | Tidak dibatasi |
-| Backup Google Drive | `Monetea/Backup/` | Sama dengan `.zip` manual | 14 terakhir per vault |
+| Backup `.zip` yang diunduh dari riwayat Google Drive | Tempat unduhan pengguna | Penanda, data, pengaturan, dan invoice | Tidak dibatasi |
+| Backup Google Drive | `Monetea/Backup/` | Penanda, data, pengaturan, dan invoice | 14 terakhir per vault |
 
 - Isi `backups/` tidak ikut masuk ke `.zip`.
 - Memulihkan `.zip` dari halaman utama membuat **vault baru**. Vault lama tidak ditimpa.

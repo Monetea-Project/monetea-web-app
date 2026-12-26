@@ -4,11 +4,11 @@ import { gdriveApi } from "@/lib/vault-api";
 import type { SyncStatus } from "@/lib/sync";
 import { isDeviceKey } from "@/web/idbfs";
 
-// Penanda di bilah status untuk vault "di perangkat ini" (cache browser di HP): data utama ada di Drive, jadi perlu tahu
+// Penanda di title bar untuk vault "di perangkat ini" (cache browser di HP): data utama ada di Drive, jadi perlu tahu
 // apakah perubahan sudah dikirim (Push) dan apakah Drive punya data lebih baru (edit dikunci sampai Pull, lihat src/web/api.ts).
-type Props = { path: string; lang: string; refreshKey: unknown; onOpen: () => void; /** status penyimpanan berkas (ok · loading · stale · lainnya = belum tersimpan), hanya untuk ikon */ saveStatus?: string; /** "icon" = ikon awan di bar atas (HP) */ variant?: "text" | "icon" };
+type Props = { path: string; lang: string; refreshKey: unknown; onOpen?: () => void; /** status penyimpanan berkas (ok · loading · stale · lainnya = belum tersimpan), hanya untuk ikon */ saveStatus?: string; /** "icon" = ikon awan di navigasi bawah (HP), tombolnya milik Shell */ variant?: "text" | "icon"; /** tabnya sedang dibuka: ikon satu warna di atas penanda */ active?: boolean };
 
-export function DeviceSyncBadge({ path, lang, refreshKey, onOpen, saveStatus, variant = "text" }: Props) {
+export function DeviceSyncBadge({ path, lang, refreshKey, onOpen, saveStatus, variant = "text", active }: Props) {
   const id = lang === "id";
   const device = isDeviceKey(path);
   const [st, setSt] = useState<SyncStatus | null>(null);
@@ -50,10 +50,11 @@ export function DeviceSyncBadge({ path, lang, refreshKey, onOpen, saveStatus, va
       unknown: ["Belum terhubung ke cloud — ketuk untuk menghubungkan", "Not connected to the cloud — tap to connect"],
     };
     const tone = { conflict: "text-red-800", busy: "text-umber animate-pulse", up: "text-brass", down: "text-brass", saved: "text-olive", unknown: "text-umber" }[k];
-    const red = { stroke: "var(--color-red-800)" };
+    const red = active ? undefined : { stroke: "var(--color-red-800)" };
     return (
-      <button type="button" onClick={onOpen} aria-label={label[k][id ? 0 : 1]} title={label[k][id ? 0 : 1]} className={`app-no-drag relative mr-1 grid h-10 w-10 shrink-0 place-items-center rounded-full hover:bg-hover ${tone}`}>
-        <svg aria-hidden viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <span className={active ? "" : tone}>
+        <span id="sync-state" hidden>{label[k][id ? 0 : 1]}</span>
+        <svg aria-hidden viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
           <path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.6 4.7 4.7 0 0 1 17.5 18Z" />
           {k === "saved" && <path d="m9.5 13 2 2 3.5-4" />}
           {k === "unknown" && <><path d="M10.4 11.4a1.7 1.7 0 1 1 2.5 1.5c-.6.3-.9.7-.9 1.3" /><path d="M12 16.4h.01" /></>}
@@ -61,10 +62,13 @@ export function DeviceSyncBadge({ path, lang, refreshKey, onOpen, saveStatus, va
           {k === "down" && <path d="M12 11v5.5m-2.2-2.2L12 16.5l2.2-2.2" style={red} />}
           {k === "conflict" && <><path d="M12 10.5v3.2" style={red} /><path d="M12 16.2h.01" style={red} /></>}
         </svg>
-      </button>
+      </span>
     );
   }
   return (
-    <button type="button" onClick={onOpen} className={`underline-offset-2 hover:underline ${warn ? "font-bold underline decoration-dotted" : ""}`} title={id ? "Buka Sinkronisasi Google Drive" : "Open Google Drive sync"}><LineIcon name={icon} /> {text}</button>
+    <button type="button" onClick={onOpen} aria-label={text} title={text} className="relative grid h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink">
+      <LineIcon name={icon} size={16} />
+      {warn && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
+    </button>
   );
 }

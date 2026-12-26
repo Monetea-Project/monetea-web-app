@@ -1,5 +1,7 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { DEFAULT_LANG, DICT, LANG_HTML, UI_LANGS, pick, type DictKey, type Lang, type Localized } from "@/lib/i18n";
+import { motionReduced } from "@/lib/stagger";
+import { canType, eraseTexts, typeTexts } from "@/lib/typeText";
 import { LangContext, useLang } from "./lang-context";
 
 const KEY = "finance-lang";
@@ -16,14 +18,24 @@ const initial = (): Lang => {
 
 // Bahasa dipilih di Settings dan disimpan di localStorage → tetap sama saat aplikasi dibuka lagi.
 export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>(initial);
+  const [lang, set] = useState<Lang>(initial);
+  const [picked, setPicked] = useState(lang); // langsung berganti saat diklik; `lang` menyusul setelah tulisan lama terhapus
+  const typing = useRef(false);
+  const setLang = (l: Lang) => {
+    if (typing.current || l === lang) return;
+    setPicked(l);
+    if (motionReduced() || !canType()) return set(l);
+    typing.current = true;
+    void eraseTexts().then(() => set(l));
+  };
+  useLayoutEffect(() => { if (typing.current) void typeTexts().then(() => { typing.current = false; }); }, [lang]);
 
   useEffect(() => {
     document.documentElement.lang = LANG_HTML[lang];
     try { localStorage.setItem(KEY, lang); } catch { /* penyimpanan tidak tersedia */ }
   }, [lang]);
 
-  return <LangContext.Provider value={{ lang, setLang }}>{children}</LangContext.Provider>;
+  return <LangContext.Provider value={{ lang, picked, setLang }}>{children}</LangContext.Provider>;
 }
 /** Teks antarmuka dari kamus. */
 export function T({ k }: { k: DictKey }) {

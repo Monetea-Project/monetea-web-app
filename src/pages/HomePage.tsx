@@ -1,7 +1,10 @@
+import { TabMark } from "@/components/TabMark";
 import { changeIcon, LineIcon } from "@/components/LineIcon";
+import { FolderNote, OpenFolder } from "@/components/OpenFolder";
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router";
 import { useLang } from "@/components/i18n/lang-context";
+import { MAIN_MENU, screenReady, screenSwitch } from "@/lib/screenSwitch";
 import { BRAND, TAGLINE } from "@/lib/brand";
 import { CHANGELOG, type ChangeItem } from "@/lib/changelog";
 import { LANG_NAMES, UI_LANGS } from "@/lib/i18n";
@@ -45,12 +48,12 @@ const UI = {
   doOpen: { en: "Open", id: "Buka" },
   doRestore: { en: "Restore & open", id: "Pulihkan & buka" },
   backupTip: {
-    en: "Back up: copy the vault folder, or use Settings → Storage → Back up vault (.zip). A vault inside Google Drive / OneDrive is backed up automatically — just don't open it on two computers at once.",
-    id: "Backup: salin folder vault, atau pakai Pengaturan → Penyimpanan → Backup vault (.zip). Vault di dalam Google Drive / OneDrive ikut ter-backup otomatis — asal tidak dibuka di dua komputer sekaligus.",
+    en: "Back up: copy the vault folder, or connect Google Drive and use Storage & Backup → Back up now. A vault inside Google Drive / OneDrive is backed up automatically — just don't open it on two computers at once.",
+    id: "Backup: salin folder vault, atau hubungkan Google Drive lalu pakai Penyimpanan & Pencadangan → Backup sekarang. Vault di dalam Google Drive / OneDrive ikut ter-backup otomatis — asal tidak dibuka di dua komputer sekaligus.",
   },
   backupTipDevice: {
-    en: "This vault is stored inside your browser. Clearing browser data deletes it, so back it up regularly: Profile → Storage → Back up vault (.zip), or connect Google Drive.",
-    id: "Vault disimpan di dalam browser ini. Menghapus data browser ikut menghapusnya, jadi cadangkan berkala: Profil → Penyimpanan → Backup vault (.zip), atau hubungkan Google Drive.",
+    en: "This vault is stored inside your browser. Clearing browser data deletes it, so connect Google Drive and back it up regularly: Storage & Backup → Back up now.",
+    id: "Vault disimpan di dalam browser ini. Menghapus data browser ikut menghapusnya, jadi hubungkan Google Drive dan cadangkan berkala: Penyimpanan & Pencadangan → Backup sekarang.",
   },
   theme: { en: "Theme", id: "Tema" },
   whatsNew: { en: "What's new", id: "Yang baru" },
@@ -64,7 +67,7 @@ const join = (a: string, b: string, sep: string) => (a.endsWith(sep) ? a + b : a
 export default function HomePage() {
   usePageTitle();
   const navigate = useNavigate();
-  const { lang, setLang } = useLang();
+  const { lang, picked, setLang } = useLang();
   const [theme, setTheme] = useTheme();
   const L = (v: Bi) => (lang === "id" ? v.id : v.en);
   const [st, setSt] = useState<VaultState | null>(null);
@@ -83,9 +86,15 @@ export default function HomePage() {
   }).catch((e: Error) => setErr(e.message));
   useEffect(() => { void load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { if (st) screenReady(); }, [st]);
+
+  const enter = async () => {
+    const vault = (await vaultApi.state()).current;
+    void screenSwitch(MAIN_MENU[lang], vault?.name ?? BRAND, () => navigate("/finance"));
+  };
   const run = async (fn: () => Promise<unknown>) => {
     setErr(""); setBusy(true);
-    try { await fn(); navigate("/finance"); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+    try { await fn(); await enter(); } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   };
   const browse = async (set: (p: string) => void, title: string) => { const p = await desktop?.pickFolder(title); if (p) set(p); };
   const openVault = async () => {
@@ -97,7 +106,7 @@ export default function HomePage() {
   const show = (p: Panel) => { setErr(""); setPanel(p); };
 
   const sep = st?.sep ?? "\\";
-  const btn = "rounded px-3 py-1.5 text-[13px]";
+  const btn = "rounded px-3 py-1.5 text-sm";
   const primary = `${btn} bg-brass font-semibold text-on-brass disabled:opacity-40`;
   const ghost = `${btn} text-umber hover:bg-hover hover:text-ink`;
   const label = "mb-1 block text-xs text-umber";
@@ -116,9 +125,11 @@ export default function HomePage() {
     <div className="flex h-screen flex-col overflow-y-auto bg-paper text-ink">
       {/* atas: bahasa & tema (sebelum vault dibuka, Pengaturan ⚙ belum ada) */}
       <div className="app-drag app-titlebar flex h-9 shrink-0 items-center justify-end gap-1 pl-3 text-xs">
+        <div role="group" data-keep-text className="flex gap-1">
         {UI_LANGS.map((l) => (
-          <button key={l} type="button" title={LANG_NAMES[l]} onClick={() => setLang(l)} className={`app-no-drag ${btn} ${lang === l ? "bg-hover font-semibold text-ink" : "text-umber hover:text-ink"}`}>{l.toUpperCase()}</button>
+          <button key={l} type="button" title={LANG_NAMES[l]} aria-pressed={picked === l} onClick={() => setLang(l)} className={`app-no-drag relative isolate ${btn} ${picked === l ? "font-semibold text-ink" : "text-umber hover:text-ink"}`}>{picked === l && <TabMark group="home-lang" tone="rounded bg-hover" />}{l.toUpperCase()}</button>
         ))}
+        </div>
         <span aria-hidden className="mx-1 my-1.5 w-px bg-fog" />
         <button type="button" title={L(UI.theme)} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={`app-no-drag ${btn} text-umber hover:text-ink`}><LineIcon name={theme === "dark" ? "moon" : "sun"} size={15} /></button>
       </div>
@@ -137,20 +148,20 @@ export default function HomePage() {
         <div className="grid gap-10 md:grid-cols-2">
           {/* kiri: mulai */}
           <section>
-            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-umber">{L(UI.start)}</h2>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-umber">{L(UI.start)}</h2>
             <div className="space-y-1">
               <Action icon={<LineIcon name="plus" />} title={L(UI.create)} hint={L(isBrowserStorage ? UI.createHintDevice : UI.createHint)} active={panel === "create"} onClick={() => show(panel === "create" ? null : "create")} />
               <Action icon={<LineIcon name="vault" />} title={L(UI.open)} hint={L(isBrowserStorage ? UI.openHintDevice : UI.openHint)} active={panel === "open"} onClick={() => { setErr(""); void openVault(); }} />
               <Action icon={<LineIcon name="restore" />} title={L(UI.restore)} hint={L(UI.restoreHint)} active={panel === "restore"} onClick={() => show(panel === "restore" ? null : "restore")} />
               {/* web: ke cache browser · desktop: ke folder pilihan (nama & lokasi di dalam panelnya) */}
-              <DriveImport lang={lang} busy={busy} onError={setErr} onDone={() => navigate("/finance")} defaultParent={st?.defaultParent} sep={sep} />
+              <DriveImport lang={lang} busy={busy} onError={setErr} onDone={() => void enter()} defaultParent={st?.defaultParent} sep={sep} />
             </div>
 
             {/* formulir (muncul halus di bawah tombol) */}
             <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${panel ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} inert={!panel}>
               <div className="min-h-0 overflow-hidden">
                 <form
-                  className="mt-4 space-y-3 border border-fog p-4"
+                  className="rounded-2xl mt-4 space-y-3 border border-fog p-4"
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (panel === "create") void run(() => vaultApi.create(parent, name));
@@ -209,7 +220,7 @@ export default function HomePage() {
 
           {/* kanan: vault terakhir */}
           <section>
-            <h2 className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-umber">{L(UI.recent)}</h2>
+            <h2 className="mb-3 text-xs font-semibold uppercase tracking-wider text-umber">{L(UI.recent)}</h2>
             {st && st.recent.length === 0 && <p className="text-sm text-umber">{L(UI.noRecent)}</p>}
             <ul className="space-y-0.5">
               {st?.recent.map((r) => (
@@ -222,8 +233,9 @@ export default function HomePage() {
                     title={r.path}
                   >
                     <span className={`block truncate text-sm ${r.missing ? "text-umber line-through" : "text-link"}`}>{r.name}</span>
-                    <span className="block truncate text-xs text-umber">{r.missing ? `${L(UI.missing)} · ` : ""}{r.path}</span>
+                    <span className="block break-words text-xs text-umber">{r.missing ? `${L(UI.missing)} · ` : ""}{r.path}</span>
                   </button>
+                  <OpenFolder path={r.path} name={r.name} lang={lang} disabled={r.missing} />
                   <button
                     type="button"
                     title={L(UI.forget)}
@@ -236,11 +248,12 @@ export default function HomePage() {
                 </li>
               ))}
             </ul>
+            <FolderNote paths={st?.recent.map((r) => r.path) ?? []} lang={lang} />
             {st && (
               <label className="mt-6 flex cursor-pointer items-start gap-2 text-sm text-umber">
                 <input
                   type="checkbox"
-                  className="mt-0.5 accent-brass"
+                  className="mt-0.5"
                   checked={st.autoOpenLast}
                   onChange={(e) => { const v = e.target.checked; setSt({ ...st, autoOpenLast: v }); void vaultApi.setAutoOpen(v); }}
                 />
@@ -253,8 +266,8 @@ export default function HomePage() {
         {/* bawah: yang baru di versi ini (+ versi sebelumnya, terlipat) */}
         <section className="mt-12" aria-labelledby="whats-new">
           <div className="mb-3 flex items-baseline gap-2">
-            <h2 id="whats-new" className="text-[11px] font-semibold uppercase tracking-wider text-umber">{L(UI.whatsNew)}</h2>
-            <span className="rounded bg-hover px-1.5 py-0.5 text-[11px] font-semibold text-ink">v{latest.version}</span>
+            <h2 id="whats-new" className="text-xs font-semibold uppercase tracking-wider text-umber">{L(UI.whatsNew)}</h2>
+            <span className="rounded bg-hover px-1.5 py-0.5 text-xs font-semibold text-ink">v{latest.version}</span>
           </div>
           <ChangeGrid items={latest.items} L={L} />
           {older.length > 0 && (
@@ -272,7 +285,7 @@ export default function HomePage() {
           )}
         </section>
 
-        <p className="mt-10 border border-fog p-4 text-sm text-umber">{L(isBrowserStorage ? UI.backupTipDevice : UI.backupTip)}</p>
+        <p className="rounded-2xl mt-10 border border-fog p-4 text-sm text-umber">{L(isBrowserStorage ? UI.backupTipDevice : UI.backupTip)}</p>
       </main>
     </div>
   );

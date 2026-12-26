@@ -67,7 +67,7 @@ export function DebtOverview(p: {
 
   return (
     <>
-      <div className="@container border border-fog bg-chrome max-md:rounded-2xl">
+      <div className="@container border border-fog bg-chrome rounded-2xl">
       <div className="grid grid-cols-2 divide-fog @max-3xl:[&>:nth-child(even)]:border-l @max-3xl:[&>:nth-child(n+3)]:border-t @max-3xl:*:border-fog @3xl:grid-cols-4 @3xl:divide-x">
         {kpi(
           t["fin.debt.month"],
@@ -89,7 +89,7 @@ export function DebtOverview(p: {
       </div>
       </div>
 
-      <section className="mt-4 border border-fog p-4 max-md:rounded-2xl" data-shot="w-debt-chart">
+      <section className="mt-4 border border-fog p-4 rounded-2xl" data-shot="w-debt-chart">
         <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
           <h2 className="text-sm font-semibold">{t["fin.debt.chart"]}</h2>
           <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-umber">
@@ -121,13 +121,13 @@ export function DebtOverview(p: {
                           </>
                         }
                       >
-                        <span className="flex justify-center whitespace-nowrap text-[11px] text-umber max-md:text-[10px]">{compact.format(tot)}</span>
+                        <span className="flex justify-center whitespace-nowrap text-xs text-umber max-md:text-[10px]">{compact.format(tot)}</span>
                         <span className="mt-1 flex flex-col-reverse overflow-hidden rounded-t-sm">
                           {c.parts.map((x) => <span key={x.pid} className="block" style={{ height: Math.max(2, Math.round((x.v / max) * H)), background: color(x.pid) }} />)}
                         </span>
                       </HoverDetail>
                     ) : (
-                      <span className="block text-center text-[11px] text-umber">—</span>
+                      <span className="block text-center text-xs text-umber">—</span>
                     )}
                   </div>
                 );
@@ -135,7 +135,7 @@ export function DebtOverview(p: {
             </div>
             <div className="mt-1 flex gap-1.5 sm:gap-3">
               {cols.map((c, i) => (
-                <span key={c.m} className="flex min-w-0 flex-1 justify-center whitespace-pre text-[11px] text-umber">
+                <span key={c.m} className="flex min-w-0 flex-1 justify-center whitespace-pre text-xs text-umber">
                   {p.monthShort(c.m)}{(i === 0 || c.m.endsWith("-01")) && <span className="max-md:hidden"> {c.m.slice(2, 4)}</span>}
                 </span>
               ))}

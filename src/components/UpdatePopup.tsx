@@ -168,16 +168,16 @@ export function UpdatePopup() {
   if (!show) return null;
   const v = "version" in st && st.version ? st.version : "";
   const notes = isWeb ? webNotes.map(L) : st.state === "available" || st.state === "ready" ? st.notes.split("\n").map((x) => x.trim()).filter(Boolean) : [];
-  const btn = "rounded px-4 py-1.5 text-[13px] font-semibold";
+  const btn = "rounded px-4 py-1.5 text-sm font-semibold";
   const primary = `${btn} bg-brass text-on-brass disabled:opacity-60`;
   const plain = `${btn} border border-fog hover:bg-hover`;
 
   return (
     <Pop className="app-no-drag fixed inset-0 z-[70] grid place-items-center p-4">
-      <div role="dialog" aria-modal="true" aria-labelledby="upd-title" className="w-[min(28rem,94vw)] rounded-lg border border-fog bg-chrome-2 p-6 text-ink shadow-2xl">
+      <div role="dialog" aria-modal="true" aria-labelledby="upd-title" className="w-[min(28rem,94vw)] rounded-2xl border border-fog bg-chrome-2 p-6 text-ink shadow-2xl">
         <div className="mb-3 flex items-center gap-3">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-10 w-10 shrink-0" />
-          <h2 id="upd-title" className="text-[15px] font-semibold">{L(st.state === "ready" ? UI.ready : st.state === "error" ? UI.failed : UI.title)}</h2>
+          <h2 id="upd-title" className="text-base font-semibold">{L(st.state === "ready" ? UI.ready : st.state === "error" ? UI.failed : UI.title)}</h2>
         </div>
 
         {st.state === "available" && (
@@ -186,7 +186,7 @@ export function UpdatePopup() {
             {notes.length > 0 && (
               <div className="mt-3">
                 <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-umber">{L(UI.whatsNew)}</p>
-                <ul className="max-h-48 space-y-1.5 overflow-y-auto text-[13px] leading-relaxed">{notes.map((n, i) => <li key={i}>{n.replace(/^[•\-*]\s*/, "• ")}</li>)}</ul>
+                <ul className="max-h-48 space-y-1.5 overflow-y-auto text-sm leading-relaxed">{notes.map((n, i) => <li key={i}>{n.replace(/^[•\-*]\s*/, "• ")}</li>)}</ul>
               </div>
             )}
             {isWeb && <p className="mt-3 text-xs text-umber">{L(UI.webNote)}</p>}

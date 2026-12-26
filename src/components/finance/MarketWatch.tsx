@@ -60,7 +60,7 @@ const card = "rounded-xl border border-fog";
 const tone = (n: number | undefined) => (!n ? "text-umber" : n > 0 ? "text-olive" : "text-red-800");
 const Head = ({ children, right }: { children: ReactNode; right?: ReactNode }) => (
   <div className="mb-3 flex items-baseline justify-between gap-3 border-b border-fog pb-2">
-    <h2 className="font-display text-xl font-semibold">{children}</h2>
+    <h2 className="font-display text-lg font-semibold">{children}</h2>
     {right}
   </div>
 );
@@ -131,7 +131,7 @@ export function MarketWatch() {
               role="tab"
               aria-selected={view === id}
               onClick={() => setView(id)}
-              className={`shrink-0 rounded px-3 py-1 text-[13px] transition-colors duration-150 max-md:py-2 ${view === id ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
+              className={`shrink-0 rounded px-3 py-1 text-sm transition-colors duration-150 max-md:py-2 ${view === id ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
             >
               {view === id && <TabMark group="market" />}
               {L(lab)}
@@ -351,7 +351,7 @@ function HistoryChart({ x, onClose }: { x: WatchItem; onClose: () => void }) {
   const pctF = new Intl.NumberFormat(loc, { minimumFractionDigits: 2, maximumFractionDigits: 2, signDisplay: "exceptZero" });
   /** perubahan a → b: yield/suku bunga dalam bp, lainnya dalam % */
   const diff = (a: number, b: number) =>
-    x.unit === "pct" ? `${b - a > 0 ? "+" : b - a < 0 ? "−" : ""}${Math.abs(Math.round((b - a) * 100))} bp` : a ? `${pctF.format(((b - a) / a) * 100)}%` : "—";
+    x.unit === "pct" ? `${b - a > 0 ? "+" : b - a < 0 ? "−" : ""}${Math.abs(Math.round((b - a) * 100))} bp` : a ? `${pctF.format(((b - a) / a) * 100).replace("-", "−")}%` : "—";
 
   const phone = usePhone();
   const W = phone ? 340 : 720, H = 220, PL = 8, PR = 8, PT = 14, PB = 24;
@@ -376,7 +376,7 @@ function HistoryChart({ x, onClose }: { x: WatchItem; onClose: () => void }) {
       setHover(best);
     };
     chart = (
-      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={`block h-auto w-full touch-none ${up ? "text-olive" : "text-red-800"}`} role="img"
+      <svg ref={svg} viewBox={`0 0 ${W} ${H}`} className={`block h-auto w-full touch-pan-y ${up ? "text-olive" : "text-red-800"}`} role="img"
         aria-label={`${x.name} — ${L(RANGES.find((r) => r.id === range)!.full)}`} onPointerMove={move} onPointerLeave={() => setHover(null)}>
         <defs>
           <linearGradient id={gid} x1="0" x2="0" y1="0" y2="1">
@@ -390,7 +390,7 @@ function HistoryChart({ x, onClose }: { x: WatchItem; onClose: () => void }) {
         <path d={`${line}L${xOf(t1)} ${H - PB}L${xOf(t0)} ${H - PB}Z`} fill={`url(#${gid})`} />
         <path d={line} fill="none" stroke="currentColor" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
         {ticks.map((t, i) => (
-          <text key={i} x={xOf(t)} y={H - 6} textAnchor={i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"} fontSize={11} className="fill-umber">{dShort.format(t)}</text>
+          <text key={i} x={xOf(t)} y={H - 6} textAnchor={i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"} fontSize={12} className="fill-umber">{dShort.format(t)}</text>
         ))}
         <text x={W - PR} y={PT - 2} textAnchor="end" fontSize={10} className="fill-umber">{fmtV(hi0)}</text>
         <text x={W - PR} y={H - PB - 4} textAnchor="end" fontSize={10} className="fill-umber">{fmtV(lo0)}</text>
@@ -464,7 +464,7 @@ function HistoryChart({ x, onClose }: { x: WatchItem; onClose: () => void }) {
               aria-selected={r.id === range}
               title={L(r.full)}
               onClick={() => pick(r.id)}
-              className={`rounded px-3 py-1 text-[13px] transition-colors duration-150 ${r.id === range ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
+              className={`rounded px-3 py-1 text-sm transition-colors duration-150 ${r.id === range ? "relative isolate font-semibold text-on-brass" : "text-umber hover:bg-hover hover:text-ink"}`}
             >
               {r.id === range && <TabMark group="market-range" />}
               {L(r.short)}

@@ -5,7 +5,7 @@
 // sementara, jadi data asli tidak tersentuh. Perlu: npm i -g agent-browser && agent-browser install
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawn } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -32,10 +32,13 @@ async function flow({ name, w, h, langArg, lang }) {
     for (let i = 0; i < 40; i++) { if (await js(`(async () => !!(${code}))()`).catch(() => false)) return; await sleep(200); }
     throw new Error(`${name}: ${what} tidak tercapai. Halaman: ${await js("location.href + ' | ' + document.body.innerText.slice(0, 300)")}`);
   };
+  // panel/form masih bergerak saat dibuka: tunggu sampai benda ini berhenti dan tidak tertutup apa pun, supaya klik tidak meleset
+  const settled = (sel, what) => until(`await (async () => { const e = document.querySelector(${JSON.stringify(sel)}), y = e.getBoundingClientRect().y; await new Promise((r) => setTimeout(r, 100)); const r = e.getBoundingClientRect(); return y === r.y && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`, what);
   const click = (label) => ab("find", "role", "button", "click", "--name", label, "--exact");
   const amounts = `(await (await fetch("/api/finance")).json()).transactions?.map((t) => t.amount).sort().join()`;
   const pass = (what) => console.log(`PASS  ${name}: ${what}`);
   const record = async (category, amount) => {
+    await until(`!document.querySelector(".screen-switch")`, "layar transisi selesai");
     await js(`location.hash = "ledger"; 1`);
     if (w < 768) await click("Pengeluaran");
     await ab("wait", "#f-amt");
@@ -54,10 +57,11 @@ async function flow({ name, w, h, langArg, lang }) {
     await until(`document.querySelector("main button") && !document.querySelector("#splash")`, "halaman awal setelah layar pembuka");
     assert.equal(await js("document.documentElement.lang"), lang);
     pass(`bahasa awal mengikuti browser (${lang})`);
-    if (lang !== "id") await click("ID");
+    if (lang !== "id") { await click("ID"); await ab("wait", "--text", "Buat vault baru"); } // tulisan lama dihapus dulu, baru bahasanya berganti
 
     await ab("find", "text", "Buat vault baru", "click");
     await ab("fill", "#v-name", "Uji");
+    await settled("main form button[type=submit]", "panel vault baru selesai terbuka");
     await click("Buat & buka");
     await until(`location.pathname.endsWith("/finance") && document.querySelector("h1")`, "vault terbuka");
     pass("vault baru dibuat dan terbuka");
@@ -100,8 +104,25 @@ async function flow({ name, w, h, langArg, lang }) {
     await ab("set", "offline", "off");
     pass("tanpa internet: terbuka, terbaca, dan bisa mencatat");
 
-    if (w < 768) { await click("Profil"); await ab("find", "text", "Penyimpanan", "click"); await ab("find", "text", "Backup vault (.zip)", "click"); }
-    else { await click("Pengaturan"); await ab("click", "[data-section=storage]"); await ab("find", "text", "Backup vault (.zip)", "click"); }
+    await js(`location.hash = "drive"; 1`);
+    await until(`[...document.querySelectorAll("main button")].some((b) => b.textContent.startsWith("Ekspor"))`, "tombol Ekspor");
+    await js(`[...document.querySelectorAll("main button")].find((b) => b.textContent.startsWith("Ekspor")).click(); 1`);
+    await until(`!document.querySelector(".screen-switch") && document.querySelector("main table")?.innerText.includes("44.000")`, "preview ekspor berisi total pengeluaran");
+    for (const [f, kind, head] of [["XLSX", "xlsx", "PK"], ["PDF", "pdf", "%PDF"]]) {
+      await js(`[...document.querySelectorAll("main [role=radio]")].find((b) => b.textContent === "${f}").click(); 1`);
+      await click("Unduh");
+      let file;
+      for (let i = 0; i < 75 && !file; i++) { try { file = readdirSync(dl).find((x) => x.endsWith(`.${kind}`)); } catch { /* folder belum ada */ } if (!file) await sleep(200); }
+      assert.ok(file, `${name}: berkas ${f} tidak terunduh`);
+      assert.equal(readFileSync(path.join(dl, file)).subarray(0, head.length).toString(), head);
+      await until(`location.pathname.endsWith("/finance") && !document.querySelector("main .gd-indet")`, "unduhan selesai");
+      await sleep(900); // garis loading kembali jadi tombol dulu
+    }
+    await js(`history.back(); 1`);
+    await until(`!document.querySelector(".screen-switch") && ![...document.querySelectorAll("main [role=radio]")].length`, "Kembali menutup halaman Ekspor");
+    pass("halaman Ekspor: preview tampil dan tombol Kembali menutupnya");
+
+    await js(`fetch("/api/vault/backup").then((r) => r.blob()).then((b) => { Object.assign(document.createElement("a"), { href: URL.createObjectURL(b), download: "uji.zip" }).click(); return 1; })`);
     let zip;
     for (let i = 0; i < 50 && !zip; i++) { try { zip = readdirSync(dl).find((f) => f.endsWith(".zip")); } catch { /* folder belum ada */ } if (!zip) await sleep(200); }
     assert.ok(zip, `${name}: backup .zip tidak terunduh`);
@@ -109,9 +130,102 @@ async function flow({ name, w, h, langArg, lang }) {
     await ab("find", "text", "Pulihkan dari backup", "click");
     await ab("upload", "#v-zip", path.join(dl, zip));
     await ab("fill", "#v-rname", "Pulih");
+    await settled("main form button[type=submit]", "panel pulihkan selesai terbuka");
     await click("Pulihkan & buka");
     await until(`location.pathname.endsWith("/finance") && (await (await fetch("/api/vault")).json()).current?.name === "Pulih" && ${amounts} === "12000,25000,7000"`, "vault pulih dengan isi yang sama");
     pass("backup .zip dipulihkan dengan isi yang sama");
+
+    // pindah vault: catatan terakhir ikut tersimpan di vault asal, dan isi kedua vault tidak tercampur
+    const inVault = (name, sums) => until(`!document.querySelector(".screen-switch") && document.querySelector("h1") && location.pathname.endsWith("/finance") && (await (await fetch("/api/vault")).json()).current?.name === "${name}" && ${amounts} === "${sums}"`, `vault ${name} terbuka dengan isinya sendiri`);
+    await record("Buku", 500);
+    await js(`location.hash = "drive"; 1`);
+    await ab("find", "text", "Ganti vault…", "click");
+    await settled("[role=dialog] [role=option]:not([aria-selected=true])", "daftar vault selesai terbuka");
+    await ab("click", "[role=dialog] [role=option]:not([aria-selected=true])");
+    await inVault("Uji", "12000,25000,7000");
+    await click("Menu Utama");
+    await until(`!document.querySelector(".screen-switch") && !location.pathname.endsWith("/finance") && (await (await fetch("/api/vault")).json()).current === null`, "logo membuka Menu Utama");
+    await ab("find", "role", "button", "click", "--name", "Pulih Perangkat ini/Pulih");
+    await inVault("Pulih", "12000,25000,500,7000");
+    pass("ganti vault dan logo ke Menu Utama: isi tiap vault tetap terpisah");
+
+    await js(`location.hash = "drive"; 1`);
+    await ab("find", "text", "Ganti nama vault…", "click");
+    await settled("[role=dialog] input", "isian nama vault selesai terbuka");
+    await ab("fill", "[role=dialog] input", "Keluarga");
+    await click("Simpan nama");
+    await until(`(await (await fetch("/api/vault")).json()).recent.some((r) => r.name === "Keluarga" && r.path.endsWith("/Pulih"))`, "nama vault berganti, foldernya tetap");
+    await inVault("Keluarga", "12000,25000,500,7000");
+    assert.equal(await js(`document.body.innerText.includes("Pindahkan folder vault")`), false); // vault di dalam browser tidak punya folder
+    pass("nama vault bisa diganti");
+
+    // + Tambah baris: baris baru ada setelah disimpan, batal tidak meninggalkan apa pun
+    const budgets = `JSON.stringify((await (await fetch("/api/finance")).json()).budget.map((l) => [l.item, l.sub, l.qty * l.price]))`;
+    const openRow = async () => {
+      await js(`[...document.querySelectorAll("main button")].find((b) => b.offsetHeight && b.textContent.trim() === "+ Tambah baris").click(); 1`);
+      await settled("[data-row-form]", "formulir tambah baris terbuka");
+    };
+    await js(`location.hash = "cashflow"; 1`);
+    await until(`[...document.querySelectorAll("main button")].some((b) => b.offsetHeight && b.textContent.trim() === "+ Tambah baris")`, "tabel anggaran tampil");
+    const before = await js(`(async () => ${budgets})()`);
+    await openRow();
+    assert.equal(await js(`document.querySelector("[data-row-form] [type=submit]").disabled`), true); // nama wajib diisi
+    await js(`[...document.querySelectorAll("[data-row-form] button")].find((b) => b.textContent === "Batal").click(); 1`);
+    await until(`!document.querySelector("[data-row-form]")`, "formulir tertutup");
+    await openRow();
+    await ab("click", "[data-row-form] [role=combobox]");
+    await settled("input[data-autofocus]", "pilihan nama item terbuka");
+    await ab("fill", "input[data-autofocus]", "Bonus");
+    await ab("press", "Enter");
+    await until(`!document.querySelector("input[data-autofocus]") && document.querySelector("[data-row-form]")`, "nama terpilih, formulir tetap terbuka");
+    await ab("fill", "[data-row-form] input[inputmode]:last-of-type", "2");
+    await js(`document.querySelector("[data-row-form]").requestSubmit(); 1`);
+    await until(`JSON.parse(${budgets}).length === ${JSON.parse(before).length + 1} && JSON.parse(${budgets}).at(-1)[0] === "Bonus"`, "baris anggaran tersimpan");
+    pass("formulir tambah baris: simpan menambah satu baris, batal tidak");
+
+    // Pemasukan hanya bisa ke Aset Lancar, bukan ke barang
+    await js(`(async () => {
+      const { rev, transactions, budget } = await (await fetch("/api/finance")).json();
+      const pos = (pid, group, name) => ({ id: pid, pid, ym: "2020-01", kind: "asset", group, name, sub: "", category: "", amount: 0 });
+      return (await fetch("/api/finance", { method: "PUT", body: JSON.stringify({ baseRev: rev, transactions, budget, balances: [pos("bca", "current", "BCA"), pos("pc", "personal", "Komputer")] }) })).ok;
+    })()`);
+    await js(`location.hash = "ledger"; 1`);
+    await ab("reload");
+    await until(`document.querySelector("h1") && [...document.querySelectorAll("main button")].some((b) => b.offsetHeight && (b.ariaLabel ?? b.textContent).trim() === "Pemasukan")`, "Jurnal Umum terbuka lagi");
+    await js(`[...document.querySelectorAll("main button")].find((b) => b.offsetHeight && (b.ariaLabel ?? b.textContent).trim() === "Pemasukan").click(); 1`);
+    await settled("#f-to", "formulir pemasukan terbuka");
+    await ab("click", "#f-to");
+    await settled("[role=dialog] [role=option]", "pilihan pos terbuka");
+    assert.equal(await js(`[...document.querySelectorAll("[role=dialog] [role=option]")].slice(1).map((e) => e.textContent.split(" ")[0]).join()`), "BCA");
+    pass("pemasukan hanya menawarkan pos Aset Lancar");
+
+    if (w >= 768) {
+      // vault di folder komputer: jendela pilih folder diganti folder sungguhan milik browser (OPFS)
+      await ab("open", `${URL_APP}?home=1`);
+      await until(`document.querySelector("main button") && !document.querySelector("#splash")`, "halaman awal untuk vault di folder");
+      const made = await js(`(async () => {
+        const root = await navigator.storage.getDirectory(), post = (p, b) => fetch("/api/vault/" + p, { method: "POST", body: JSON.stringify(b) }).then((r) => r.json());
+        const pick = async (n) => { window.showDirectoryPicker = () => root.getDirectoryHandle(n, { create: true }); return window.monetea.pickFolder(); };
+        await post("create", { parent: await pick("asal"), name: "Folder" });
+        const { rev } = await (await fetch("/api/finance")).json();
+        await fetch("/api/finance", { method: "PUT", body: JSON.stringify({ baseRev: rev, transactions: [{ id: "a", date: "2026-12-15", type: "out", category: "Makan", amount: 4321, ts: "2026-12-15T05:00:00.000Z" }] }) });
+        const inv = await (await fetch("/api/invoice", { method: "POST", body: JSON.stringify({ data: btoa("struk"), name: "struk.pdf" }) }).catch(() => null))?.json?.().catch(() => null);
+        await (await root.getDirectoryHandle("penuh", { create: true })).getDirectoryHandle("Folder", { create: true }).then((d) => d.getFileHandle("lain.txt", { create: true }));
+        const full = await post("move", { parent: await pick("penuh") }), same = await post("move", { parent: "asal" });
+        await pick("tujuan");
+        return [full.ok, same.ok, ${amounts}].join();
+      })()`);
+      assert.equal(made, "false,false,4321"); // tujuan berisi / tempat yang sama ditolak
+      await js(`history.pushState({}, "", new URL("finance", document.baseURI)); dispatchEvent(new PopStateEvent("popstate")); 1`);
+      await until(`document.querySelector("h1")`, "vault di folder terbuka");
+      await js(`location.hash = "drive"; 1`);
+      await ab("find", "text", "Pindahkan folder vault…", "click");
+      await settled("[role=alertdialog] button, [role=dialog] button", "pertanyaan pindah folder terbuka");
+      await click("Pindahkan");
+      await until(`(await (await fetch("/api/vault")).json()).current?.path === "tujuan/Folder" && ${amounts} === "4321"`, "vault pindah dengan isi yang sama");
+      assert.equal(await js(`navigator.storage.getDirectory().then((r) => r.getDirectoryHandle("asal")).then((d) => d.getDirectoryHandle("Folder")).then(() => "masih ada", () => "hilang")`), "hilang");
+      pass("folder vault dipindah: isi utuh, folder lama hilang");
+    }
   } catch (e) {
     await ab("screenshot", path.join(tmpdir(), `monetea-e2e-${name}.png`)).catch(() => {});
     throw e;

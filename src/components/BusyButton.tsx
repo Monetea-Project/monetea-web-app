@@ -1,47 +1,87 @@
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { lastAnswer, onAsk, openQuestion } from "@/lib/ask";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type Ref, useImperativeHandle } from "react";
+import { flushSync } from "react-dom";
+import { onAsk, openQuestion } from "@/lib/ask";
+import { mergeLine } from "@/lib/mergeLine";
+import { useLang } from "./i18n/lang-context";
 
-/** Lingkaran tampil minimal selama ini, supaya proses yang sangat cepat tidak hanya berkedip. */
-const MIN_MS = 700;
+/** Garis loading tampil minimal selama ini, supaya proses yang sangat cepat tidak hanya berkedip. */
+const MIN_MS = 500;
+
+/** Pekerjaan tombol. Bila hasilnya fungsi, fungsi itu dijalankan setelah garisnya kembali jadi tombol (mis. membuka pop-up hasil). */
+type Job = () => Promise<unknown>;
+export type StartBusy = (label: ReactNode, job: Job) => Promise<void>;
+const Row = createContext<StartBusy | null>(null);
+
+/** selama pop-up konfirmasi terbuka belum ada yang dikerjakan */
+const answered = () => new Promise<void>((done) => {
+  if (!openQuestion()) return done();
+  const off = onAsk(() => { if (!openQuestion()) { off(); done(); } });
+});
+const tick = () => new Promise((r) => setTimeout(r));
 
 /**
- * Tombol yang menyusut jadi lingkaran loading selama `onRun` berjalan, lalu melebar lagi ke ukuran semula.
- * Salinan labelnya yang tak terlihat menjaga tempat tombol, jadi isi di sekitarnya tidak ikut bergeser.
+ * Sebaris tombol (boleh dengan tulisan di sampingnya). Saat salah satu BusyButton di dalamnya bekerja, semua isinya menyatu jadi garis loading
+ * tepat di tempat yang sama, lalu kembali seperti semula. Isinya tetap memegang tempat, jadi sekitarnya tidak bergeser.
  */
-export function BusyButton({ onRun, disabled = false, className, children }: { onRun: () => Promise<unknown>; disabled?: boolean; className: string; children: ReactNode }) {
-  const [on, setOn] = useState(false);
-  const busy = !useSyncExternalStore(onAsk, openQuestion) && on; // selama pop-up konfirmasi terbuka belum ada yang dikerjakan
-  const btn = useRef<HTMLButtonElement>(null);
-  const alive = useRef(true);
-  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+export function BusyRow({ className = "", outer = "", step, run, children }: { className?: string; outer?: string; /** langkah yang sedang dikerjakan, di bawah garis */ step?: string; /** menjalankan dari luar tombol */ run?: Ref<StartBusy>; children: ReactNode }) {
+  const [label, setLabel] = useState<ReactNode>(null);
+  const row = useRef<HTMLDivElement>(null), line = useRef<HTMLDivElement>(null), running = useRef(false);
 
-  const click = async () => {
-    if (on || !btn.current) return;
-    btn.current.style.setProperty("--h", `${btn.current.offsetHeight}px`);
+  const start: StartBusy = async (text, job) => {
+    if (running.current) return;
+    running.current = true;
+    const from = document.activeElement as HTMLElement | null;
+    const morph = (to: ReactNode) => mergeLine(() => [...(row.current?.children ?? [])], () => line.current, () => setLabel(to), !to);
     let settled = false;
-    const t0 = performance.now();
-    const job = onRun().catch(() => {}).finally(() => { settled = true; });
-    setOn(true);
-    // selesai seketika → tidak perlu lingkaran
-    await new Promise((r) => setTimeout(r));
-    if (!settled) {
-      await job;
-      const a = lastAnswer();
-      const refused = a.at > t0 && !a.ok; // dibatalkan di pop-up konfirmasi
-      if (!refused) await new Promise((r) => setTimeout(r, MIN_MS - (performance.now() - Math.max(t0, a.at))));
-    }
-    if (alive.current) setOn(false);
+    const work = job().catch(() => {}).finally(() => { settled = true; });
+    try {
+      await tick();
+      await answered();
+      await tick();
+      // selesai seketika atau dibatalkan di pop-up konfirmasi → tidak perlu garis
+      if (!settled) {
+        await morph(text);
+        await new Promise((r) => setTimeout(r, MIN_MS));
+        await work;
+        await morph(null);
+      }
+      const after = await work;
+      if (typeof after === "function") flushSync(() => after());
+      if (document.activeElement === document.body && from?.isConnected) from.focus({ preventScroll: true });
+    } finally { running.current = false; }
   };
+  useImperativeHandle(run, () => start);
 
   return (
-    <span className={`busy-slot ${className.includes("max-md:w-full") ? "max-md:w-full" : ""}`}>
-      <span aria-hidden className={`${className} busy-size`}>{children}</span>
-      <button ref={btn} type="button" disabled={disabled && !on} aria-disabled={busy || undefined} aria-busy={busy || undefined} data-busy={busy || undefined} onClick={() => void click()} className={`${className} busy-btn`}>
-        <span className="busy-label">{children}</span>
-        <span aria-hidden className="busy-spin">
-          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"><circle cx="12" cy="12" r="9" opacity="0.25" /><path d="M21 12a9 9 0 0 0-9-9" /></svg>
-        </span>
-      </button>
-    </span>
+    <Row value={start}>
+      <div className={`relative ${outer}`}>
+        <div ref={row} className={`${className} ${label ? "invisible" : ""}`}>{children}</div>
+        {label && <div className="@container absolute inset-x-0 top-1/2 -translate-y-1/2"><JobLine label={label} step={step} line={line} /></div>}
+      </div>
+    </Row>
   );
+}
+
+/** Nama proses, garis loading, langkahnya. Baris atas dan bawah selalu sama tinggi, jadi garisnya tepat di tengah. */
+function JobLine({ label, step, line }: { label: ReactNode; step?: string; line: Ref<HTMLDivElement> }) {
+  const { lang } = useLang();
+  const [sec, setSec] = useState(0);
+  useEffect(() => { const h = setInterval(() => setSec((s) => s + 1), 1000); return () => clearInterval(h); }, []);
+  return (
+    <div role="status" aria-busy className="grid grid-rows-[1fr_auto_1fr] gap-y-1 text-left text-xs">
+      <p className="flex min-w-0 items-end justify-between gap-3 whitespace-nowrap">
+        <span className="truncate font-medium text-ink">{label}…</span>
+        <span aria-hidden className="tabular-nums text-umber @max-[10rem]:hidden">{sec} {lang === "id" ? "detik" : "s"}</span>
+      </p>
+      <div ref={line} className="relative h-1 overflow-hidden rounded-full bg-fog/50" aria-hidden><div className="gd-indet absolute inset-y-0 w-2/5 bg-brass" /></div>
+      <p className="text-umber">{step}</p>
+    </div>
+  );
+}
+
+/** Tombol yang jadi garis loading selama `onRun` berjalan; bersama tetangganya bila berada di dalam BusyRow. */
+export function BusyButton({ onRun, disabled = false, className, children }: { onRun: Job; disabled?: boolean; className: string; children: ReactNode }) {
+  const start = useContext(Row);
+  if (!start) return <BusyRow outer={`shrink-0 ${className.includes("max-md:w-full") ? "max-md:w-full" : ""}`}><BusyButton onRun={onRun} disabled={disabled} className={className}>{children}</BusyButton></BusyRow>;
+  return <button type="button" disabled={disabled} onClick={() => void start(children, onRun)} className={className}>{children}</button>;
 }

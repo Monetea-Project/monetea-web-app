@@ -522,7 +522,7 @@ async function listBackups(tok: string, parent: string): Promise<BackupFile[]> {
 }
 async function session(): Promise<string> {
   const g = readGDrive();
-  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive. Hubungkan dulu di bagian Akun & koneksi.");
+  if (!g?.refreshToken) throw new Error("Belum terhubung ke Google Drive. Hubungkan dulu di bagian Akun Google Drive.");
   return accessToken(g);
 }
 /** Pastikan id adalah backup vault ini (bukan berkas sembarang di Drive). */

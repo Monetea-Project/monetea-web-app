@@ -81,7 +81,7 @@ export function Combo({
               else if (e.key === "ArrowDown") { e.preventDefault(); list.current?.querySelector<HTMLElement>("[role=option]")?.focus(); }
             }}
           />
-          <div ref={list} role="listbox" onKeyDown={arrows} className="-mx-2 mt-2 max-h-[45dvh] overflow-y-auto overscroll-contain">
+          <div ref={list} role="listbox" onKeyDown={arrows} className="-mx-2 mt-2 max-h-[min(45dvh,75dvh-12rem)] overflow-y-auto overscroll-contain">
             {shown.length === 0 && (
               <p className="px-3 py-2">
                 {others?.length && !query

@@ -9,10 +9,10 @@ export const Caret = ({ open, className = "" }: { open: boolean; className?: str
 );
 
 /** Baris judul bagian di sidebar kiri & kanan. */
-export const PANEL_H2 = "flex h-10 shrink-0 items-center justify-between gap-2 px-4 text-[13px] font-semibold";
+export const PANEL_H2 = "flex h-10 shrink-0 items-center justify-between gap-2 px-4 text-sm font-semibold";
 
 /** Kelas kartu [data-card] saat memenuhi layar (HP saja). */
-export const FULL_CARD = "max-md:fixed! max-md:inset-0! max-md:z-50! max-md:m-0! max-md:content-start max-md:gap-y-4! max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-none! max-md:border-0! max-md:bg-paper! max-md:px-4! max-md:pt-0! max-md:pb-10!";
+export const FULL_CARD = "max-md:fixed! max-md:inset-0! max-md:z-50! max-md:m-0! max-md:content-start max-md:gap-y-4! max-md:overflow-y-auto max-md:overscroll-contain max-md:rounded-none! max-md:border-0! max-md:bg-paper! max-md:px-4! max-md:pt-0! max-md:pb-10! max-md:[&_[data-scrollbar]]:-bottom-10";
 
 /** Kepala kartu saat memenuhi layar: tombol kembali + judul. Escape juga menutup. */
 export function CardHead({ title, label, onClose }: { title: ReactNode; label: string; onClose: (el: Element) => void }) {

@@ -1,10 +1,12 @@
+import { TabMark } from "../TabMark";
 import { LineIcon } from "@/components/LineIcon";
 import { Pop } from "../Pop";
 import { PANEL_H2 } from "../Fold";
 import { SidePanel } from "./SidePanel";
+import { REFRACTS } from "../../lib/glassRim";
 import { moveFrom, spotsOf, type Spots } from "../../lib/stagger";
-import { isPhone } from "../../lib/unfold";
-import { staggerIn } from "../../lib/stagger";
+import { calendarClosed, isPhone } from "../../lib/unfold";
+import { bead, staggerIn } from "../../lib/stagger";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type UIEvent } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { LANG_NAMES, LANG_SHORT, UI_LANGS } from "@/lib/i18n";
@@ -12,22 +14,35 @@ import { BRAND } from "@/lib/brand";
 import { useTheme } from "@/lib/theme";
 import { OPEN_SETTINGS, useNickname } from "@/lib/profile";
 import { gdriveApi, type GDriveStatus } from "@/lib/vault-api";
-import { SettingsDialog, type SectionId, type StorageItem } from "./SettingsDialog";
+import { SettingsDialog, type SectionId } from "./SettingsDialog";
 
-/** Kerangka bergaya VS Code: title bar (logo + tombol sidebar) · activity bar · sidebar · editor bertab · status bar. */
+/** Kerangka bergaya VS Code: title bar (logo · status simpan · tema · bahasa · tombol sidebar) · activity bar · sidebar · halaman. */
 
-export type ShellTab = { id: string; label: string; icon: ReactNode; /** label kecil di pojok ikon, mis. "Beta" */ badge?: string; /** HP: tidak tampil di navigasi bawah (bar penuh), tetapi ada di layar Profil */ mobileHidden?: boolean };
+export type ShellTab = { id: string; label: string; icon: ReactNode; /** label kecil di pojok ikon, mis. "Beta" */ badge?: string; };
+/** Peta pembiasan: hanya berubah dari atas ke bawah (hijau = geser tegak, 128 = diam), jadi bisa ditarik selebar apa pun. */
+const LENS = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="100" preserveAspectRatio="none"><linearGradient id="g" x2="0" y2="1"><stop offset="0" stop-color="rgb(128,128,128)"/><stop offset=".45" stop-color="rgb(128,122,128)"/><stop offset=".75" stop-color="rgb(128,84,128)"/><stop offset="1" stop-color="rgb(128,0,128)"/></linearGradient><rect width="8" height="100" fill="url(#g)"/></svg>')}`;
+
+/** Kaca di belakang bilah atas: isi halaman membengkok saat lewat di baliknya. */
+function GlassBand() {
+  return (
+    <div aria-hidden data-refract={REFRACTS || undefined} className="glass-band">
+      <svg className="absolute size-0">
+        {[["lens", 36], ["lens-phone", 105]].map(([id, h]) => (
+          <filter key={id} id={String(id)} filterUnits="userSpaceOnUse" x="0" y="0" width="4000" height={h} colorInterpolationFilters="sRGB">
+            <feImage href={LENS} x="0" y="0" width="4000" height={h} preserveAspectRatio="none" result="map" />
+            <feDisplacementMap in="SourceGraphic" in2="map" scale="56" xChannelSelector="R" yChannelSelector="G" />
+          </filter>
+        ))}
+      </svg>
+    </div>
+  );
+}
+
 export function Shell({
-  storage, root = BRAND, crumb, tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, syncSlot, vaultName, children,
+  tabs, tools = [], docs, docsLabel, active, onTab, sidebar, status, actions, aside, asideOpen = false, onAsideToggle, asideLabel, asideBadge = false, vaultName, onBrand, brandLabel, children,
 }: {
   /** tombol tambahan di kanan title bar (mis. Simpan), sebelum tombol sidebar */
   actions?: ReactNode;
-  /** isi Pengaturan → Penyimpanan */
-  storage: StorageItem[];
-  /** akar breadcrumb (nama vault) */
-  root?: string;
-  /** tingkat ketiga breadcrumb (mis. bagian Aset/Kewajiban di Sistem Kekayaan) */
-  crumb?: string;
   tabs: ShellTab[];
   /** halaman alat (mis. Kamus ejaan): di bagian BAWAH activity bar, di atas tombol buku & ⚙ */
   tools?: ShellTab[];
@@ -40,10 +55,11 @@ export function Shell({
   /** isi sidebar KANAN (mis. Saran untukmu); tampil bila asideOpen */
   aside?: ReactNode;
   asideOpen?: boolean;
-  /** HP: ikon (mis. awan sinkron) di bar atas, tepat di kanan tombol profil */
-  syncSlot?: ReactNode;
   /** nama vault yang sedang dibuka (ditampilkan di layar Profil HP) */
   vaultName?: string;
+  /** klik logo: ke Menu Utama */
+  onBrand: () => void;
+  brandLabel: string;
   /** ada → tombol toggle sidebar kanan di title bar (kanan tombol sidebar kiri) */
   onAsideToggle?: () => void;
   asideLabel?: string;
@@ -63,8 +79,9 @@ export function Shell({
     window.addEventListener(OPEN_SETTINGS, open);
     return () => window.removeEventListener(OPEN_SETTINGS, open);
   }, []);
-  const { lang, setLang } = useLang();
+  const { lang, picked, setLang } = useLang();
   const [theme, setTheme] = useTheme();
+  const nextLang = UI_LANGS[(UI_LANGS.indexOf(lang) + 1) % UI_LANGS.length];
   const [nick] = useNickname();
   const [profileOpen, setProfileOpen] = useState(false);
   // nama lengkap & foto dari akun Google (bila terhubung); dimuat saat layar Profil dibuka
@@ -86,6 +103,7 @@ export function Shell({
   // bilah kiri: noda di belakang item aktif mengalir ke letak barunya, item lain bergeser memberi tempat untuk namanya
   const rail = useRef<HTMLElement>(null);
   const railSpots = useRef<Spots>(new Map());
+  const pillAt = useRef(active);
   useLayoutEffect(() => {
     const nav = rail.current;
     if (!nav) return;
@@ -93,11 +111,15 @@ export function Shell({
       const on = nav.querySelector<HTMLElement>("[data-rail-on]");
       nav.style.setProperty("--y", `${on?.offsetTop ?? 0}px`);
       nav.style.setProperty("--h", `${on?.offsetHeight ?? 0}px`);
+      const name = nav.querySelector<HTMLElement>(".dock-list [data-on] .rail-label > span"); // HP: lebar ikon + jarak + nama
+      nav.style.setProperty("--aw", `${(name?.offsetWidth ?? 0) + 36}px`);
       return spotsOf([...nav.querySelectorAll("button")]);
     };
     const now = place();
     if (!isPhone()) moveFrom(railSpots.current, now);
     railSpots.current = now;
+    if (pillAt.current !== active) bead(nav.querySelectorAll<HTMLElement>(isPhone() ? ".dock-pill" : ".rail-goo > i"), nav.querySelector(isPhone() ? ".dock-list [data-on]" : "[data-rail-on]"));
+    pillAt.current = active;
     const ro = new ResizeObserver(() => { railSpots.current = place(); nav.dataset.ready = ""; }); // tinggi jendela berubah
     ro.observe(nav);
     return () => ro.disconnect();
@@ -111,22 +133,25 @@ export function Shell({
     setCompact(false);
     staggerIn(pageRef.current);
   }, [active]);
+  useEffect(() => { if (!sideOpen) calendarClosed(); }, [sideOpen]);
   const profileRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => { if (profileOpen) staggerIn(profileRef.current); }, [profileOpen]);
-  const dockTabs = tabs.filter((tb) => !tb.mobileHidden);
-  const dockAt = dockTabs.findIndex((tb) => tb.id === active); // -1 = halaman yang dibuka lewat Profil
+  const dockAt = tabs.findIndex((tb) => tb.id === active); // -1 = halaman yang dibuka lewat Profil
   const activeTab = [...tabs, ...tools, ...docs].find((x) => x.id === active) ?? tabs[0];
   return (
     <div className="relative flex h-dvh flex-col overflow-hidden bg-paper text-ink">
       {/* title bar */}
       {/* app-drag: baris ini menyeret jendela (desktop) · app-titlebar: ruang kanan untuk tombol _ □ X */}
-      <div className="app-drag app-titlebar flex h-14 shrink-0 items-center justify-between border-b border-fog bg-chrome pl-3 md:h-9 md:pl-3.5">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="app-drag app-titlebar relative z-10 flex h-14 shrink-0 items-center justify-between border-b border-fog bg-chrome pl-3 md:h-9 md:pl-3.5">
+        <button type="button" onClick={onBrand} aria-label={brandLabel} title={brandLabel} className="app-no-drag -ml-1.5 flex min-w-0 items-center gap-2 rounded-lg px-1.5 py-0.5 hover:bg-hover">
           <img src={`${import.meta.env.BASE_URL}logo.svg`} alt="" aria-hidden className="h-8 w-8 shrink-0 md:h-5 md:w-5" />
-          <span className="truncate text-xl font-bold md:hidden">{BRAND}</span>
-        </div>
+          <span className="brand truncate text-lg font-semibold md:text-base">{BRAND}</span>
+        </button>
         <div className="flex justify-end gap-1">
           {actions}
+          <div className="app-no-drag hidden items-center gap-1 md:flex">{status}</div>
+          <button type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={THEME_TITLE[lang]} title={THEME_TITLE[lang]} className="app-no-drag hidden h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink md:grid"><LineIcon name={theme === "dark" ? "moon" : "sun"} size={16} /></button>
+          <button type="button" onClick={() => setLang(nextLang)} aria-label={LANG_TITLE[lang]} title={`${LANG_TITLE[lang]} (${LANG_NAMES[nextLang]})`} className="app-no-drag hidden h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink md:grid text-xs">{LANG_SHORT[lang]}</button>
           {/* toggle sidebar kiri & kanan (ikon panel; bagian yang terbuka diisi) */}
           <button type="button" onClick={() => setSideOpen((o) => !o)} aria-pressed={sideOpen} aria-label={SIDE_LABEL.left[lang]} title={SIDE_LABEL.left[lang]} className="app-no-drag hidden h-7 w-7 place-items-center rounded text-umber hover:bg-hover hover:text-ink md:grid">
             <PanelIcon side="left" on={sideOpen} />
@@ -137,18 +162,18 @@ export function Shell({
               {asideBadge && <span aria-hidden className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full bg-red-800 ring-2 ring-chrome" />}
             </button>
           )}
-          {/* layar sempit: pengaturan, alat, dan dokumentasi pindah ke layar Profil (tombol ke-7 di navigasi bawah) */}
-          <span className="mr-0 flex md:hidden">{syncSlot}</span>
+          {/* layar sempit: pengaturan, alat, dan dokumentasi pindah ke layar Profil */}
+          <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} className={`app-no-drag mr-1 grid size-10 place-items-center rounded-full text-xl hover:bg-hover hover:text-ink md:hidden ${dockAt < 0 ? "bg-hover text-ink" : "border border-fog bg-chrome-2 text-ink"}`}><ProfileIcon /></button>
         </div>
       </div>
 
       {/* HP: tombol panel kiri & kanan tepat di bawah bar atas; diketuk = halaman penuh (desktop: panel biasa lewat ikon di bar atas) */}
-      <div className="flex shrink-0 gap-2 border-b border-fog bg-chrome px-3 py-1.5 md:hidden">
-        <button type="button" onClick={() => setSideOpen(true)} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-fog bg-chrome-2 px-3 text-[13px] font-medium text-ink">
+      <div className="relative z-10 flex shrink-0 gap-2 border-b border-fog bg-chrome px-3 py-1.5 md:hidden">
+        <button type="button" onClick={() => setSideOpen(true)} className="flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-fog bg-chrome-2 px-3 text-xs font-medium text-ink">
           <PanelIcon side="left" on={false} /><span className="truncate">{SIDE_LABEL_SHORT.left[lang]}</span>
         </button>
         {aside && onAsideToggle && (
-          <button type="button" onClick={onAsideToggle} className="relative flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-fog bg-chrome-2 px-3 text-[13px] font-medium text-ink">
+          <button type="button" onClick={onAsideToggle} className="relative flex h-9 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border border-fog bg-chrome-2 px-3 text-xs font-medium text-ink">
             <PanelIcon side="right" on={false} /><span className="truncate">{asideLabel ?? SIDE_LABEL_SHORT.right[lang]}</span>
             {asideBadge && <span aria-hidden className="absolute right-2 top-1.5 h-2 w-2 rounded-full bg-red-800" />}
           </button>
@@ -166,8 +191,8 @@ export function Shell({
             </filter>
           </svg>
           <span aria-hidden className="rail-goo max-md:hidden"><i /><i /><i /></span>
-          <div role="tablist" aria-orientation="vertical" className="dock-list md:flex md:flex-col" style={{ "--n": dockTabs.length + 1, "--i": dockAt < 0 ? dockTabs.length : dockAt } as CSSProperties}>
-            <span aria-hidden className="dock-goo md:hidden"><i className="dock-pill" /><i className="dock-pill" /></span>
+          <div role="tablist" aria-orientation="vertical" className="dock-list md:flex md:flex-col" style={{ "--n": tabs.length, "--i": Math.max(0, dockAt) } as CSSProperties}>
+            <span aria-hidden className={`dock-goo transition-opacity duration-200 md:hidden ${dockAt < 0 ? "opacity-0" : ""}`}><i className="dock-pill" /><i className="dock-pill" /></span>
             {tabs.map((tb) => (
               <button
                 key={tb.id}
@@ -178,22 +203,20 @@ export function Shell({
                 data-rail-on={active === tb.id || undefined}
                 title={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
                 aria-label={tb.badge ? `${tb.label} (${tb.badge})` : tb.label}
+                aria-describedby={tb.id === "drive" ? "sync-state" : undefined}
                 onClick={() => onTab(tb.id)}
-                className={`rail-item ${tb.mobileHidden ? "max-md:hidden" : ""} ${active === tb.id ? "text-ink md:text-on-brass" : "text-umber hover:text-ink"}`}
+                className={`rail-item ${active === tb.id ? "text-on-brass" : "text-umber hover:text-ink"}`}
               >
                 <RailFace label={tb.label} on={active === tb.id}>
                   <span className="dock-icon">{tb.icon}</span>
                   {tb.badge && (
-                    <span aria-hidden className={`dock-badge absolute bottom-1 left-1/2 -translate-x-1/2 rounded-sm px-1 text-[8px] font-bold uppercase leading-[11px] tracking-wide ${active === tb.id ? "bg-brass text-on-brass md:bg-on-brass md:text-brass" : "bg-brass text-on-brass"}`}>
+                    <span aria-hidden className={`dock-badge absolute bottom-1 left-1/2 -translate-x-1/2 rounded-sm px-1 text-[10px] font-bold uppercase leading-[11px] tracking-wide ${active === tb.id ? "bg-on-brass text-brass" : "bg-brass text-on-brass"}`}>
                       {tb.badge}
                     </span>
                   )}
                 </RailFace>
               </button>
             ))}
-            <button type="button" onClick={() => setProfileOpen(true)} aria-label={PROFILE_TITLE[lang]} title={PROFILE_TITLE[lang]} data-on={dockAt < 0 || undefined} className={`relative grid h-12 w-12 shrink-0 place-items-center hover:text-ink md:hidden ${dockAt < 0 ? "text-ink" : "text-umber"}`}>
-              <span className="dock-icon"><ProfileIcon /></span>
-            </button>
           </div>
           {/* alat (Kamus ejaan): menempel di bawah, bersama Belajar & Pengaturan */}
           <div className="ml-auto hidden flex-row md:ml-0 md:mt-auto md:flex md:flex-col">
@@ -242,7 +265,7 @@ export function Shell({
             <LineIcon name="settings" size={22} stroke={1.6} />
           </button>
         </nav>
-        {settingsOpen && <SettingsDialog key={settingsSection ?? ""} onClose={closeSettings} section={settingsSection} storage={storage.map((it) => ({ ...it, onClick: () => { closeSettings(); setProfileOpen(false); it.onClick(); } }))} />}
+        {settingsOpen && <SettingsDialog key={settingsSection ?? ""} onClose={closeSettings} section={settingsSection} />}
 
         {/* sidebar */}
         {/* flex kolom: bagian ber-`mt-auto` (mis. widget Pasar) menempel di bawah sidebar */}
@@ -258,13 +281,10 @@ export function Shell({
         </SidePanel>}
 
         {/* editor */}
-        <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <div data-slide="bar" className="hidden h-6 shrink-0 items-center gap-1.5 px-3 text-xs text-umber md:flex md:px-4">
-            <span>{root}</span><LineIcon name="right" className="self-center" /><span className={crumb ? "" : "text-ink"}>{activeTab.label}</span>
-            {crumb && <><LineIcon name="right" className="self-center" /><span className="text-ink">{crumb}</span></>}
-          </div>
-          <main onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-10 max-md:pb-28 pt-2 md:px-6 lg:px-10">
-            <div ref={pageRef} data-slide="page" className="mx-auto max-w-[88rem]">{children}</div>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+          <GlassBand />
+          <main onScroll={onScroll} className="under-glass relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-3 pb-10 max-md:pb-28 md:px-6 lg:px-10">
+            <div ref={pageRef} className="mx-auto max-w-[88rem]">{children}</div>
           </main>
         </div>
 
@@ -293,59 +313,52 @@ export function Shell({
             {gAcc?.connected && gAcc.photo ? (
               <img src={gAcc.photo} alt="" referrerPolicy="no-referrer" className="h-14 w-14 shrink-0 rounded-full border border-fog object-cover" />
             ) : (
-              <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-fog bg-chrome-2 text-xl font-semibold text-brass">{((gAcc?.connected && gAcc.name) || nick || root).trim().charAt(0).toUpperCase() || "M"}</span>
+              <span aria-hidden className="grid h-14 w-14 shrink-0 place-items-center rounded-full border border-fog bg-chrome-2 text-lg font-semibold text-brass">{((gAcc?.connected && gAcc.name) || nick || (vaultName ?? BRAND)).trim().charAt(0).toUpperCase() || "M"}</span>
             )}
             <div className="min-w-0">
-              <p className="truncate text-lg font-semibold">{(gAcc?.connected && gAcc.name) || nick || root}</p>
+              <p className="truncate text-lg font-semibold">{(gAcc?.connected && gAcc.name) || nick || (vaultName ?? BRAND)}</p>
               {gAcc?.connected && gAcc.name && nick && <p className="truncate text-sm text-umber">{lang === "id" ? "Dipanggil" : "Nickname"}: {nick}</p>}
-              <p className="truncate text-sm text-umber"><LineIcon name="vault" /> {vaultName ?? root}</p>
+              <p className="truncate text-sm text-umber"><LineIcon name="vault" /> {vaultName ?? BRAND}</p>
             </div>
           </div>
           <div className="h-2 bg-chrome" />
-          <ProfileRow icon={<LineIcon name="storage" />} label={STORAGE_TITLE[lang]} onClick={() => { setSettingsSection("storage"); setSettingsOpen(true); }} />
-          <div className="h-2 bg-chrome" />
           <ProfileRow icon={<LineIcon name="settings" />} label={SETTINGS_TITLE[lang]} onClick={() => { setSettingsSection(undefined); setSettingsOpen(true); }} />
-          {[...tabs.filter((tb) => tb.mobileHidden), ...tools, ...docs].map((tb) => (
+          {[...tools, ...docs].map((tb) => (
             <ProfileRow key={tb.id} icon={tb.icon} label={tb.label} current={active === tb.id} onClick={() => { setProfileOpen(false); onTab(tb.id); }} />
           ))}
           <div className="h-2 bg-chrome" />
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl"><LineIcon name={theme === "dark" ? "moon" : "sun"} /></span>{lang === "id" ? "Mode gelap" : "Dark mode"}</span>
+            <span className="flex items-center gap-4 text-base font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl"><LineIcon name={theme === "dark" ? "moon" : "sun"} /></span>{lang === "id" ? "Mode gelap" : "Dark mode"}</span>
             <button type="button" role="switch" aria-checked={theme === "dark"} aria-label={lang === "id" ? "Mode gelap" : "Dark mode"} onClick={() => setTheme(theme === "dark" ? "light" : "dark")} className={`relative h-6 w-11 rounded-full transition-colors ${theme === "dark" ? "bg-brass" : "bg-fog"}`}>
               <span className={`absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${theme === "dark" ? "translate-x-5" : ""}`} />
             </button>
           </div>
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-            <span className="flex items-center gap-4 text-[15px] font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl"><LineIcon name="globe" /></span>{lang === "id" ? "Bahasa" : "Language"}</span>
-            <div className="flex gap-1">
+            <span className="flex items-center gap-4 text-base font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl"><LineIcon name="globe" /></span>{lang === "id" ? "Bahasa" : "Language"}</span>
+            <div role="group" data-keep-text className="flex gap-1">
               {UI_LANGS.map((l) => (
-                <button key={l} type="button" title={LANG_NAMES[l]} onClick={() => setLang(l)} className={`rounded px-3 py-1 text-sm ${lang === l ? "bg-brass font-semibold text-on-brass" : "border border-fog text-umber"}`}>{LANG_SHORT[l]}</button>
+                <button key={l} type="button" title={LANG_NAMES[l]} aria-pressed={picked === l} onClick={() => setLang(l)} className={`relative isolate rounded border px-3 py-1 text-sm ${picked === l ? "border-transparent font-semibold text-on-brass" : "border-fog text-umber"}`}>{picked === l && <TabMark group="profile-lang" />}{LANG_SHORT[l]}</button>
               ))}
             </div>
           </div>
         </Pop>
       )}
 
-      {/* status bar */}
-      <footer className="flex h-6 shrink-0 max-md:hidden items-center justify-between gap-4 bg-brass px-3 text-xs text-on-brass">
-        <div className="flex min-w-0 items-center gap-4 truncate">{status}</div>
-        <button type="button" data-settings-toggle onClick={() => { setSettingsSection(undefined); setSettingsOpen((o) => !o); }} className="shrink-0 rounded px-1.5 hover:bg-white/20" title={SETTINGS_TITLE[lang]}>
-          <LineIcon name={theme === "dark" ? "moon" : "sun"} /> {LANG_SHORT[lang]}
-        </button>
-      </footer>
     </div>
   );
 }
 
 const SETTINGS_TITLE = { en: "Settings", id: "Pengaturan" } as const;
-const STORAGE_TITLE = { en: "Storage", id: "Penyimpanan" } as const;
+const THEME_TITLE = { en: "Change theme", id: "Ganti tema" } as const;
+const LANG_TITLE = { en: "Change language", id: "Ganti bahasa" } as const;
 const PROFILE_TITLE = { en: "Profile", id: "Profil" } as const;
 
-/** Isi satu tombol bilah kiri: ikon, dan untuk halaman aktif namanya yang ditulis menyamping ke bawah. */
+/** Isi satu tombol bilah kiri: ikon, dan untuk halaman aktif namanya (HP: di samping ikon, layar lebar: ditulis ke bawah). */
 const RailFace = ({ label, on, children }: { label: string; on: boolean; children: ReactNode }) => (
   <>
     <span className="grid place-items-center md:relative md:size-12">{children}</span>
-    {on && <span aria-hidden className="rail-label max-md:hidden">{label}</span>}
+    {/* HP: selalu ada, supaya lebarnya bisa bergeser halus dari dan ke nol */}
+    <span aria-hidden className={`rail-label ${on ? "" : "md:hidden"}`}><span>{label}</span></span>
   </>
 );
 
@@ -363,7 +376,7 @@ function ProfileRow({ icon, label, onClick, current = false }: { icon: ReactNode
   return (
     <button type="button" onClick={onClick} aria-current={current ? "page" : undefined} className="flex w-full items-center gap-4 px-4 py-2.5 text-left hover:bg-hover">
       <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chrome-2 text-xl text-ink">{icon}</span>
-      <span className={`flex-1 text-[15px] ${current ? "font-bold" : "font-medium"}`}>{label}</span>
+      <span className={`flex-1 text-base ${current ? "font-bold" : "font-medium"}`}>{label}</span>
       <span aria-hidden className="text-umber"><LineIcon name="right" /></span>
     </button>
   );

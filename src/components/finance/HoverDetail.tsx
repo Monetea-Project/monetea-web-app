@@ -13,7 +13,7 @@ const onPhoneChange = (cb: () => void) => {
 /** Layar HP (<768px)? Ikut berubah saat lebar jendela berubah. */
 export const usePhone = () => useSyncExternalStore(onPhoneChange, isPhone, () => false);
 
-/** Angka yang bisa dilihat rinciannya: diklik, rincian muncul sebagai lembar dari bawah layar. */
+/** Angka yang bisa dilihat rinciannya: diklik, rincian muncul sebagai lembar (lihat Sheet). */
 export function HoverDetail({ children, detail, title, className = "", bare = false }: { children: ReactNode; detail: ReactNode; /** judul lembar */ title?: string; className?: string; /** tanpa garis titik-titik, tampil sebagai blok (mis. batang grafik) */ bare?: boolean }) {
   const { lang } = useLang();
   const [open, setOpen] = useState(false);
@@ -40,7 +40,7 @@ export function DetailRow({ label, value, note, strong = false }: { label: React
     <span className={`flex items-baseline justify-between gap-3 py-0.5 ${strong ? "mt-1 border-t border-fog pt-1.5 font-semibold" : ""}`}>
       <span className="min-w-0 flex-1">
         <span className="block truncate">{label}</span>
-        {note && <span className="block text-[0.68rem] text-umber">{note}</span>}
+        {note && <span className="block text-xs text-umber">{note}</span>}
       </span>
       <span className="shrink-0 tabular-nums">{value}</span>
     </span>

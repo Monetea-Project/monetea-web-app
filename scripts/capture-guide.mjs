@@ -135,9 +135,10 @@ for (const [lang, theme] of VARIANTS) {
       // gulir area editor supaya elemen ada di atas, lalu potong selebar area editor
       const r = await evaluate(`(() => {
         const el = document.querySelector('${sel}'), main = document.querySelector('main');
-        if (el !== main) main.scrollTop += el.getBoundingClientRect().top - main.getBoundingClientRect().top - 12;
+        const bar = document.querySelector('.app-titlebar')?.getBoundingClientRect().bottom ?? 0; // isi halaman lewat di balik bilah atas
+        if (el !== main) main.scrollTop += el.getBoundingClientRect().top - Math.max(main.getBoundingClientRect().top, bar) - 12;
         const m = main.getBoundingClientRect(), e = el.getBoundingClientRect();
-        const top = el === main ? m.top : Math.max(m.top, e.top - 12);
+        const top = el === main ? Math.max(m.top, bar) : Math.max(m.top, bar, e.top - 12);
         return { x: m.left, y: top, width: m.width, height: Math.min(m.bottom - top, ${s.h ?? "e.height + 24"}) };
       })()`);
       await sleep(250);

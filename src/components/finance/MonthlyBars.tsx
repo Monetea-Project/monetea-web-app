@@ -17,14 +17,14 @@ export function MonthlyBars({ values, color, title }: { values: number[]; color:
       <div className="flex h-40 items-end gap-1.5 border-b border-fog sm:gap-3">
         {values.map((v, i) => (
           <div key={i} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-            {v > 0 && <span className={`mb-1 whitespace-nowrap text-[11px] tabular-nums ${i === last ? "font-medium" : "text-umber max-md:hidden"}`}>{compact.format(v)}</span>}
+            {v > 0 && <span className={`mb-1 whitespace-nowrap text-xs tabular-nums ${i === last ? "font-medium" : "text-umber max-md:hidden"}`}>{compact.format(v)}</span>}
             {/* 85%: sisa tinggi untuk angka di atas batang tertinggi */}
             <div className={`w-full max-w-14 rounded-t-sm ${i === last ? "" : "bg-umber/35"}`} style={{ height: `${(v / max) * 85}%`, background: i === last ? color : undefined }} />
           </div>
         ))}
       </div>
       <div className="mt-1 flex gap-1.5 sm:gap-3">
-        {values.map((_, i) => <span key={i} className="flex min-w-0 flex-1 justify-center text-[11px] text-umber">{name(i)}</span>)}
+        {values.map((_, i) => <span key={i} className="flex min-w-0 flex-1 justify-center text-xs text-umber">{name(i)}</span>)}
       </div>
     </figure>
   );

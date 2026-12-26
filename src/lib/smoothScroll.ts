@@ -16,3 +16,11 @@ window.addEventListener("pointerdown", () => {
   const main = document.querySelector("main");
   if (main) Lenis.get(main)?.reset();
 }, true);
+
+// Shift + roda = geser ke samping. Lenis mengabaikan Shift, jadi arahnya diubah sebelum sampai ke sana.
+window.addEventListener("wheel", (e) => {
+  if (!lenis || !e.shiftKey || e.ctrlKey || e.deltaX || !e.deltaY) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  e.target?.dispatchEvent(new WheelEvent("wheel", { deltaX: e.deltaY, deltaMode: e.deltaMode, shiftKey: true, bubbles: true, cancelable: true, composed: true }));
+}, { capture: true, passive: false });

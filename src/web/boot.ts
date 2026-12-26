@@ -1,5 +1,5 @@
 import { ask } from "../lib/ask";
-import { autoOpen, hooks, pickFolder, webApi } from "./api";
+import { autoOpen, hooks, pickFolder, revealFolder, webApi } from "./api";
 import { autoDaily, gdriveRoute } from "./gdrive";
 
 // Pasang "server" versi web: panggilan fetch("/api/…") dijawab di browser (src/web/api.ts), dan jembatan
@@ -28,7 +28,7 @@ if (import.meta.env.PROD && "serviceWorker" in navigator) {
 }
 
 hooks.saved = () => void autoDaily();
-(globalThis as { monetea?: unknown }).monetea = { pickFolder, revealFolder: async () => {} };
+(globalThis as { monetea?: unknown }).monetea = { pickFolder, revealFolder };
 
 // Tautan invoice (<a href="/api/invoice?f=…">) tidak lewat fetch → buka lewat blob URL
 document.addEventListener("click", (e) => {

@@ -43,7 +43,7 @@ export function InvoiceField({ id, value, onChange, className, t }: {
           disabled={busy}
           title={t["fin.inv.fileHint"]}
           onClick={() => pick.current?.click()}
-          className="shrink-0 whitespace-nowrap border border-fog px-2 text-xs text-umber hover:bg-hover hover:text-ink disabled:opacity-60"
+          className="rounded-lg shrink-0 whitespace-nowrap border border-fog px-2 text-xs text-umber hover:bg-hover hover:text-ink disabled:opacity-60"
         >
           {busy ? t["fin.inv.uploading"] : file ? t["fin.inv.replace"] : t["fin.inv.file"]}
         </button>

@@ -24,8 +24,8 @@ if (!app.requestSingleInstanceLock()) app.quit();
 let win: BrowserWindow | null = null;
 app.on("second-instance", () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
 
-// warna tombol jendela (_ □ X) mengikuti tema halaman: sama dengan --color-chrome / --color-ink di globals.css
-const TITLEBAR = { dark: { color: "#181818", symbolColor: "#cccccc" }, light: { color: "#f8f8f8", symbolColor: "#3b3b3b" } } as const;
+// tombol jendela (_ □ X): latarnya tembus, jadi selalu sewarna title bar halaman; warna simbolnya mengikuti tema (--color-ink di globals.css)
+const TITLEBAR = { dark: { color: "#00000000", symbolColor: "#cccccc" }, light: { color: "#00000000", symbolColor: "#3b3b3b" } } as const;
 const TITLEBAR_H = 36; // = tinggi title bar aplikasi (h-9) → tombol jendela sejajar
 
 // jembatan desktop (electron/preload.ts): pilih folder · buka folder di File Explorer · warna tombol jendela
@@ -33,10 +33,8 @@ ipcMain.handle("monetea:pick-folder", async (_e, title?: unknown) => {
   const r = await dialog.showOpenDialog(win!, { title: typeof title === "string" ? title : "Pilih folder", properties: ["openDirectory", "createDirectory"] });
   return r.canceled || !r.filePaths[0] ? null : r.filePaths[0];
 });
-ipcMain.handle("monetea:titlebar", (_e, theme?: unknown, color?: unknown) => {
-  // color = warna title bar sesudah slider kegelapan (#rrggbb); selain itu warna bawaan tema
-  const base = theme === "light" ? TITLEBAR.light : TITLEBAR.dark;
-  win?.setTitleBarOverlay({ ...base, ...(typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) ? { color } : {}), height: TITLEBAR_H });
+ipcMain.handle("monetea:titlebar", (_e, theme?: unknown) => {
+  win?.setTitleBarOverlay({ ...(theme === "light" ? TITLEBAR.light : TITLEBAR.dark), height: TITLEBAR_H });
 });
 ipcMain.handle("monetea:reveal-folder", async (_e, dir?: unknown) => {
   if (typeof dir === "string" && path.isAbsolute(dir) && existsSync(dir) && statSync(dir).isDirectory()) await shell.openPath(dir);
