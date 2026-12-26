@@ -13,7 +13,7 @@ Claude **tidak mengedit data langsung** (konektor Drive menolak mengedit berkas 
 - Bidang `vault` di dalam berkas harus sama dengan nama vault di aplikasi (huruf besar/kecil tidak dibedakan). Kalau beda, aplikasi mengabaikan berkas itu.
 
 ## Menyiapkan (sekali)
-1. Monetea → **Backup ke Google Drive** → **Hubungkan**, dan setujui SEMUA izin (termasuk "lihat dan unduh berkas Google Drive"; dipakai hanya untuk menemukan `monetea-perubahan-*.json`). Bila sebelumnya sudah terhubung tanpa izin itu: **Putuskan**, lalu **Hubungkan** lagi.
+1. Monetea → **Backup ke Google Drive** → **Masuk dengan Google**, dan setujui SEMUA izin (termasuk "lihat dan unduh berkas Google Drive"; dipakai hanya untuk menemukan `monetea-perubahan-*.json`). Bila sebelumnya sudah terhubung tanpa izin itu: **Putuskan**, lalu **Masuk dengan Google** lagi.
    - **Versi web:** tidak meminta izin baca Drive, jadi Pull tidak menemukan berkas usulan. Minta Claude menampilkan JSON-nya di chat, lalu tempel di halaman Google Drive → **Usulan dari Claude** (atau pilih berkasnya di sana).
 2. Tekan **Push** (atau **Sinkronisasi**) supaya data terbaru ada di `Monetea/Sync/<nama vault> Sync/finance.json`.
 3. Hubungkan konektor Google Drive di Claude (claude.ai atau Claude Code), lalu tempel instruksi di bawah ke Project/instruksi kustom Claude.

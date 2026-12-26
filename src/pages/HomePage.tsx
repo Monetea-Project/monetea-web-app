@@ -125,7 +125,7 @@ export default function HomePage() {
     <div className="flex h-screen flex-col overflow-y-auto bg-paper text-ink">
       {/* atas: bahasa & tema (sebelum vault dibuka, Pengaturan ⚙ belum ada) */}
       <div className="app-drag app-titlebar flex h-9 shrink-0 items-center justify-end gap-1 pl-3 text-xs">
-        <div role="group" data-keep-text className="flex gap-1">
+        <div role="group" className="flex gap-1">
         {UI_LANGS.map((l) => (
           <button key={l} type="button" title={LANG_NAMES[l]} aria-pressed={picked === l} onClick={() => setLang(l)} className={`app-no-drag relative isolate ${btn} ${picked === l ? "font-semibold text-ink" : "text-umber hover:text-ink"}`}>{picked === l && <TabMark group="home-lang" tone="rounded bg-hover" />}{l.toUpperCase()}</button>
         ))}

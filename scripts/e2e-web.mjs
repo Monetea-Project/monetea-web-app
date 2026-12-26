@@ -57,7 +57,7 @@ async function flow({ name, w, h, langArg, lang }) {
     await until(`document.querySelector("main button") && !document.querySelector("#splash")`, "halaman awal setelah layar pembuka");
     assert.equal(await js("document.documentElement.lang"), lang);
     pass(`bahasa awal mengikuti browser (${lang})`);
-    if (lang !== "id") { await click("ID"); await ab("wait", "--text", "Buat vault baru"); } // tulisan lama dihapus dulu, baru bahasanya berganti
+    if (lang !== "id") { await click("ID"); await ab("wait", "--text", "Buat vault baru"); await until(`!document.querySelector(".screen-switch")`, "layar bendera selesai"); }
 
     await ab("find", "text", "Buat vault baru", "click");
     await ab("fill", "#v-name", "Uji");

@@ -20,6 +20,7 @@ export function DrivePage({ lang, storage }: { lang: Lang; storage: StorageItem[
   const id = lang === "id";
   const [st, setSt] = useState<GDriveStatus | null>(null);
   const [clientId, setClientId] = useState("");
+  const [editClient, setEditClient] = useState(false); // Client ID sudah tersimpan: kolomnya baru tampil bila diminta
   const [secret, setSecret] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
@@ -137,7 +138,7 @@ export function DrivePage({ lang, storage }: { lang: Lang; storage: StorageItem[
       return { kind: "warn", title: id ? "Tidak ada yang diambil" : "Nothing to pull", body: id ? "Vault ini belum ada di Google Drive (folder sinkron atau finance.json-nya tidak ditemukan), jadi tidak ada data untuk diambil.\n\nLakukan Push dari perangkat yang punya datanya dulu. Pastikan nama vault di kedua perangkat sama persis." : "This vault isn't on Google Drive yet (no sync folder or finance.json found), so there's nothing to pull.\n\nPush from the device that has the data first. Make sure the vault name is exactly the same on both devices." };
     }
     // Client bawaan versi web memang tidak meminta izin baca seluruh Drive, jadi menyambungkan ulang tidak ada gunanya: tanpa catatan.
-    const note = pv.changesError ? `\n${id ? "Usulan Claude tidak diperiksa" : "Claude suggestions not checked"}: ${pv.changesError}\n` : !pv.canReadChanges && !st?.builtin ? `\n${id ? "(Izin baca Drive belum diberikan, jadi usulan dari Claude tidak diperiksa. Putuskan lalu Hubungkan lagi.)" : "(Drive read permission not granted, so Claude suggestions were not checked. Disconnect and connect again.)"}\n` : "";
+    const note = pv.changesError ? `\n${id ? "Usulan Claude tidak diperiksa" : "Claude suggestions not checked"}: ${pv.changesError}\n` : !pv.canReadChanges && !st?.builtin ? `\n${id ? "(Izin baca Drive belum diberikan, jadi usulan dari Claude tidak diperiksa. Putuskan lalu masuk lagi.)" : "(Drive read permission not granted, so Claude suggestions were not checked. Disconnect and connect again.)"}\n` : "";
     if (!dataChanged && !good.length) {
       await dismiss();
       return { kind: "ok", title: id ? "Pull selesai" : "Pull complete", body: `${id ? "Tidak ada perubahan data di Drive. Data di perangkat ini sudah sama." : "No data changes in Drive. This device is already up to date."}${bad.length ? `\n\n${id ? "Usulan Claude yang ditolak (diabaikan):" : "Rejected Claude suggestions (dismissed):"}\n${reasons(bad)}` : ""}${note}` };
@@ -333,16 +334,17 @@ export function DrivePage({ lang, storage }: { lang: Lang; storage: StorageItem[
             </>
           ) : (
             <>
-              <p className={note}>{isWeb && st.builtin
+              <p className={note}>{st.hasClient && !editClient
                 ? (id ? "Masuk dengan akun Google Anda. Backup disimpan di Drive Anda sendiri, di folder “Monetea”." : "Sign in with your Google account. Backups are saved in your own Drive, in a “Monetea” folder.")
                 : isWeb
                 ? (id ? "Tempel OAuth Client ID (tipe Web application) dari Google Cloud Console, lalu masuk dengan Google." : "Paste the OAuth Client ID (Web application type) from Google Cloud Console, then sign in with Google.")
-                : (id ? "Tempel OAuth Client ID & secret (tipe Desktop app) dari Google Cloud Console, lalu Hubungkan." : "Paste the OAuth Client ID & secret (Desktop app type) from Google Cloud Console, then Connect.")}</p>
-              {st.hasClient && !st.builtin && <p className={note}>{id ? "Client tersimpan. Kosongkan kolom untuk memakainya lagi." : "Client saved. Leave the fields empty to reuse it."}</p>}
+                : (id ? "Tempel OAuth Client ID & secret (tipe Desktop app) dari Google Cloud Console, lalu masuk dengan Google." : "Paste the OAuth Client ID & secret (Desktop app type) from Google Cloud Console, then sign in with Google.")}</p>
+              {st.hasClient && editClient && <p className={note}>{id ? "Client tersimpan. Kosongkan kolom untuk memakainya lagi." : "Client saved. Leave the fields empty to reuse it."}</p>}
               {isWeb && st.hasClient && st.email && <p className={note}>{id ? `Sesi Google untuk ${st.email} sudah berakhir.` : `Your Google session for ${st.email} has ended.`}</p>}
-              {!(isWeb && st.builtin) && <input className={field} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} />}
-              {!isWeb && <input className={field} type="password" placeholder="Client secret" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />}
-              <BusyButton className={primary} disabled={busy || (!st.hasClient && (!clientId.trim() || (!isWeb && !secret.trim())))} onRun={connect}>{isWeb ? (id ? "Masuk dengan Google" : "Sign in with Google") : id ? "Hubungkan" : "Connect"}</BusyButton>
+              {(!st.hasClient || editClient) && <input className={field} placeholder="Client ID" value={clientId} onChange={(e) => setClientId(e.target.value)} autoComplete="off" spellCheck={false} />}
+              {!isWeb && (!st.hasClient || editClient) && <input className={field} type="password" placeholder="Client secret" value={secret} onChange={(e) => setSecret(e.target.value)} autoComplete="off" />}
+              <BusyButton className={primary} disabled={busy || (!st.hasClient && (!clientId.trim() || (!isWeb && !secret.trim())))} onRun={connect}>{id ? "Masuk dengan Google" : "Sign in with Google"}</BusyButton>
+              {st.hasClient && !st.builtin && !editClient && <p className={note}><button type="button" onClick={() => setEditClient(true)} className="text-link underline">{id ? "Ganti Client ID" : "Change Client ID"}</button></p>}
             </>
           )}
           {st && !connected && <p className={note}>{id ? "Sinkronisasi, perbandingan, dan riwayat backup di bawah aktif setelah akun terhubung." : "Sync, comparison, and backup history below work once your account is connected."}</p>}

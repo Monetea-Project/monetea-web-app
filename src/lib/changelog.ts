@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.0.2",
+    date: "2026-12-26",
+    items: [
+      {
+        icon: "⇄",
+        title: { en: "Flags when you switch language", id: "Bendera saat ganti bahasa" },
+        text: {
+          en: "Switching language now plays a wavy screen like the theme change. In the middle, the old language's flag turns into the new one.",
+          id: "Ganti bahasa kini memakai layar bergelombang seperti ganti tema. Di tengahnya, bendera bahasa lama berganti menjadi bendera bahasa baru.",
+        },
+      },
+      {
+        icon: "☁",
+        title: { en: "One-click Google sign-in on Windows", id: "Masuk Google sekali klik di Windows" },
+        text: {
+          en: "If your Client ID is already saved, the Windows app only shows Sign in with Google. Use Change Client ID to enter a different one. On a new PC you still fill it in once.",
+          id: "Kalau Client ID sudah tersimpan, aplikasi Windows hanya menampilkan Masuk dengan Google. Pakai Ganti Client ID untuk mengisi yang lain. Di PC baru, Client ID tetap diisi sekali.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.0.1",
     date: "2026-12-26",
     items: [

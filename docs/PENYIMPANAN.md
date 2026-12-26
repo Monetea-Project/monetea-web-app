@@ -1,6 +1,6 @@
 # Sistematika penyimpanan file Monetea
 
-Dokumen ini menjelaskan di mana Monetea menyimpan data, apa isi tiap file, dan kapan file itu ditulis. Berlaku untuk versi 3.0.1.
+Dokumen ini menjelaskan di mana Monetea menyimpan data, apa isi tiap file, dan kapan file itu ditulis. Berlaku untuk versi 3.0.2.
 
 ## Ringkasnya
 

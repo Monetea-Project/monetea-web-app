@@ -1,7 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { DEFAULT_LANG, DICT, LANG_HTML, UI_LANGS, pick, type DictKey, type Lang, type Localized } from "@/lib/i18n";
-import { motionReduced } from "@/lib/stagger";
-import { canType, eraseTexts, typeTexts } from "@/lib/typeText";
+import { flagSwitch } from "@/lib/screenSwitch";
 import { LangContext, useLang } from "./lang-context";
 
 const KEY = "finance-lang";
@@ -19,16 +19,12 @@ const initial = (): Lang => {
 // Bahasa dipilih di Settings dan disimpan di localStorage → tetap sama saat aplikasi dibuka lagi.
 export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, set] = useState<Lang>(initial);
-  const [picked, setPicked] = useState(lang); // langsung berganti saat diklik; `lang` menyusul setelah tulisan lama terhapus
-  const typing = useRef(false);
+  const [picked, setPicked] = useState(lang); // langsung berganti saat diklik; `lang` menyusul saat layar benderanya menutup halaman
   const setLang = (l: Lang) => {
-    if (typing.current || l === lang) return;
+    if (l === lang || document.getElementById("root")?.inert) return; // inert = transisi lain masih berjalan
     setPicked(l);
-    if (motionReduced() || !canType()) return set(l);
-    typing.current = true;
-    void eraseTexts().then(() => set(l));
+    void flagSwitch(lang, l, () => flushSync(() => set(l)));
   };
-  useLayoutEffect(() => { if (typing.current) void typeTexts().then(() => { typing.current = false; }); }, [lang]);
 
   useEffect(() => {
     document.documentElement.lang = LANG_HTML[lang];

@@ -335,7 +335,7 @@ export function Shell({
           </div>
           <div className="flex items-center justify-between gap-3 px-4 py-2.5">
             <span className="flex items-center gap-4 text-base font-medium"><span aria-hidden className="grid h-11 w-11 place-items-center rounded-full bg-chrome-2 text-xl"><LineIcon name="globe" /></span>{lang === "id" ? "Bahasa" : "Language"}</span>
-            <div role="group" data-keep-text className="flex gap-1">
+            <div role="group" className="flex gap-1">
               {UI_LANGS.map((l) => (
                 <button key={l} type="button" title={LANG_NAMES[l]} aria-pressed={picked === l} onClick={() => setLang(l)} className={`relative isolate rounded border px-3 py-1 text-sm ${picked === l ? "border-transparent font-semibold text-on-brass" : "border-fog text-umber"}`}>{picked === l && <TabMark group="profile-lang" />}{LANG_SHORT[l]}</button>
               ))}

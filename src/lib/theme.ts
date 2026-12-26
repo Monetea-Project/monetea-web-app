@@ -104,11 +104,21 @@ if (typeof document !== "undefined") {
   setInterval(() => { if (!document.hidden && !document.getElementById("splash") && document.getElementById("root")?.childElementCount && due()) void switchTheme(themeNow()); }, 1000);
 }
 
+const GLIDE = "cubic-bezier(0.45, 0, 0.15, 1)"; // mulai pelan, lalu melambat panjang sampai berhenti
 const RAYS = [0, 45, 90, 135, 180, 225, 270, 315].map((r) => `<path d="M60 8v14" transform="rotate(${r} 60 60)"/>`).join("");
 const SKY: Record<Theme, string> = {
   light: `<g stroke="#f59e0b" stroke-width="7" stroke-linecap="round">${RAYS}</g><circle cx="60" cy="60" r="28" fill="#ffc53d"/>`,
   dark: `<path d="M98 74A42 42 0 1 1 46 22a34 34 0 0 0 52 52Z" fill="#f3d27a" stroke="#d9a93a" stroke-width="3" stroke-linejoin="round"/>`,
 };
+
+/** Satu ketukan di tengah layar: mengecil, membesar sedikit, lalu kembali. Gambarnya berganti selama ketukan ini (TURN). */
+export const beat = (el: Element) => play(el, [
+  { transform: "none", easing: "ease-in" },
+  { transform: "scale(0.8)", offset: 0.18, easing: "ease-out" },
+  { transform: "scale(1.12)", offset: 0.6, easing: "ease-in-out" },
+  { transform: "none" },
+], 620, { easing: "linear" });
+export const TURN = { duration: 480, delay: 110, easing: GLIDE, fill: "both" } as const;
 
 /** Satu gambar yang bisa berubah dari matahari ke bulan: sinarnya hilang, bulatannya membesar, lalu tergigit jadi sabit. Letaknya sama dengan SKY. */
 const SUN_MOON = `<mask id="moon-bite"><path d="M-60-60h240v240h-240z" fill="#fff"/><circle cx="72" cy="48" r="36.8" fill="#000"/></mask>
@@ -126,8 +136,7 @@ const setFx = (v: ThemeFx) => {
   window.dispatchEvent(new Event(EVENT));
 };
 
-const GLIDE = "cubic-bezier(0.45, 0, 0.15, 1)"; // mulai pelan, lalu melambat panjang sampai berhenti
-const play = (el: Element, frames: Keyframe[], duration: number, more?: KeyframeAnimationOptions) => el.animate(frames, { duration, easing: GLIDE, fill: "forwards", ...more }).finished;
+export const play = (el: Element, frames: Keyframe[], duration: number, more?: KeyframeAnimationOptions) => el.animate(frames, { duration, easing: GLIDE, fill: "forwards", ...more }).finished;
 
 /** Lekukan tepi layar yang naik (viewBox 1440×320): puncak dan lembah bergantian dengan tinggi dan jarak acak, jadi bentuknya beda setiap kali. */
 export function wavePath() {
@@ -159,9 +168,9 @@ async function swipe(sky: Element, orb: SVGElement, theme: Theme, swap: () => Pr
     [bite, "72px 48px", { transform: "translate(64px, -64px)" }, { transform: "none" }],
   ] as [SVGElement, string, Keyframe, Keyframe][]).map(([el, origin, sun, moon]) => {
     el.style.transformOrigin = origin;
-    return el.animate(theme === "dark" ? [sun, moon] : [moon, sun], { duration: 480, delay: 110, easing: GLIDE, fill: "both" });
+    return el.animate(theme === "dark" ? [sun, moon] : [moon, sun], TURN);
   });
-  turn.push(next.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 480, delay: 110, easing: "ease-in-out", fill: "both" }));
+  turn.push(next.animate([{ opacity: 0 }, { opacity: 1 }], { ...TURN, easing: "ease-in-out" }));
   turn.forEach((a) => a.pause());
   await Promise.all([
     play(sky, [{ transform: "translateY(calc(100% + var(--wave)))" }, { transform: "none" }], 700),
@@ -169,12 +178,7 @@ async function swipe(sky: Element, orb: SVGElement, theme: Theme, swap: () => Pr
   ]);
   turn.forEach((a) => a.play());
   await Promise.all([
-    play(orb, [
-      { transform: "none", easing: "ease-in" },
-      { transform: "scale(0.8)", offset: 0.18, easing: "ease-out" },
-      { transform: "scale(1.12)", offset: 0.6, easing: "ease-in-out" },
-      { transform: "none" },
-    ], 620, { easing: "linear" }),
+    beat(orb),
     ...turn.map((a) => a.finished),
   ]);
   await swap();

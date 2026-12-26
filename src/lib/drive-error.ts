@@ -16,7 +16,7 @@ export function explainDriveError(status: number, body: DriveErrorBody, step = "
       + "Cara memperbaiki: (1) pakai Client ID dari project Google Cloud yang sama di versi web dan desktop; "
       + "(2) di Google Drive, pindahkan atau hapus folder “Monetea/Sync/<nama vault> Sync”; (3) lakukan Push sekali agar berkasnya dibuat ulang.";
   } else if (status === 401 || reason === "authError") {
-    why = "Sesi Google sudah berakhir atau izinnya dicabut. Masuk/Hubungkan ke Google lagi, lalu ulangi.";
+    why = "Sesi Google sudah berakhir atau izinnya dicabut. Masuk ke Google lagi, lalu ulangi.";
   } else if (reason === "insufficientPermissions" || reason === "insufficientScopes" || /insufficient authentication scopes/i.test(raw)) {
     why = "Izin yang diberikan saat masuk Google tidak lengkap. Putuskan sambungan, hubungkan lagi, dan centang semua izin Google Drive yang diminta.";
   } else if (reason === "insufficientFilePermissions" || reason === "forbidden") {

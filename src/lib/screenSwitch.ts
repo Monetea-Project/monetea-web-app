@@ -1,5 +1,6 @@
+import type { Lang } from "./i18n";
 import { motionReduced } from "./stagger";
-import { wavePath } from "./theme";
+import { TURN, beat, play, wavePath } from "./theme";
 
 /**
  * LAYAR TRANSISI Menu Utama ↔ vault ↔ Ekspor. Layar berwarna halaman (dengan aurora), bertepi gelombang, naik menutupi aplikasi sambil membawa nama lama,
@@ -43,6 +44,18 @@ function rollText(box: HTMLElement, from: string, to: string) {
     ];
   }));
 }
+/** Layar bertepi gelombang, warnanya sama dengan halaman. */
+function newScreen() {
+  const screen = document.createElement("div");
+  screen.className = "screen-switch";
+  screen.setAttribute("aria-hidden", "true");
+  screen.style.setProperty("--wave-top", wave());
+  screen.style.setProperty("--wave-bottom", wave('transform="matrix(1 0 0 -1 0 320)"'));
+  screen.append(document.createElement("i"));
+  document.body.append(screen);
+  const run = (a: string, b: string) => screen.animate([{ transform: `translateY(${a})` }, { transform: `translateY(${b})` }], { duration: RISE, easing: MOVE, fill: "both" }).finished;
+  return { screen, rise: () => run("calc(100% + var(--wave))", "0px"), leave: () => run("0px", "calc(-100% - var(--wave))") };
+}
 let ready: (() => void) | null = null;
 /** Dipanggil halaman tujuan setelah datanya tampil. */
 export const screenReady = () => ready?.();
@@ -51,27 +64,53 @@ export async function screenSwitch(from: string, to: string, go: () => unknown) 
   const app = document.getElementById("root");
   if (app?.inert) return; // transisi lain masih berjalan
   if (!app || motionReduced()) { await go(); return; }
-  const screen = document.createElement("div");
-  screen.className = "screen-switch";
-  screen.setAttribute("aria-hidden", "true");
-  screen.style.setProperty("--wave-top", wave());
-  screen.style.setProperty("--wave-bottom", wave('transform="matrix(1 0 0 -1 0 320)"'));
-  screen.append(document.createElement("i"));
-  const box = screen.appendChild(document.createElement("p"));
-  document.body.append(screen);
-  const roll = rollText(box, from, to);
+  const { screen, rise, leave } = newScreen();
+  const roll = rollText(screen.appendChild(document.createElement("p")), from, to);
   app.inert = true; // klik tidak boleh sampai ke halaman yang sedang ditinggalkan
-  const run = (a: string, b: string) => screen.animate([{ transform: `translateY(${a})` }, { transform: `translateY(${b})` }], { duration: RISE, easing: MOVE, fill: "both" }).finished;
   try {
-    await run("calc(100% + var(--wave))", "0px");
+    await rise();
     const loaded = new Promise<void>((r) => { ready = r; });
     await Promise.all([go(), sleep(READ)]);
     await roll();
     await Promise.all([Promise.race([loaded, sleep(4000)]), sleep(READ)]); // paling lama 4 detik, supaya layar tidak tersangkut
-    await run("0px", "calc(-100% - var(--wave))");
+    await leave();
   } finally {
     ready = null;
     screen.remove();
     app.inert = false;
+  }
+}
+
+const FLAG: Record<Lang, string> = {
+  id: `<path fill="#e11d2e" d="M0 0h60v20H0z"/><path fill="#fff" d="M0 20h60v20H0z"/>`,
+  en: `<clipPath id="flag-uk"><path d="M30 20h30v20zv20h-30zh-30v-20zv-20h30z"/></clipPath><path fill="#012169" d="M0 0h60v40H0z"/><path stroke="#fff" stroke-width="8" d="m0 0 60 40m0-40L0 40"/><path stroke="#c8102e" stroke-width="5" clip-path="url(#flag-uk)" d="m0 0 60 40m0-40L0 40"/><path stroke="#fff" stroke-width="13" d="M30 0v40M0 20h60"/><path stroke="#c8102e" stroke-width="8" d="M30 0v40M0 20h60"/>`,
+};
+/** Ganti bahasa: seperti ganti tema (theme.ts → swipe), tetapi yang berganti di tengah adalah benderanya. `swap` mengganti bahasa selagi layar tertutup. */
+export async function flagSwitch(from: Lang, to: Lang, swap: () => void) {
+  const app = document.getElementById("root");
+  if (!app || motionReduced() || document.hidden) return swap();
+  const focused = document.activeElement as HTMLElement | null;
+  const { screen, rise, leave } = newScreen();
+  const flag = screen.appendChild(document.createElement("div"));
+  flag.className = "lang-flag";
+  flag.innerHTML = [from, to].map((l) => `<svg viewBox="0 0 60 40">${FLAG[l]}</svg>`).join("");
+  const next = flag.lastElementChild!;
+  app.inert = true;
+  let done = false;
+  try {
+    const turn = next.animate([{ clipPath: "inset(100% 0 0)" }, { clipPath: "inset(0)" }], TURN);
+    turn.pause();
+    await Promise.all([rise(), play(flag, [{ transform: "translateY(45vh)" }, { transform: "none" }], 900)]);
+    turn.play();
+    await Promise.all([beat(flag), turn.finished]);
+    done = true;
+    swap();
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 80))); // bahasa baru digambar dulu selagi tertutup
+    await leave();
+  } finally {
+    if (!done) swap();
+    screen.remove();
+    app.inert = false;
+    focused?.focus({ preventScroll: true }); // inert melepas fokus dari tombol bahasa
   }
 }

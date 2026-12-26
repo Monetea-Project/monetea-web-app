@@ -64,7 +64,7 @@ export async function gdriveCallback(code: string, state: string) {
   const g = readGDrive();
   const p = pending.get(state);
   pending.delete(state);
-  if (!g || !p || Date.now() - p.at > 600_000) throw new Error("Sesi login kedaluwarsa. Ulangi dari tombol Hubungkan.");
+  if (!g || !p || Date.now() - p.at > 600_000) throw new Error("Sesi login kedaluwarsa. Ulangi dari tombol Masuk dengan Google.");
   const t = await tokenCall({ code, client_id: g.clientId, client_secret: g.clientSecret, redirect_uri: p.redirect, grant_type: "authorization_code", code_verifier: p.verifier });
   if (!t.refresh_token) throw new Error("Google tidak memberi izin akses offline. Ulangi dan setujui semua izin.");
   let email = "";
@@ -91,7 +91,7 @@ async function accessToken(g: GDriveConfig): Promise<string> {
   try {
     return (await tokenCall({ client_id: g.clientId, client_secret: g.clientSecret, refresh_token: g.refreshToken, grant_type: "refresh_token" })).access_token;
   } catch (e) {
-    throw new Error(`Sambungan Google Drive berakhir atau izinnya dicabut (mis. Client ID diganti, akses aplikasi dihapus di akun Google, atau Putuskan ditekan di perangkat lain yang masih memakai Monetea 3.0.0 ke bawah). Putuskan lalu Hubungkan ulang. (${e instanceof Error ? e.message : e})`);
+    throw new Error(`Sambungan Google Drive berakhir atau izinnya dicabut (mis. Client ID diganti, akses aplikasi dihapus di akun Google, atau Putuskan ditekan di perangkat lain yang masih memakai Monetea 3.0.0 ke bawah). Putuskan lalu masuk dengan Google lagi. (${e instanceof Error ? e.message : e})`);
   }
 }
 

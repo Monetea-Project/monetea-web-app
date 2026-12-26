@@ -7,7 +7,7 @@ export type FixEnv = { web: boolean; builtin: boolean };
 
 const reconnect = (env: FixEnv): string[] => env.web
   ? ["Di kartu “Akun Google Drive”, tekan “Masuk dengan Google”.", "Pilih akun Google yang sama seperti sebelumnya.", "Di layar izin Google, centang semua kotak Google Drive lalu tekan Lanjutkan.", "Ulangi aksi yang tadi gagal."]
-  : ["Di kartu “Akun Google Drive”, tekan “Putuskan”.", "Tekan “Hubungkan” (Client ID & secret yang tersimpan dipakai lagi; kolomnya boleh dikosongkan).", "Selesaikan login di browser: pilih akun yang sama dan centang semua kotak Google Drive.", "Kembali ke aplikasi, lalu ulangi aksi yang tadi gagal."];
+  : ["Di kartu “Akun Google Drive”, tekan “Putuskan”.", "Tekan “Masuk dengan Google”.", "Selesaikan login di browser: pilih akun yang sama dan centang semua kotak Google Drive.", "Kembali ke aplikasi, lalu ulangi aksi yang tadi gagal."];
 
 const RULES: { test: RegExp; fix: (env: FixEnv) => Fix }[] = [
   {
@@ -35,7 +35,7 @@ const RULES: { test: RegExp; fix: (env: FixEnv) => Fix }[] = [
           "Buka Google Cloud Console → APIs & Services → Credentials.",
           "Pastikan OAuth Client ID yang Anda pakai masih ada (tidak dihapus) dan berada di project yang benar.",
           env.web ? "Salin Client ID itu (tipe Web application)." : "Salin Client ID dan Client secret-nya (tipe Desktop app). Bila secret lupa, buat secret baru.",
-          "Di aplikasi: Putuskan, isi ulang kolom Client ID" + (env.web ? "" : " dan Client secret") + ", lalu Hubungkan.",
+          "Di aplikasi: Putuskan, tekan “Ganti Client ID”, isi Client ID" + (env.web ? "" : " dan Client secret") + ", lalu Masuk dengan Google.",
         ],
       link: env.web && env.builtin ? undefined : { label: "Buka Google Cloud Console", url: "https://console.cloud.google.com/apis/credentials" },
     }),
