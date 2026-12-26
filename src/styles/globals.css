@@ -582,7 +582,7 @@ html[data-morph] aside [data-shared="form"] { background: var(--color-chrome); }
 .theme-sky > [data-sky="light"] { background: linear-gradient(#4fa8e6, #bfe5fa); }
 .theme-sky > [data-sky="dark"] { background: linear-gradient(#0d1633, #2a3a6b); }
 /* Lekukan: di layar sempit hanya sebagiannya yang terlihat, supaya tidak gepeng. Warnanya = ujung gradasi langit yang disambungnya. */
-.theme-sky[data-fx="swipe"] { overflow: visible; --wave-w: max(100vw, 900px); --wave: calc(var(--wave-w) * 320 / 1440); }
+.theme-sky[data-fx="swipe"], .screen-switch { overflow: visible; --wave-w: max(100vw, 900px); --wave: calc(var(--wave-w) * 320 / 1440); }
 .theme-sky > .theme-wave { position: absolute; left: calc(50% - var(--wave-w) / 2); width: var(--wave-w); height: var(--wave); background: none; }
 .theme-wave[data-edge="top"] { bottom: calc(100% - 1px); }
 .theme-wave[data-edge="bottom"] { top: calc(100% - 1px); transform: scaleY(-1); }
@@ -722,10 +722,18 @@ h1, .brand { font-family: "Playfair Display", Georgia, serif; }
   html.dark [data-side] { --side-shadow: rgb(0 0 0 / 0.6); }
 }
 
-/* Layar transisi Menu Utama ↔ vault (lib/screenSwitch.ts) */
-.screen-switch { position: fixed; inset: 0; z-index: 9998; display: grid; place-items: center; padding: 0 1.5rem; background: var(--aurora-bg, none) var(--color-paper); color: var(--color-ink); }
-.screen-switch p { display: grid; max-width: 100%; overflow: hidden; text-align: center; font: 600 1.875rem/1.4 "Playfair Display", Georgia, serif; }
-.screen-switch span { grid-area: 1 / 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Layar transisi Menu Utama ↔ vault ↔ Ekspor (lib/screenSwitch.ts). Latarnya satu lapisan yang dipotong bergelombang di atas dan bawah, supaya auroranya menyambung. */
+.screen-switch { position: fixed; inset: 0; z-index: 9998; display: grid; place-items: center; padding: 0 1.5rem; color: var(--color-ink); filter: drop-shadow(0 0 24px rgb(15 23 42 / 0.18)); }
+html.dark .screen-switch { filter: drop-shadow(0 0 1px rgb(255 255 255 / 0.45)) drop-shadow(0 0 28px rgb(0 0 0 / 0.7)); } /* garis terang: bayangan tidak terlihat di latar hitam */
+.screen-switch i {
+  position: absolute; inset: calc(-1 * var(--wave)) 0; background: var(--aurora-bg, none) var(--color-paper);
+  mask: var(--wave-top) top / var(--wave-w) var(--wave) no-repeat, var(--wave-bottom) bottom / var(--wave-w) var(--wave) no-repeat, linear-gradient(#000 0 0) center / 100% calc(100% - 2 * var(--wave) + 2px) no-repeat;
+}
+.screen-switch p { position: relative; max-width: 100%; height: 1.4em; overflow: hidden; text-align: center; white-space: pre; font: 600 1.875rem/1.4 "Playfair Display", Georgia, serif; }
+/* tulisan bergulir: kotak huruf > kolom > huruf; yang di luar satu baris terpotong oleh <p> */
+.screen-switch p > span { display: inline-block; height: 1.4em; vertical-align: top; }
+.screen-switch p > span > span { display: grid; justify-content: center; justify-items: center; }
+.screen-switch p > span > span > span { height: 1.4em; }
 @media (min-width: 768px) { .screen-switch p { font-size: 2.5rem; } }
 
 /* Gaya flat: tanpa kaca. Isi halaman berhenti di bawah bilah atas, latar pop-up cukup digelapkan. */

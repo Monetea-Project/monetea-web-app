@@ -80,9 +80,9 @@ export async function gdriveCallback(code: string, state: string) {
   writeGDrive(next);
 }
 
-export async function gdriveDisconnect() {
+/** Hanya di perangkat ini. Jangan cabut token di Google: itu memutus SEMUA Client ID di project yang sama (web, HP, desktop). */
+export function gdriveDisconnect() {
   const g = readGDrive();
-  if (g?.refreshToken) await fetch(`https://oauth2.googleapis.com/revoke?token=${encodeURIComponent(g.refreshToken)}`, { method: "POST" }).catch(() => {});
   if (g) writeGDrive({ clientId: g.clientId, clientSecret: g.clientSecret });
 }
 
@@ -91,7 +91,7 @@ async function accessToken(g: GDriveConfig): Promise<string> {
   try {
     return (await tokenCall({ client_id: g.clientId, client_secret: g.clientSecret, refresh_token: g.refreshToken, grant_type: "refresh_token" })).access_token;
   } catch (e) {
-    throw new Error(`Sambungan Google Drive berakhir atau izinnya dicabut (mis. Client ID diganti, atau akses aplikasi dihapus di akun Google). Putuskan lalu Hubungkan ulang. (${e instanceof Error ? e.message : e})`);
+    throw new Error(`Sambungan Google Drive berakhir atau izinnya dicabut (mis. Client ID diganti, akses aplikasi dihapus di akun Google, atau Putuskan ditekan di perangkat lain yang masih memakai Monetea 3.0.0 ke bawah). Putuskan lalu Hubungkan ulang. (${e instanceof Error ? e.message : e})`);
   }
 }
 

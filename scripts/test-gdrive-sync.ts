@@ -3,7 +3,7 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "../server/gdrive.ts";
+import { gdriveDisconnect, gdriveStatus, gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "../server/gdrive.ts";
 import { createVault, vaultDir as realVaultDir, vaultState, writeGDrive } from "../server/vault.ts";
 import { runConnTest } from "../src/lib/drive-checks.ts";
 import { explainDriveError, networkError } from "../src/lib/drive-error.ts";
@@ -20,6 +20,7 @@ const check = (name: string, ok: boolean, detail = "") => {
 type F = { id: string; name: string; mimeType: string; parents: string[]; content: Buffer; appProperties?: Record<string, string>; modifiedTime: string; trashed: boolean; createdTime?: string; foreign?: boolean };
 const files = new Map<string, F>();
 let seq = 0;
+let revoked = 0;
 const FOLDER = "application/vnd.google-apps.folder";
 const json = (o: unknown, status = 200) => new Response(JSON.stringify(o), { status, headers: { "Content-Type": "application/json" } });
 // foreign = berkas buatan Client ID lain: boleh dibaca, tidak boleh ditimpa (seperti drive.file sungguhan)
@@ -51,6 +52,7 @@ function listFiles(q: string): F[] {
 globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => {
   const url = new URL(String(input));
   const method = (init.method ?? "GET").toUpperCase();
+  if (url.pathname === "/revoke") revoked++;
   if (url.host === "oauth2.googleapis.com") return json({ access_token: "tok" });
   const headers = (init.headers ?? {}) as Record<string, string>;
   const up = /^\/upload\/drive\/v3\/files(?:\/([^/]+))?$/.exec(url.pathname);
@@ -360,6 +362,11 @@ check("setelah Pull batal: konflik, pengguna memilih", (await gdriveSyncStatus()
 const bk = (await gdriveBackups())[0];
 mid = await during(() => true, () => writeFileSync(fin(), tx(14)), () => gdriveBackupRestore(bk.id));
 check("disimpan saat Pulihkan: batal, catatan tetap ada", mid === CHANGED_MEANWHILE && localTx() === 14, `${mid} lokal=${localTx()}`);
+
+gdriveDisconnect();
+await new Promise((r) => setTimeout(r)); // beri waktu bila ada permintaan yang tidak ditunggu
+check("Putuskan: perangkat ini keluar, Client ID tetap ada", !gdriveStatus().connected && gdriveStatus().hasClient);
+check("Putuskan: izin di Google tidak dicabut (perangkat lain tetap masuk)", revoked === 0);
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

@@ -7,6 +7,36 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.0.1",
+    date: "2026-12-26",
+    items: [
+      {
+        icon: "☁",
+        title: { en: "Disconnect only affects this device", id: "Putuskan hanya di perangkat ini" },
+        text: {
+          en: "Pressing Disconnect on the Google Drive card no longer signs out your other devices. Update Monetea on every device, because version 3.0.0 and older still sign them all out. To remove Monetea's access everywhere, use the link below the button.",
+          id: "Menekan Putuskan di kartu Google Drive tidak lagi mengeluarkan perangkat lain. Perbarui Monetea di semua perangkat, karena versi 3.0.0 ke bawah masih memutus semuanya. Untuk mencabut izin Monetea di semua perangkat, pakai tautan di bawah tombolnya.",
+        },
+      },
+      {
+        icon: "⇄",
+        title: { en: "Wavy screen changes", id: "Pindah layar bergelombang" },
+        text: {
+          en: "Opening or switching a vault, going to the Main Menu and opening Export now use a screen with wavy edges. The shape is different every time.",
+          id: "Buka atau ganti vault, ke Menu Utama, dan buka Ekspor kini memakai layar dengan tepi bergelombang. Bentuknya beda setiap kali.",
+        },
+      },
+      {
+        icon: "🔢",
+        title: { en: "Names roll like numbers", id: "Nama bergulir seperti angka" },
+        text: {
+          en: "On that screen, the old name rolls into the new one letter by letter, like the numbers in Monetea. Long vault names are shortened to fit your phone.",
+          id: "Di layar itu, nama lama bergulir menjadi nama baru huruf demi huruf, seperti angka di Monetea. Nama vault yang panjang dipotong rapi supaya muat di HP.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.0.0",
     date: "2026-12-26",
     items: [

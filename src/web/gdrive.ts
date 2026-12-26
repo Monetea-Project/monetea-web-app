@@ -103,12 +103,11 @@ export async function connect() {
   await save({ ...s, email, ...(await fetchProfile()) });
 }
 
+/** Hanya di perangkat ini. Jangan cabut token di Google: itu memutus SEMUA Client ID di project yang sama (web, HP, desktop). */
 export async function disconnect() {
-  const t = token?.value;
   setToken(null);
   const s = await load();
   if (s) await save({ clientId: s.clientId });
-  if (t) await (window as any).google?.accounts?.oauth2?.revoke?.(t, () => {});
 }
 
 async function drive<T>(url: string, init: RequestInit = {}, step = ""): Promise<T> {

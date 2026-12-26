@@ -154,7 +154,7 @@ export const handler: Connect.NextHandleFunction = async (req, res) => {
       await gdriveSetSnapshot(((await readJson(req)) as { on?: unknown } | null)?.on === true);
       return send(res, 200, { ok: true });
     }
-    if (p === "/gdrive/disconnect" && req.method === "POST") { await gdriveDisconnect(); return send(res, 200, { ok: true }); }
+    if (p === "/gdrive/disconnect" && req.method === "POST") { gdriveDisconnect(); return send(res, 200, { ok: true }); }
     // ── halaman Google Drive: riwayat backup, perbandingan, tes koneksi ──
     if (p === "/gdrive/backups" && req.method === "GET") return send(res, 200, { ok: true, backups: await gdriveBackups() });
     if (p === "/gdrive/backups/download" && req.method === "GET") {

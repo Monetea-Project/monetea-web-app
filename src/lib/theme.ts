@@ -129,8 +129,8 @@ const setFx = (v: ThemeFx) => {
 const GLIDE = "cubic-bezier(0.45, 0, 0.15, 1)"; // mulai pelan, lalu melambat panjang sampai berhenti
 const play = (el: Element, frames: Keyframe[], duration: number, more?: KeyframeAnimationOptions) => el.animate(frames, { duration, easing: GLIDE, fill: "forwards", ...more }).finished;
 
-/** Lekukan tepi langit (viewBox 1440×320): puncak dan lembah bergantian dengan tinggi dan jarak acak, jadi bentuknya beda setiap ganti tema. */
-function wavePath() {
+/** Lekukan tepi layar yang naik (viewBox 1440×320): puncak dan lembah bergantian dengan tinggi dan jarak acak, jadi bentuknya beda setiap kali. */
+export function wavePath() {
   const n = 8 + Math.floor(Math.random() * 5), first = Math.random() < 0.5 ? 0 : 1;
   const y = (i: number) => Math.round(i % 2 === first ? 10 + Math.random() * 100 : 150 + Math.random() * 110);
   let x0 = 0, y0 = y(0), d = `M0 ${y0}`;

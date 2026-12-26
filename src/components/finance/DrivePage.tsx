@@ -316,6 +316,10 @@ export function DrivePage({ lang, storage }: { lang: Lang; storage: StorageItem[
                   <BusyButton className={big} disabled={busy} onRun={() => run(async () => { await gdriveApi.disconnect(); }, () => { setChecks(null); setCmp(null); setBackups(null); })}>{id ? "Putuskan" : "Disconnect"}</BusyButton>
                 </BusyRow>
               </div>
+              <p className={note}>
+                {id ? "Putuskan hanya berlaku di perangkat ini. Untuk mencabut izin Monetea di semua perangkat, buka " : "Disconnect only affects this device. To remove Monetea's access on every device, open "}
+                <a href="https://myaccount.google.com/connections" target="_blank" rel="noreferrer" className="text-link underline">{id ? "koneksi akun Google" : "Google account connections"} <LineIcon name="external" /></a>
+              </p>
               {checks && (
                 <ul key={checks.at} data-note className="space-y-2">
                   {checks.list.map((c) => (
