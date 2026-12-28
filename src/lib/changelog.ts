@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.0.3",
+    date: "2026-12-29",
+    items: [
+      {
+        icon: "☁",
+        title: { en: "Sign in to Google directly on Windows", id: "Langsung masuk Google di Windows" },
+        text: {
+          en: "You no longer need to enter a Client ID or Client secret on a new Windows computer. Click Sign in with Google on the home screen or the Google Drive tab to connect right away.",
+          id: "Tidak perlu lagi mengisi Client ID atau Client secret di komputer Windows baru. Klik Masuk dengan Google di halaman utama atau tab Google Drive untuk langsung terhubung.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.0.2",
     date: "2026-12-26",
     items: [

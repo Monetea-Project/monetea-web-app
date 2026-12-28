@@ -14,18 +14,34 @@ import { applyZipInPlace, backupPrefix, backupZip, dataRev, INVOICES, readGDrive
 
 // Backup vault ke Google Drive pengguna. OAuth 2.0 "Desktop app" + PKCE, redirect loopback ke server lokal ini.
 // Scope drive.file: aplikasi hanya bisa menyentuh berkas/folder buatannya sendiri. Token disimpan di config aplikasi.
-// drive.readonly: agar app bisa MEMBACA berkas perubahan yang dibuat Claude lewat konektor Drive (berkas itu bukan buatan app, jadi drive.file saja tidak melihatnya). Menulis tetap hanya berkas buatan app.
-const SCOPE = "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.readonly openid email";
+// Izin BACA Drive (untuk usulan perubahan dari Claude) hanya diminta bila pengguna memakai Client ID SENDIRI.
+// Client ID bawaan tidak meminta izin ini karena scope "restricted" butuh verifikasi Google bila dipublikasikan.
+const SCOPE = "https://www.googleapis.com/auth/drive.file openid email";
+const READ_SCOPE = "https://www.googleapis.com/auth/drive.readonly";
 const FOLDER = "Backup"; // di dalam folder "Monetea": Monetea/Backup dan Monetea/Sync
 const KEEP = 14;
 const b64u = (b: Buffer) => b.toString("base64url");
+
+// Client ID & secret desktop bawaan: disuntikkan saat build Electron (scripts/build-electron.mjs) atau dibaca dari env saat dev.
+// Bila keduanya terisi, pengguna tidak perlu mengisi Client ID / Client secret sendiri.
+declare const __GOOGLE_DESKTOP_CLIENT_ID__: string | undefined;
+declare const __GOOGLE_DESKTOP_CLIENT_SECRET__: string | undefined;
+const builtinId = () => (typeof __GOOGLE_DESKTOP_CLIENT_ID__ === "string" && __GOOGLE_DESKTOP_CLIENT_ID__ ? __GOOGLE_DESKTOP_CLIENT_ID__ : process.env.GOOGLE_DESKTOP_CLIENT_ID ?? "").trim();
+const builtinSecret = () => (typeof __GOOGLE_DESKTOP_CLIENT_SECRET__ === "string" && __GOOGLE_DESKTOP_CLIENT_SECRET__ ? __GOOGLE_DESKTOP_CLIENT_SECRET__ : process.env.GOOGLE_DESKTOP_CLIENT_SECRET ?? "").trim();
+const hasBuiltin = () => !!(builtinId() && builtinSecret());
+function resolveClient(g: GDriveConfig | null): { clientId: string; clientSecret: string; builtin: boolean } | null {
+  if (hasBuiltin()) return { clientId: builtinId(), clientSecret: builtinSecret(), builtin: true };
+  if (g?.clientId && g?.clientSecret) return { clientId: g.clientId, clientSecret: g.clientSecret, builtin: false };
+  return null;
+}
 
 type Pending = { verifier: string; redirect: string; at: number };
 const pending = new Map<string, Pending>(); // state → data login yang sedang berjalan (10 menit)
 
 export function gdriveStatus() {
   const g = readGDrive();
-  return { hasClient: !!g?.clientId && !!g?.clientSecret, connected: !!g?.refreshToken, email: g?.email ?? "", name: g?.name ?? "", photo: g?.photo ?? "", lastBackupAt: g?.lastBackupAt ?? "", canReadChanges: !!g?.readScope, snapshot: !!g?.snapshot };
+  const c = resolveClient(g);
+  return { hasClient: !!c, builtin: hasBuiltin(), connected: !!g?.refreshToken, email: g?.email ?? "", name: g?.name ?? "", photo: g?.photo ?? "", lastBackupAt: g?.lastBackupAt ?? "", canReadChanges: !!g?.readScope, snapshot: !!g?.snapshot };
 }
 
 export function gdriveSaveClient(clientId: unknown, clientSecret: unknown) {
@@ -37,8 +53,8 @@ export function gdriveSaveClient(clientId: unknown, clientSecret: unknown) {
 }
 
 export function gdriveAuthUrl(origin: string): string {
-  const g = readGDrive();
-  if (!g?.clientId) throw new Error("Isi Client ID dan Client secret dulu.");
+  const c = resolveClient(readGDrive());
+  if (!c) throw new Error("Isi Client ID dan Client secret dulu.");
   const now = Date.now();
   for (const [k, v] of pending) if (now - v.at > 600_000) pending.delete(k);
   const verifier = b64u(randomBytes(32));
@@ -46,7 +62,7 @@ export function gdriveAuthUrl(origin: string): string {
   const redirect = `${origin}/api/gdrive/callback`;
   pending.set(state, { verifier, redirect, at: now });
   const q = new URLSearchParams({
-    client_id: g.clientId, redirect_uri: redirect, response_type: "code", scope: SCOPE, state,
+    client_id: c.clientId, redirect_uri: redirect, response_type: "code", scope: c.builtin ? SCOPE : `${SCOPE} ${READ_SCOPE}`, state,
     code_challenge: b64u(createHash("sha256").update(verifier).digest()), code_challenge_method: "S256",
     access_type: "offline", prompt: "consent",
   });
@@ -62,10 +78,11 @@ async function tokenCall(params: Record<string, string>): Promise<{ access_token
 
 export async function gdriveCallback(code: string, state: string) {
   const g = readGDrive();
+  const c = resolveClient(g);
   const p = pending.get(state);
   pending.delete(state);
-  if (!g || !p || Date.now() - p.at > 600_000) throw new Error("Sesi login kedaluwarsa. Ulangi dari tombol Masuk dengan Google.");
-  const t = await tokenCall({ code, client_id: g.clientId, client_secret: g.clientSecret, redirect_uri: p.redirect, grant_type: "authorization_code", code_verifier: p.verifier });
+  if (!c || !p || Date.now() - p.at > 600_000) throw new Error("Sesi login kedaluwarsa. Ulangi dari tombol Masuk dengan Google.");
+  const t = await tokenCall({ code, client_id: c.clientId, client_secret: c.clientSecret, redirect_uri: p.redirect, grant_type: "authorization_code", code_verifier: p.verifier });
   if (!t.refresh_token) throw new Error("Google tidak memberi izin akses offline. Ulangi dan setujui semua izin.");
   let email = "";
   try { email = (JSON.parse(Buffer.from((t.id_token ?? "").split(".")[1] ?? "", "base64url").toString()) as { email?: string }).email ?? ""; } catch { /* email hanya tampilan */ }
@@ -76,20 +93,34 @@ export async function gdriveCallback(code: string, state: string) {
     const u = r.ok ? ((await r.json()) as { user?: { displayName?: string; photoLink?: string } }).user : undefined;
     prof = { name: u?.displayName, photo: u?.photoLink };
   } catch { /* hanya tampilan */ }
-  const next: GDriveConfig = { clientId: g.clientId, clientSecret: g.clientSecret, refreshToken: t.refresh_token, email, ...(prof.name ? { name: prof.name } : {}), ...(prof.photo ? { photo: prof.photo } : {}), readScope: (t.scope ?? "").includes("drive.readonly"), ...(g.sync ? { sync: g.sync } : {}), ...(g.applied ? { applied: g.applied } : {}), ...(g.snapshot ? { snapshot: true } : {}) };
+  const next: GDriveConfig = {
+    ...(c.builtin ? {} : { clientId: c.clientId, clientSecret: c.clientSecret }),
+    refreshToken: t.refresh_token,
+    email,
+    ...(prof.name ? { name: prof.name } : {}),
+    ...(prof.photo ? { photo: prof.photo } : {}),
+    readScope: (t.scope ?? "").includes("drive.readonly"),
+    ...(g?.sync ? { sync: g.sync } : {}),
+    ...(g?.applied ? { applied: g.applied } : {}),
+    ...(g?.snapshot ? { snapshot: true } : {}),
+  };
   writeGDrive(next);
 }
 
 /** Hanya di perangkat ini. Jangan cabut token di Google: itu memutus SEMUA Client ID di project yang sama (web, HP, desktop). */
 export function gdriveDisconnect() {
   const g = readGDrive();
-  if (g) writeGDrive({ clientId: g.clientId, clientSecret: g.clientSecret });
+  if (!g) return;
+  if (hasBuiltin()) writeGDrive(null);
+  else writeGDrive({ clientId: g.clientId, clientSecret: g.clientSecret });
 }
 
 async function accessToken(g: GDriveConfig): Promise<string> {
   if (!g.refreshToken) throw new Error("Belum terhubung ke Google Drive.");
+  const c = resolveClient(g);
+  if (!c) throw new Error("Isi Client ID dan Client secret dulu.");
   try {
-    return (await tokenCall({ client_id: g.clientId, client_secret: g.clientSecret, refresh_token: g.refreshToken, grant_type: "refresh_token" })).access_token;
+    return (await tokenCall({ client_id: c.clientId, client_secret: c.clientSecret, refresh_token: g.refreshToken, grant_type: "refresh_token" })).access_token;
   } catch (e) {
     throw new Error(`Sambungan Google Drive berakhir atau izinnya dicabut (mis. Client ID diganti, akses aplikasi dihapus di akun Google, atau Putuskan ditekan di perangkat lain yang masih memakai Monetea 3.0.0 ke bawah). Putuskan lalu masuk dengan Google lagi. (${e instanceof Error ? e.message : e})`);
   }
@@ -590,8 +621,9 @@ export async function gdriveTest(): Promise<ConnCheck[]> {
     scopes: async () => {
       let scope = "";
       try { const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(tok)}`); if (r.ok) scope = ((await r.json()) as { scope?: string }).scope ?? ""; } catch { /* pakai catatan saat login */ }
-      if (!scope) return { write: true, read: !!readGDrive()?.readScope };
-      return { write: scope.includes("auth/drive.file") || /auth\/drive(\s|$)/.test(scope), read: scope.includes("drive.readonly") || /auth\/drive(\s|$)/.test(scope) };
+      const builtin = hasBuiltin();
+      if (!scope) return { write: true, read: !!readGDrive()?.readScope, ...(builtin ? { builtin: true } : {}) };
+      return { write: scope.includes("auth/drive.file") || /auth\/drive(\s|$)/.test(scope), read: scope.includes("drive.readonly") || /auth\/drive(\s|$)/.test(scope), ...(builtin ? { builtin: true } : {}) };
     },
     folders: async () => {
       const find = async (name: string, parent?: string) => {

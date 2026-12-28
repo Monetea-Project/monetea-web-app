@@ -29,15 +29,18 @@ const RULES: { test: RegExp; fix: (env: FixEnv) => Fix }[] = [
     test: /OAuth client was not found|invalid_client|unauthorized_client/i,
     fix: (env) => ({
       title: "Client ID tidak dikenali Google",
-      steps: env.web && env.builtin
-        ? ["Client ID bawaan versi web sedang bermasalah. Ini bukan kesalahan Anda.", "Coba lagi beberapa saat; bila tetap gagal, pakai aplikasi desktop sementara waktu."]
+      steps: env.builtin
+        ? [
+          env.web ? "Client ID bawaan versi web sedang bermasalah. Ini bukan kesalahan Anda." : "Client ID bawaan aplikasi ini sedang bermasalah. Ini bukan kesalahan Anda.",
+          env.web ? "Coba lagi beberapa saat; bila tetap gagal, pakai aplikasi desktop sementara waktu." : "Periksa pembaruan aplikasi atau coba lagi beberapa saat.",
+        ]
         : [
           "Buka Google Cloud Console → APIs & Services → Credentials.",
           "Pastikan OAuth Client ID yang Anda pakai masih ada (tidak dihapus) dan berada di project yang benar.",
           env.web ? "Salin Client ID itu (tipe Web application)." : "Salin Client ID dan Client secret-nya (tipe Desktop app). Bila secret lupa, buat secret baru.",
           "Di aplikasi: Putuskan, tekan “Ganti Client ID”, isi Client ID" + (env.web ? "" : " dan Client secret") + ", lalu Masuk dengan Google.",
         ],
-      link: env.web && env.builtin ? undefined : { label: "Buka Google Cloud Console", url: "https://console.cloud.google.com/apis/credentials" },
+      link: env.builtin ? undefined : { label: "Buka Google Cloud Console", url: "https://console.cloud.google.com/apis/credentials" },
     }),
   },
   {

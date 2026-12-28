@@ -3,8 +3,8 @@
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { gdriveDisconnect, gdriveStatus, gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "../server/gdrive.ts";
-import { createVault, vaultDir as realVaultDir, vaultState, writeGDrive } from "../server/vault.ts";
+import { gdriveAuthUrl, gdriveCallback, gdriveDisconnect, gdriveStatus, gdriveApplyChanges, gdriveBackupDelete, gdriveBackupNow, gdriveBackupRestore, gdriveBackups, gdriveCompare, gdrivePullPreview, gdriveSync, gdriveSyncStatus, gdriveTest, gdriveRemoteVaults, gdriveImportRemote } from "../server/gdrive.ts";
+import { createVault, readGDrive, vaultDir as realVaultDir, vaultState, writeGDrive } from "../server/vault.ts";
 import { runConnTest } from "../src/lib/drive-checks.ts";
 import { explainDriveError, networkError } from "../src/lib/drive-error.ts";
 import { driveFix } from "../src/lib/drive-fix.ts";
@@ -53,7 +53,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init: RequestInit = {}) => 
   const url = new URL(String(input));
   const method = (init.method ?? "GET").toUpperCase();
   if (url.pathname === "/revoke") revoked++;
-  if (url.host === "oauth2.googleapis.com") return json({ access_token: "tok" });
+  if (url.host === "oauth2.googleapis.com") return json(url.pathname === "/token" ? { access_token: "tok", refresh_token: "ref-builtin", scope: "https://www.googleapis.com/auth/drive.file" } : { access_token: "tok" });
   const headers = (init.headers ?? {}) as Record<string, string>;
   const up = /^\/upload\/drive\/v3\/files(?:\/([^/]+))?$/.exec(url.pathname);
   if (up) {
@@ -97,6 +97,8 @@ const tmp = mkdtempSync(path.join(os.tmpdir(), "monetea-gdrive-"));
 process.env.MONETEA_CONFIG_DIR = path.join(tmp, "cfg");
 process.env.KASBOOK_CONFIG_DIR = "";
 process.env.FINANCE_DATA_DIR = path.join(tmp, "legacy-kosong");
+delete process.env.GOOGLE_DESKTOP_CLIENT_ID;
+delete process.env.GOOGLE_DESKTOP_CLIENT_SECRET;
 mkdirSync(process.env.MONETEA_CONFIG_DIR, { recursive: true });
 vaultState(); // jalankan boot() sekarang agar tidak membuka vault lain nanti
 createVault(path.join(tmp, "vaults"), "Testing");
@@ -367,6 +369,23 @@ gdriveDisconnect();
 await new Promise((r) => setTimeout(r)); // beri waktu bila ada permintaan yang tidak ditunggu
 check("Putuskan: perangkat ini keluar, Client ID tetap ada", !gdriveStatus().connected && gdriveStatus().hasClient);
 check("Putuskan: izin di Google tidak dicabut (perangkat lain tetap masuk)", revoked === 0);
+
+// 17) Client ID & secret bawaan desktop (disuntikkan saat build / env)
+process.env.GOOGLE_DESKTOP_CLIENT_ID = "builtin-desktop-id";
+process.env.GOOGLE_DESKTOP_CLIENT_SECRET = "builtin-desktop-secret";
+writeGDrive(null);
+const stB = gdriveStatus();
+check("bawaan desktop: hasClient & builtin aktif walau config kosong", stB.hasClient && stB.builtin && !stB.connected, JSON.stringify(stB));
+const authUrl = gdriveAuthUrl("http://127.0.0.1:4110");
+const authQ = new URL(authUrl).searchParams;
+check("bawaan desktop: auth URL pakai Client ID bawaan tanpa drive.readonly", authQ.get("client_id") === "builtin-desktop-id" && (authQ.get("scope") ?? "").includes("drive.file") && !(authQ.get("scope") ?? "").includes("drive.readonly"), authUrl);
+await gdriveCallback("code123", authQ.get("state") ?? "");
+const savedB = readGDrive();
+check("bawaan desktop: callback tersambung tanpa menulis clientSecret ke config.json", gdriveStatus().connected && !!savedB?.refreshToken && !savedB?.clientSecret && !savedB?.clientId, JSON.stringify(savedB));
+gdriveDisconnect();
+check("bawaan desktop: Putuskan tetap menyembunyikan form Client ID", !gdriveStatus().connected && gdriveStatus().hasClient && gdriveStatus().builtin);
+delete process.env.GOOGLE_DESKTOP_CLIENT_ID;
+delete process.env.GOOGLE_DESKTOP_CLIENT_SECRET;
 
 console.log(`\n${pass} lulus, ${fail} gagal`);
 process.exit(fail ? 1 : 0);

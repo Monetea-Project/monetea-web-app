@@ -1,6 +1,6 @@
 {
   "name": "finance-app",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "private": true,
   "type": "module",
   "scripts": {
@@ -20,7 +20,7 @@
     "test:api": "rolldown scripts/test-api.ts -p node -f esm -o node_modules/.cache/test-api.mjs --external exceljs --external pdfkit && node node_modules/.cache/test-api.mjs",
     "e2e:web": "node scripts/e2e-web.mjs",
     "test:finance": "rolldown scripts/test-finance-credit.ts -p node -f esm -o node_modules/.cache/test-finance-credit.mjs && node node_modules/.cache/test-finance-credit.mjs",
-    "build:electron": "rolldown electron/main.ts -p node -f cjs -o electron/dist/main.cjs --external electron --external exceljs --external pdfkit --external electron-updater && rolldown electron/preload.ts -p node -f cjs -o electron/dist/preload.cjs --external electron",
+    "build:electron": "node scripts/build-electron.mjs",
     "app": "npm run build && npm run build:electron && electron .",
     "dist": "npm run build && npm run build:electron && electron-builder --win --publish never",
     "release:gh": "node scripts/publish-release.mjs"

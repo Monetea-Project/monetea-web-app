@@ -4,7 +4,7 @@ import react from "@vitejs/plugin-react";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { defineConfig, type Plugin } from "vite";
+import { defineConfig, loadEnv, type Plugin } from "vite";
 import { financeApi } from "./server/api.ts";
 import { CHANGELOG } from "./src/lib/changelog.ts";
 
@@ -66,12 +66,19 @@ const installable = (): Plugin => {
 // Server terkunci ke localhost: data keuangan tidak diekspos ke jaringan.
 // Mode "web" (`npm run dev:web` / `npm run build:web`): tanpa server lokal; semua panggilan /api dijawab di browser (src/web/).
 // Alamat dasar bisa diganti saat build, mis. VITE_BASE=/monetea-web-app/ untuk GitHub Pages di subfolder.
-export default defineConfig(({ mode }) => ({
-  plugins: [react(), tailwindcss(), ...(mode === "web" ? [versionFile(), installable()] : [financeApi()])],
-  // versi aplikasi yang sedang berjalan (pembanding pop-up update versi web)
-  define: { __APP_VERSION__: JSON.stringify(VERSION) },
-  ...(mode === "web" ? { base: process.env.VITE_BASE ?? "/", build: { outDir: "dist-web", target: "es2022" } } : {}),
-  resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
-  server: { host: "localhost", port: 4110, strictPort: true, watch: { ignored: ["**/data/**", "**/release/**"] } },
-  preview: { host: "localhost", port: 4110, strictPort: true },
-}));
+export default defineConfig(({ mode }) => {
+  if (mode !== "web") {
+    const env = loadEnv(mode, process.cwd(), "GOOGLE_DESKTOP_");
+    if (env.GOOGLE_DESKTOP_CLIENT_ID && !process.env.GOOGLE_DESKTOP_CLIENT_ID) process.env.GOOGLE_DESKTOP_CLIENT_ID = env.GOOGLE_DESKTOP_CLIENT_ID;
+    if (env.GOOGLE_DESKTOP_CLIENT_SECRET && !process.env.GOOGLE_DESKTOP_CLIENT_SECRET) process.env.GOOGLE_DESKTOP_CLIENT_SECRET = env.GOOGLE_DESKTOP_CLIENT_SECRET;
+  }
+  return {
+    plugins: [react(), tailwindcss(), ...(mode === "web" ? [versionFile(), installable()] : [financeApi()])],
+    // versi aplikasi yang sedang berjalan (pembanding pop-up update versi web)
+    define: { __APP_VERSION__: JSON.stringify(VERSION) },
+    ...(mode === "web" ? { base: process.env.VITE_BASE ?? "/", build: { outDir: "dist-web", target: "es2022" } } : {}),
+    resolve: { alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) } },
+    server: { host: "localhost", port: 4110, strictPort: true, watch: { ignored: ["**/data/**", "**/release/**"] } },
+    preview: { host: "localhost", port: 4110, strictPort: true },
+  };
+});
