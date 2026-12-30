@@ -6,7 +6,7 @@ import { BRAND } from "./brand.ts";
 
 // ── XLSX ──
 const MONEY_FMT = '"Rp"#,##0;[Red]-"Rp"#,##0';
-const FMT: Record<ColKind, string | undefined> = { text: undefined, money: MONEY_FMT, number: "#,##0.##", pct: "0.0%", share: "0.0%", date: "dd/mm/yyyy" };
+const FMT: Record<ColKind, string | undefined> = { text: undefined, money: MONEY_FMT, number: "#,##0.##", units: "#,##0.00##", pct: "0.0%", share: "0.0%", date: "dd/mm/yyyy" };
 
 /** Nama worksheet: ≤ 31 huruf, tanpa : \ / ? * [ ], unik. */
 function sheetNames(sheets: ExportSheet[]) {

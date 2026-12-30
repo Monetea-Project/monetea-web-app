@@ -3,6 +3,9 @@
 import { cleanFinance } from "../server/finance-clean.ts";
 import { wealthSeries, type BalanceItem } from "../src/lib/finance.ts";
 import { investReport } from "../src/lib/finance-invest.ts";
+import { buildFinanceExport, toCsvFile } from "../src/lib/finance-export.ts";
+import { DICT } from "../src/lib/i18n.ts";
+import { moneyWeighted } from "../src/lib/money-weighted.ts";
 import { netWorthChange } from "../src/lib/finance-networth.ts";
 import { readFunds, readNavs } from "../src/lib/fund-source.ts";
 import { addPlain, addYield, applyNav, buyFund, confirmUnits, editMove, editOpening, fundBackup, fundBook, fundFailed, holdFund, matchedAfter, matchUnits, opening, parseUnits, redeemPlain, restoreFunds, revalueFunds, sellFund, setPrice, setTerms, switchFund, type FundBooks, type FundResult } from "../src/lib/finance-fund.ts";
@@ -175,6 +178,30 @@ const yc = cleanFinance({ transactions: y1.txs, balances: y1.balances }) as unkn
 eq("lolos validasi simpan", [report({ balances: yc.balances, txs: yc.transactions }).income, report({ balances: yc.balances, txs: yc.transactions }).rows[0].rate], [10_000, 6.25]);
 const old2 = { balances: y1.balances.map(({ matures: _m, rate: _r, ...r }) => r), txs: y1.txs.map(({ yieldOf: _y, ...t }) => t) };
 eq("dipulihkan dari versi lama walau tanpa reksadana", [report(restoreFunds(old2, fundBackup(y1))).income, report(restoreFunds(old2, fundBackup(y1))).rows[0].matures], [10_000, "2027-06-05"]);
+
+console.log("— Hasil per tahun (tertimbang waktu setor)");
+const pc = (p: { rate: number; annual: boolean; days: number } | null) => p && [Math.round(p.rate * 10000) / 100, p.annual, p.days];
+eq("setahun penuh 10%", pc(moneyWeighted([{ date: "2025-01-01", amount: -1_000_000 }], 1_100_000, "2026-01-01")), [10, true, 365]);
+eq("dua tahun 21% = 10% per tahun", pc(moneyWeighted([{ date: "2025-01-01", amount: -1_000_000 }], 1_210_000, "2027-01-01")), [10, true, 730]);
+// contoh XIRR di dokumentasi Excel: 37,34%
+eq("sama dengan XIRR Excel", pc(moneyWeighted([{ date: "2008-01-01", amount: -10000 }, { date: "2008-03-01", amount: 2750 }, { date: "2008-10-30", amount: 4250 }, { date: "2009-02-15", amount: 3250 }, { date: "2009-04-01", amount: 2750 }], 0, "2009-06-01")), [37.34, true, 456]);
+eq("di bawah setahun tidak disetahunkan", pc(moneyWeighted([{ date: "2026-12-01", amount: -1_000_000 }], 1_010_000, "2026-12-31")), [1, false, 30]);
+const lateIn = moneyWeighted([{ date: "2025-01-01", amount: -1_000_000 }, { date: "2025-12-31", amount: -9_000_000 }], 10_100_000, "2026-01-01")!;
+eq("setoran yang baru masuk tidak mengecilkan hasil", lateIn.rate > 0.095 && lateIn.rate < 0.1, true);
+eq("rugi, habis total, dan belum sehari", [pc(moneyWeighted([{ date: "2025-01-01", amount: -1000 }], 800, "2026-01-01")), pc(moneyWeighted([{ date: "2025-01-01", amount: -1000 }], 0, "2026-01-01")), moneyWeighted([{ date: "2026-01-01", amount: -1000 }], 1000, "2026-01-01")], [[-20, true, 365], [-100, true, 365], null]);
+const perfOf = (b: FundBooks) => { const s = wealthSeries(b.balances, b.txs, "0000-00", NOW); return investReport(s, b.txs, NOW, new Map([...new Set(b.balances.filter((x) => x.fund).map((x) => x.pid))].map((p) => [p, fundBook(b.balances, b.txs, p, NOW)!])), "2026-12-30"); };
+eq("dividen ikut dihitung", pc(perfOf(y1).rows[0].perf), [0.5, false, 25]);
+eq("pindah produk tidak mengubah hasil portofolio", perfOf(sw(220)).perf !== null && Math.abs(perfOf(sw(220)).perf!.rate) < 0.2, true);
+
+console.log("— Ekspor investasi");
+const sheets = (b: FundBooks, months: string[]) => buildFinanceExport({ tabs: ["invest"], months, txs: b.txs, balances: b.balances, budget: [], today: "2026-12-30", t: DICT.id, monthName: (m) => m, money: String, kindLabel: () => "", flowText: () => "", stamp: () => "", groupLabel: String, sectionLabel: String });
+const [xh, xr, xm] = sheets(dvd, ["2026-10", "2026-11", "2026-12"]);
+const rdRep = report(dvd).rows.find((r) => r.pid === "rd")!, rdRow = xh.rows.filter((r) => r[0] === NOW).find((r) => r[7] === rdRep.value)!;
+eq("unit, harga, modal sama dengan halaman", [rdRow[2], rdRow[4], rdRow[6]], [rdRep.fund!.now.units, rdRep.fund!.now.nav, rdRep.capital]);
+eq("jumlah hasil sama dengan halaman", xr.total!.slice(2, 6), [report(dvd).gain, 40_000, 7_000, report(dvd).gain + 47_000]);
+eq("pindah produk = dua baris, dividen satu baris", [xm.rows.filter((r) => String(r[2]).startsWith("Pindah")).length, xm.rows.filter((r) => r[2] === "Hasil diterima").length], [2, 1]);
+eq("CSV memuat tiga tabel", ["Posisi investasi", "Hasil investasi", "Transaksi investasi"].every((s) => toCsvFile([xh, xr, xm]).includes(s)), true);
+eq("tanpa investasi tidak gagal", sheets(start, [NOW]).map((s) => s.rows.length), [0, 0, 0]);
 
 console.log("— Simpan & versi lama");
 const saved = cleanFinance({ transactions: b.txs, balances: b.balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };

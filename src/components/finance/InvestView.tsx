@@ -14,6 +14,7 @@ import { isYieldAct, useDueText, YieldSheet } from "@/components/finance/YieldSh
 import { Notes } from "@/components/finance/InfoNote";
 import { MarketWatch } from "@/components/finance/MarketWatch";
 import { GOLD_AUTO, autoPriced, kindOf } from "@/lib/finance-fund";
+import type { Performance as Perf } from "@/lib/money-weighted";
 import { LANG_HTML } from "@/lib/i18n";
 import type { InvestMove, InvestPoint, InvestReport, InvestRow } from "@/lib/finance-invest";
 
@@ -54,6 +55,15 @@ function useL() {
     L: (v: Txt) => (lang === "id" ? v.id : v.en),
     pctFmt: { format: (n: number) => pct.format(n).replace("-", "−") }, // tanda minus yang sama dengan jumlah uang
     shareFmt: new Intl.NumberFormat(loc, { style: "percent", maximumFractionDigits: 1 }),
+  };
+}
+
+/** "Hasil per tahun" bila sudah 12 bulan; sebelum itu hasil selama periodenya, tidak disetahunkan */
+function usePerf() {
+  const { L, pctFmt } = useL();
+  return (x: Perf | null): { label: string; value: string; rate: number } | null => x && {
+    label: x.annual ? L({ en: "Return per year", id: "Hasil per tahun" }) : L({ en: "Return over {n} days", id: "Hasil selama {n} hari" }).replace("{n}", String(x.days)),
+    value: pctFmt.format(x.rate), rate: x.rate,
   };
 }
 
@@ -143,6 +153,7 @@ function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: P
     income ? `${L({ en: "received", id: "diterima" })} ${signed(income)}` : "", realized ? `${L({ en: "from sales", id: "dari penjualan" })} ${signed(realized)}` : "",
   ].filter(Boolean).join(" · ");
   const month = now.monthGain + now.monthIncome;
+  const perf = usePerf()(now.perf);
   const stats: { label: Txt; value: string; cls?: string; note?: string }[] = [
     { label: { en: "Capital invested", id: "Modal disetor" }, value: money(now.capital) },
     { label: { en: "Total return", id: "Total hasil" }, value: signed(all), cls: tone(all), note: parts || (now.gain && now.gainPct != null ? pctFmt.format(now.gainPct) : undefined) },
@@ -180,6 +191,11 @@ function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: P
             </div>
           ))}
         </dl>
+        {perf && (
+          <p className="mt-3 text-sm text-umber">
+            {perf.label} <span className={`font-semibold tabular-nums ${tone(perf.rate) || "text-ink"}`}>{perf.value}</span>, {L({ en: "taking into account when the money went in", id: "sudah memperhitungkan kapan uangnya disetor" })}
+          </p>
+        )}
         <ValueChart points={sel ? sel.history : r.history} money={money} monthLabel={monthLabel} />
       </section>
 
@@ -586,7 +602,11 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, today, ope
   const worst = full.reduce<InvestPoint | null>((b, h) => (!b || h.gain < b.gain ? h : b), null);
   const c = "px-2 py-1.5";
   const title = "mb-1.5 text-xs font-semibold text-umber";
+  const perf = usePerf()(x.perf);
+  const all = x.gain + x.income + (f?.now.realized ?? 0);
   const stats: [Txt, ReactNode][] = [
+    [{ en: "Total return", id: "Total hasil" }, <span className={tone(all)}>{signed(all)}</span>],
+    [{ en: perf?.label ?? "Return per year", id: perf?.label ?? "Hasil per tahun" }, perf ? <span className={tone(perf.rate)}>{perf.value}</span> : "—"],
     [{ en: "Months held", id: "Lama dipegang" }, L({ en: "{n} months", id: "{n} bulan" }).replace("{n}", String(x.history.length))],
     [{ en: "Net deposits", id: "Setoran bersih" }, signed(deposits)],
     [{ en: "Best month", id: "Bulan terbaik" }, best && best.gain > 0 ? <span className="text-olive">{signed(best.gain)} · {monthLabel(best.ym)}</span> : "—"],
@@ -807,6 +827,13 @@ function HoldingsChart({ r, money, monthLabel, focus, setFocus, hidden, toggleHi
 }
 
 const HOW: { t: Txt; d: Txt }[] = [
+  {
+    t: { en: "Return per year", id: "Hasil per tahun" },
+    d: {
+      en: "Takes into account when each deposit and withdrawal happened, and includes dividends, coupons, and profit share. It appears after 12 months of records. Before that you see the return for the days recorded so far, because a yearly figure from a short period is misleading. Holdings you already owned are counted from the value when you started recording them, so earlier gains are not included.",
+      id: "Memperhitungkan tanggal tiap setoran dan pencairan, termasuk dividen, kupon, dan bagi hasil. Muncul setelah ada catatan 12 bulan. Sebelum itu yang tampil adalah hasil selama hari yang sudah tercatat, karena angka setahun dari waktu yang pendek bisa menyesatkan. Pos yang sudah Anda punya dihitung dari nilainya saat mulai dicatat, jadi untung sebelumnya tidak ikut.",
+    },
+  },
   {
     t: { en: "Dividends, coupons, and profit share", id: "Dividen, kupon, dan bagi hasil" },
     d: {

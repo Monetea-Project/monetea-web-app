@@ -3,6 +3,7 @@ import type { ColKind, ExportCell, ExportSheet } from "./finance-export.ts";
 // Dipakai pembuat PDF/XLSX (server & web) dan preview ekspor. Tanpa impor "@/…": server dirakit tanpa alias itu.
 export const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const moneyFmt = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 0 });
+const unitFmt = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 4 });
 /** Isi sel seperti tercetak di PDF (dan preview ekspor). */
 export function showCell(v: ExportCell, kind: ColKind): string {
   if (v == null) return "";
@@ -11,6 +12,7 @@ export function showCell(v: ExportCell, kind: ColKind): string {
     return v;
   }
   if (kind === "money") return (v < 0 ? "−Rp" : "Rp") + moneyFmt.format(Math.abs(Math.round(v)));
+  if (kind === "units") return unitFmt.format(v);
   if (kind === "pct") return `${v > 0 ? "+" : v < 0 ? "−" : ""}${(Math.abs(v) * 100).toFixed(1).replace(".", ",")}%`;
   if (kind === "share") return `${v < 0 ? "−" : ""}${(Math.abs(v) * 100).toFixed(1).replace(".", ",")}%`;
   return moneyFmt.format(v);

@@ -1178,6 +1178,7 @@ export default function FinancePage() {
       budget,
       dict: spelling,
       dues,
+      today: todayIso,
       t: tt,
       monthName: (m) => mName.format(ymDate(m)),
       money: (n) => money.format(n),
@@ -4094,7 +4095,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
         <>
           {pageHead("fin.tab.invest")}
           <InvestView
-            report={investReport(series, all, month, every)}
+            report={investReport(series, all, month, every, todayIso)}
             fund={{
               today: todayIso, books,
               opening: (pid) => opening({ balances, txs: all }, pid), matchedAfter: (pid, ym) => matchedAfter(balances, pid, ym),

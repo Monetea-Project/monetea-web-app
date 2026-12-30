@@ -9,14 +9,16 @@ import type { DICT, Lang } from "./i18n";
 import { categoryBreakdown } from "./finance-categories";
 import { accountLedger, netWorthChange } from "./finance-networth";
 import type { GoalRow } from "./finance-goals";
+import { fundBook, fundPids, kindOf } from "./finance-fund";
+import { investReport } from "./finance-invest";
 import { invoiceFileName, isInvoiceFile } from "./invoice";
 
-export const EXPORT_TABS = ["dashboard", "cashflow", "wealth", "goals", "journal", "ledger"] as const;
+export const EXPORT_TABS = ["dashboard", "cashflow", "wealth", "invest", "goals", "journal", "ledger"] as const;
 export type ExportTab = (typeof EXPORT_TABS)[number];
 export type ExportFormat = "csv" | "md" | "xlsx" | "pdf";
 
-/** pct = perubahan bertanda (+12,5%) · share = porsi/progres tanpa tanda (12,5%) */
-export type ColKind = "text" | "money" | "number" | "pct" | "share" | "date";
+/** units = jumlah unit/gram/lembar dan harganya (2 sampai 4 desimal) · pct = perubahan bertanda (+12,5%) · share = porsi/progres tanpa tanda (12,5%) */
+export type ColKind = "text" | "money" | "number" | "units" | "pct" | "share" | "date";
 /** `month`: kolom Bulan — PDF menyembunyikannya bila isinya sama semua (periode satu bulan) */
 export type ExportCol = { label: string; kind: ColKind; month?: boolean };
 export type ExportCell = string | number | null;
@@ -38,6 +40,8 @@ export type ExportInput = {
   dict?: SpellEntry[];
   /** tagihan utang berjadwal (mode "pay": baris Pembayaran Utang di Cash Flow) */
   dues?: DebtDue[];
+  /** hari ini "YYYY-MM-DD" (nilai akhir investasi bulan berjalan berlaku per tanggal ini) */
+  today?: string;
   t: Dict;
   monthName: (ym: string) => string;
   money: (n: number) => string;
@@ -320,6 +324,66 @@ export function buildFinanceExport(x: ExportInput): ExportSheet[] {
         columns: [mcol(), col(t["fin.x.account"]), col(t["fin.date"], "date"), col(t["fin.bl.desc"]), col(t["fin.bl.debit"], "money"), col(t["fin.bl.credit"], "money"), col(t["fin.bl.balance"], "money")],
         rows: bl,
         bold: blBold,
+      });
+    }
+
+    if (tab === "invest") {
+      // unit, harga, dan modal per pos; hitungannya sama dengan halaman Investasi
+      const books = new Map(fundPids(x.balances).map((pid) => [pid, fundBook(x.balances, txs, pid, last)!]));
+      const full = wealthSeries(x.balances, txs, "0000-00", last);
+      const label = (p?: { name: string; sub: string }) => (p ? [p.name, p.sub].filter(Boolean).join(" · ") : "") || "—";
+      const names = new Map<string, string>();
+      for (const list of full.values()) for (const p of list) names.set(p.pid, label(p));
+      const unitOf = (id?: string) => (id ? t[`fin.x.unit.${kindOf(id)}`] : null);
+      const rep = investReport(full, txs, last, books, x.today);
+
+      const holdings: ExportCell[][] = [];
+      for (const m of months) for (const r of (m === last ? rep : investReport(full, txs, m, books, x.today)).rows) {
+        const n = r.fund?.now;
+        holdings.push([x.monthName(m), label(r), n ? n.units : null, unitOf(r.fund?.id), n?.nav ?? null, n?.navDate || null, r.capital, r.value, r.gain, r.gainPct]);
+      }
+      sheets.push({
+        name: t["fin.x.invHoldings"],
+        title: t["fin.x.invHoldings"],
+        subtitle: t["fin.x.invHoldingsNote"],
+        columns: [mcol(), col(t["fin.x.account"]), col(t["fin.x.invUnits"], "units"), col(t["fin.x.invUnit"]), col(t["fin.x.invPrice"], "units"), col(t["fin.x.invPriceDate"], "date"), col(t["fin.x.invCapital"], "money"), col(t["fin.x.invValue"], "money"), col(t["fin.x.invGain"], "money"), col(`${t["fin.x.invGain"]} (%)`, "pct")],
+        rows: holdings,
+      });
+
+      const perfText = (p: typeof rep.perf) => (!p ? "—" : t[p.annual ? "fin.x.invPerYear" : "fin.x.invPerDays"].replace("{n}", String(p.days)));
+      const results: ExportCell[][] = rep.rows.map((r) => {
+        const sold = r.fund?.now.realized ?? 0;
+        return [label(r), r.category, r.gain, sold, r.income, r.gain + sold + r.income, r.perf?.rate ?? null, perfText(r.perf), r.matures || null, r.rate ? r.rate / 100 : null];
+      });
+      // hasil dari pos yang sudah ditutup, supaya jumlahnya sama dengan halaman Investasi
+      const goneSold = rep.realized - sum(results, 3), goneIncome = rep.income - sum(results, 4);
+      if (goneSold || goneIncome) results.push([t["fin.x.invClosed"], null, null, goneSold, goneIncome, goneSold + goneIncome, null, null, null, null]);
+      sheets.push({
+        name: t["fin.x.invReturns"],
+        title: t["fin.x.invReturns"],
+        subtitle: t["fin.x.invReturnsNote"].replace("{m}", x.monthName(last)),
+        columns: [col(t["fin.x.account"]), col(t["fin.category"]), col(t["fin.x.invGain"], "money"), col(t["fin.x.invSold"], "money"), col(t["fin.x.invIncome"], "money"), col(t["fin.x.invTotal"], "money"), col(t["fin.x.invPerf"], "pct"), col(t["fin.x.invPerfSpan"]), col(t["fin.x.invMatures"], "date"), col(t["fin.x.invRate"], "share")],
+        rows: results,
+        total: results.length ? [t["fin.total"], null, rep.gain, rep.realized, rep.income, rep.gain + rep.realized + rep.income, rep.perf?.rate ?? null, perfText(rep.perf), null, null] : undefined,
+      });
+
+      const inv = new Set([...full.values()].flat().filter((p) => p.kind === "asset" && p.group === "investment").map((p) => p.pid));
+      const moves: ExportCell[][] = [];
+      for (const tx of periodTxs) {
+        const add = (pid: string, kind: string, units: number | undefined, other?: string) =>
+          moves.push([tx.date, names.get(pid) ?? "—", kind, units || null, units ? unitOf(books.get(pid)?.id) : null, units ? Math.round((tx.amount / units) * 10_000) / 10_000 : null, tx.amount, other ? names.get(other) ?? "—" : null, tx.note]);
+        if (tx.type === "in" && tx.yieldOf && inv.has(tx.yieldOf)) { add(tx.yieldOf, t["fin.x.invIncome"], undefined, tx.to); continue; }
+        if (tx.from === tx.to) continue;
+        const both = inv.has(tx.from ?? "") && inv.has(tx.to ?? "");
+        const unitsIn = (pid: string) => books.get(pid)?.moves.find((v) => v.tx.id === tx.id)?.units;
+        if (tx.from && inv.has(tx.from)) add(tx.from, t[both ? "fin.x.invSwitchOut" : "fin.x.invSell"], unitsIn(tx.from), tx.to);
+        if (tx.to && inv.has(tx.to)) add(tx.to, t[both ? "fin.x.invSwitchIn" : "fin.x.invBuy"], unitsIn(tx.to), tx.from);
+      }
+      sheets.push({
+        name: t["fin.x.invMoves"],
+        title: t["fin.x.invMoves"],
+        columns: [col(t["fin.date"], "date"), col(t["fin.x.account"]), col(t["fin.type"]), col(t["fin.x.invUnits"], "units"), col(t["fin.x.invUnit"]), col(t["fin.x.invPrice"], "units"), col(t["fin.amountRow"], "money"), col(t["fin.x.invOther"]), col(t["fin.note"])],
+        rows: moves,
       });
     }
 

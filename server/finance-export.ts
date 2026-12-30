@@ -5,13 +5,13 @@ import type { ColKind, ExportCell, ExportCol, ExportDoc, ExportSheet } from "../
 import { renderPdf as pdf } from "../src/lib/export-pdf.ts";
 import { renderXlsx as xlsx } from "../src/lib/export-xlsx.ts";
 
-const KINDS: ColKind[] = ["text", "money", "number", "pct", "share", "date"];
+const KINDS: ColKind[] = ["text", "money", "number", "units", "pct", "share", "date"];
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.slice(0, max) : "");
 
 /** Validasi & rapikan dokumen dari klien (batas ukuran supaya tidak bisa membebani server). */
 export function cleanDoc(raw: unknown): ExportDoc {
   const r = (raw ?? {}) as Record<string, unknown>;
-  const sheetsRaw = Array.isArray(r.sheets) ? r.sheets.slice(0, 20) : [];
+  const sheetsRaw = Array.isArray(r.sheets) ? r.sheets.slice(0, 40) : [];
   const sheets: ExportSheet[] = sheetsRaw.map((s) => {
     const o = (s ?? {}) as Record<string, unknown>;
     const columns: ExportCol[] = (Array.isArray(o.columns) ? o.columns.slice(0, 30) : []).map((c) => {

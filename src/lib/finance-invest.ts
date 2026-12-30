@@ -1,5 +1,6 @@
 import type { FinanceTx, Position } from "./finance";
 import type { FundBook, FundMonth } from "./finance-fund";
+import { moneyWeighted, type CashFlow, type Performance } from "./money-weighted";
 
 // Tab INVESTASI — dihitung murni dari posisi berantai (wealthSeries), kelompok "investment" (Aset Investasi).
 // Pos investasi adalah kelompok KAS: yang dicatat hanya saldonya, tanpa nilai beli. Karena itu:
@@ -45,6 +46,8 @@ export type InvestRow = {
   /** jatuh tempo "YYYY-MM-DD" ("" = tidak ada) & imbal hasil persen per tahun (0 = tidak ada) */
   matures: string;
   rate: number;
+  /** hasil yang memperhitungkan kapan uang disetor (money-weighted.ts), sejak pos dicatat */
+  perf: Performance | null;
   /** hanya pos reksadana: buku unit + keadaan akhir bulan aktif */
   fund?: FundBook & { now: FundMonth };
 };
@@ -62,6 +65,7 @@ export type InvestReport = {
   income: number;
   monthIncome: number;
   realized: number;
+  perf: Performance | null;
   yields: InvestYield[];
   rows: InvestRow[];
   value: number;
@@ -86,12 +90,17 @@ const isInvest = (p: Position) => p.kind === "asset" && p.group === "investment"
 const pct = (a: number, b: number) => (b > 0 ? a / b : null);
 
 /** `series` = hasil wealthSeries dari bulan catatan pertama (FinancePage memanggil dengan fromYm "0000-00"). */
-export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], month: string, funds: Map<string, FundBook> = new Map()): InvestReport {
+export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], month: string, funds: Map<string, FundBook> = new Map(), today = ""): InvestReport {
   const keys = [...series.keys()].filter((m) => m <= month).sort();
   const cap = new Map<string, number>();
   const hist = new Map<string, InvestPoint[]>();
   const since = new Map<string, string>();
   const total: InvestPoint[] = [];
+  // arus uang per pos: nilai saat mulai dicatat, setor/cair, hasil diterima (pos yang ditutup = nilainya keluar)
+  const cash = new Map<string, CashFlow[]>();
+  const flowOf = (pid: string, date: string, amount: number) => void (amount && cash.set(pid, [...(cash.get(pid) ?? []), { date, amount }]));
+  let held = new Map<string, number>();
+  const alive = new Set<string>();
 
   for (const m of keys) {
     const t: InvestPoint = { ym: m, value: 0, capital: 0, flow: 0, gain: 0 };
@@ -108,10 +117,29 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
       t.value += pt.value; t.capital += pt.capital; t.flow += pt.flow; t.gain += pt.gain;
     }
     if (total.length || t.value || t.capital) total.push(t);
+    const here = new Map(series.get(m)!.filter(isInvest).map((p) => [p.pid, p]));
+    for (const p of here.values()) {
+      alive.add(`${m} ${p.pid}`);
+      const book = funds.get(p.pid);
+      if (!held.has(p.pid) && !(book?.start === m && !book.startUnits)) flowOf(p.pid, `${m}-01`, -p.opening);
+    }
+    for (const [pid, v] of held) if (!here.has(pid)) flowOf(pid, `${m}-01`, v);
+    held = new Map([...here].map(([pid, p]) => [pid, p.amount]));
   }
 
   const yields: InvestYield[] = txs.filter((t) => t.type === "in" && t.yieldOf && cap.has(t.yieldOf) && t.date <= `${month}-31`).map((t) => ({ id: t.id, date: t.date, pid: t.yieldOf!, amount: t.amount, to: t.to, note: t.note || t.category })).sort((a, b) => b.date.localeCompare(a.date));
   const got = (pid?: string, ym = "") => yields.reduce((s, y) => s + ((!pid || y.pid === pid) && y.date.startsWith(ym) ? y.amount : 0), 0);
+
+  for (const t of txs) {
+    const m = t.date.slice(0, 7);
+    if (t.from === t.to) continue;
+    if (t.to && alive.has(`${m} ${t.to}`)) flowOf(t.to, t.date, -t.amount);
+    if (t.from && alive.has(`${m} ${t.from}`)) flowOf(t.from, t.date, t.amount);
+  }
+  for (const y of yields) flowOf(y.pid, y.date, y.amount);
+  // nilai akhir berlaku per hari ini, atau per akhir bulan untuk bulan yang sudah lewat
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0)).toISOString().slice(0, 10);
+  const asOf = today && today < lastDay ? today : lastDay;
 
   const pos = series.get(month) ?? [];
   const inv = pos.filter(isInvest);
@@ -133,6 +161,7 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
         since: since.get(p.pid) ?? month,
         history: h,
         income: got(p.pid), monthIncome: got(p.pid, month), matures: p.matures ?? "", rate: p.rate ?? 0,
+        perf: moneyWeighted(cash.get(p.pid) ?? [], p.amount, asOf),
         ...(book && fm ? { fund: { ...book, now: fm } } : {}),
       };
     })
@@ -172,6 +201,7 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
     rows, value, capital,
     gain: value - capital,
     income: got(), monthIncome: got(undefined, month), yields,
+    perf: moneyWeighted([...cash.values()].flat(), value, asOf),
     realized: [...funds.values()].reduce((s, b) => s + (b.months.findLast((m) => m.ym <= month)?.realized ?? 0), 0),
     gainPct: pct(value - capital, capital),
     deposit: rawIn - inside,
