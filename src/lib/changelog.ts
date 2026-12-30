@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.0.5",
+    date: "2026-12-30",
+    items: [
+      {
+        icon: "⇄",
+        title: { en: "Paylater purchases moved to Debt/Lent", id: "Belanja paylater pindah ke Utang/Piutang" },
+        text: {
+          en: "Expense is now only for spending your own money. Record paylater or credit purchases in Debt/Lent → Paylater purchase. The choices there are now icons in one row, with the active one named above them.",
+          id: "Pengeluaran kini khusus belanja pakai uang sendiri. Belanja pakai paylater atau utang dicatat di Utang/Piutang → Belanja paylater. Pilihan di sana kini berupa ikon satu baris, dan nama yang aktif tertulis di atasnya.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.0.4",
     date: "2026-12-30",
     items: [

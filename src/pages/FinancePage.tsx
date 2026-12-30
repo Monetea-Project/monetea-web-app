@@ -143,15 +143,15 @@ const PART_LABEL: Record<WealthPart, DictKey> = { assets: "fin.assets", liabilit
 const posLabel = (b: { name?: string; sub?: string }) => (b.sub ? `${b.name || "—"} · ${b.sub}` : b.name || "—");
 
 /** Jenis transaksi. Form Buku Kas punya 4 TAB (TX_TABS); dua tab punya pilihan di dalamnya:
- *  Pengeluaran → Bayar pakai Tunai (out) / Utang (credit = belanja dengan utang, type "debt") ·
- *  Utang/Piutang → Bayar utang (pay, type "debt") / Pinjam uang (borrow = disimpan type "transfer" DARI pos utang KE kas) /
+ *  Pengeluaran = tunai saja (out) ·
+ *  Utang/Piutang → Bayar utang (pay, type "debt") / Belanja paylater (credit = belanja dengan utang, type "debt") / Pinjam uang (borrow = disimpan type "transfer" DARI pos utang KE kas) /
  *  Pinjamkan (lend = transfer kas → piutang) / Piutang dibayar (lendBack = transfer piutang → kas) /
  *  Tidak dibayar (unpaid = disimpan type "out" DARI piutang).
  *  Pengeluarannya dihitung lewat expenseParts (finance.ts): konsumtif = pokok saat belanja, bayar utang = bunga + denda. */
 type TxKind = "out" | "in" | "pay" | "transfer" | "credit" | "borrow" | "lend" | "lendBack" | "unpaid" | "trustIn" | "trustOut";
 type TxTab = "out" | "in" | "debt" | "transfer";
 const TX_TABS: TxTab[] = ["out", "in", "debt", "transfer"];
-const TAB_OF: Record<TxKind, TxTab> = { out: "out", credit: "out", in: "in", pay: "debt", borrow: "debt", lend: "debt", lendBack: "debt", unpaid: "debt", transfer: "transfer", trustIn: "transfer", trustOut: "transfer" };
+const TAB_OF: Record<TxKind, TxTab> = { out: "out", credit: "debt", in: "in", pay: "debt", borrow: "debt", lend: "debt", lendBack: "debt", unpaid: "debt", transfer: "transfer", trustIn: "transfer", trustOut: "transfer" };
 /** ikon tab jenis transaksi (form compact di panel samping) */
 function TxTabIcon({ tab }: { tab: TxTab }) {
   const d: Record<TxTab, ReactNode> = {
@@ -164,17 +164,18 @@ function TxTabIcon({ tab }: { tab: TxTab }) {
 }
 /** Pilihan yang belum diisi ditulis abu-abu, seperti "Pilih tanggal". */
 const EMPTY = "[&>span]:text-umber";
-/** Ikon pilihan di dalam tab jenis (formulir sidebar: ikon saja). */
-type TxChoice = Exclude<TxKind, "in">;
+/** Ikon pilihan di dalam tab jenis (Utang/Piutang & formulir sidebar: ikon saja). */
+type TxChoice = Exclude<TxKind, "in" | "out">;
+/** Pilihan di dalam tab; tab tanpa daftar (Pengeluaran, Pemasukan) tidak punya pilihan. */
+const TAB_CHOICES: Partial<Record<TxTab, TxChoice[]>> = { debt: ["pay", "credit", "borrow", "lend", "lendBack", "unpaid"], transfer: ["transfer", "trustIn", "trustOut"] };
 const USER = <><circle cx="9" cy="8.5" r="3.5" /><path d="M2.5 19.5c.7-3.5 3.3-5.3 6.5-5.3s5.8 1.8 6.5 5.3" /></>;
 const FROM_USER = <>{USER}<path d="M22 9h-6M18.6 6.4 16 9l2.6 2.6" /></>;
 const TO_USER = <>{USER}<path d="M16 9h6M19.4 6.4 22 9l-2.6 2.6" /></>;
 const COIN = <><rect x="3" y="11" width="18" height="9.5" rx="2" /><circle cx="12" cy="15.75" r="1.9" /></>;
 function TxKindIcon({ kind }: { kind: TxChoice }) {
-  if (kind === "credit") return <TxTabIcon tab="debt" />;
   if (kind === "transfer") return <TxTabIcon tab="transfer" />;
-  const d: Record<Exclude<TxChoice, "credit" | "transfer">, ReactNode> = {
-    out: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><circle cx="12" cy="12" r="2.6" /><path d="M6 12h.01M18 12h.01" /></>, // uang kertas
+  const d: Record<Exclude<TxChoice, "transfer">, ReactNode> = {
+    credit: <><path d="M5.5 8h13l1 12.5h-15z" /><path d="M8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5" /></>, // tas belanja
     pay: <>{COIN}<path d="M12 8V2.5M9.3 5.2 12 2.5l2.7 2.7" /></>, // uang keluar untuk utang
     borrow: <>{COIN}<path d="M12 2.5V8M9.3 5.3 12 8l2.7-2.7" /></>, // uang pinjaman masuk
     trustIn: FROM_USER,
@@ -185,7 +186,7 @@ function TxKindIcon({ kind }: { kind: TxChoice }) {
   };
   return <svg aria-hidden viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{d[kind]}</svg>;
 }
-const CHOICE_LABEL: Record<TxChoice, DictKey> = { out: "fin.m.cash", credit: "fin.m.debt", pay: "fin.k.pay", borrow: "fin.k.borrow", lend: "fin.k.lend", lendBack: "fin.k.lendBack", unpaid: "fin.k.unpaid", transfer: "fin.k.between", trustIn: "fin.k.trustIn", trustOut: "fin.k.trustOut" };
+const CHOICE_LABEL: Record<TxChoice, DictKey> = { credit: "fin.k.credit", pay: "fin.k.pay", borrow: "fin.k.borrow", lend: "fin.k.lend", lendBack: "fin.k.lendBack", unpaid: "fin.k.unpaid", transfer: "fin.k.between", trustIn: "fin.k.trustIn", trustOut: "fin.k.trustOut" };
 const TX_TAB_LABEL: Record<TxTab, DictKey> = { out: "fin.out", in: "fin.in", debt: "fin.k.debt", transfer: "fin.k.transfer" };
 const KIND_LABEL: Record<TxKind, DictKey> = { out: "fin.out", in: "fin.in", pay: "fin.k.pay", transfer: "fin.k.transfer", credit: "fin.k.credit", borrow: "fin.k.borrow", lend: "fin.k.lend", lendBack: "fin.k.lendBack", unpaid: "fin.k.unpaidKind", trustIn: "fin.k.trustIn", trustOut: "fin.k.trustOut" };
 /** Jenis tampilan sebuah transaksi (data lama sudah dirapikan normalizeTxs: belanja utang selalu punya `credit`).
@@ -595,7 +596,7 @@ export default function FinancePage() {
   const [vaultList, setVaultList] = useState<RecentVault[] | null>(null); // daftar "Ganti vault"
   const [form, setForm] = useState({
     date: "", kind: "out" as TxKind, from: "", to: "", category: "", amount: "", note: "", qty: "1", invoice: "", platform: "",
-    // belanja dengan utang (Pengeluaran → Utang): liab = pid pos utang yang ada, atau "new" (+ nama `source` & golongan `liabGroup`)
+    // belanja dengan utang (Utang/Piutang → Belanja paylater): liab = pid pos utang yang ada, atau "new" (+ nama `source` & golongan `liabGroup`)
     source: "", cls: "" as CreditCls | "", installment: "", tenor: "", firstDue: "", assetGroup: "productive" as AssetGroup,
     liab: "", liabGroup: "paylater" as LiabilityGroup,
     // jadwal TIDAK RATA: custom = aktif, sched = baris (tanggal, jumlah) tiap cicilan
@@ -898,6 +899,7 @@ export default function FinancePage() {
     };
   };
   const { from: fromOpts, to: toOpts } = optsFor(form.kind);
+  const txChoices = TAB_CHOICES[TAB_OF[form.kind]];
   /** uang MASUK ke kas dari pos kewajiban (pinjam uang / terima titipan) → kolom jurnal memakai pos tujuan */
   const loanIn = form.kind === "borrow" || form.kind === "trustIn" || form.kind === "lendBack";
   const lending = form.kind === "lend" || form.kind === "lendBack";
@@ -923,7 +925,7 @@ export default function FinancePage() {
         </optgroup>
       ) : null;
     });
-  /** kolom pos utang BARU (nama + tabel) — dipakai Pengeluaran → Utang dan Utang → Pinjam uang */
+  /** kolom pos utang BARU (nama + tabel) — dipakai Belanja paylater dan Pinjam uang */
   const newLiabFields = (fld = field, lbl = label, fid = (x: string) => "f-" + x) => (
     <>
       <div className="sm:col-span-3"><label className={lbl} htmlFor={fid("nl")}>{t["fin.c.newName"]}</label><Combo id={fid("nl")} options={[...DEBT_SOURCES]} className={fld} maxLength={40} value={form.source} onChange={(v) => setForm({ ...form, source: v })} /></div>
@@ -3461,6 +3463,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const fid = (x: string) => (compact ? "q-" : "f-") + x;
     // Tanggal · Dari · Ke satu baris bila Dari DAN Ke tampil (Bayar utang, Pinjam uang, Transfer)
     const row3 = needBoth ? "sm:col-span-2" : "sm:col-span-3";
+    const iconOnly = compact || TAB_OF[form.kind] === "debt"; // pilihan di dalam tab: ikon saja
     const hint = t[(debtMode === "pay" && (form.kind === "pay" || form.kind === "credit") ? `fin.k.hint.${form.kind}P` : `fin.k.hint.${form.kind}`) as DictKey];
     // peringatan "Pilih pos" baru tampil setelah form mulai diisi (bukan saat masih kosong)
     const touched = !!(form.amount.trim() || form.category.trim() || form.note.trim());
@@ -3475,7 +3478,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                 <button type="button" className="text-btn !py-0" onClick={cancelEdit}>{t["fin.e.cancel"]}</button>
               </p>
             )}
-            {/* JENIS transaksi = 4 tab; Pengeluaran & Utang punya pilihan di dalamnya (hijau masuk · merah keluar/utang · biru lainnya) */}
+            {/* JENIS transaksi = 4 tab; Utang/Piutang & Transfer punya pilihan di dalamnya (hijau masuk · merah keluar/utang · biru lainnya) */}
             <div data-tx-head className={`${compact ? "mb-1" : "mb-4"} flex items-stretch`}>
             <div role="tablist" aria-label={t["fin.type"]} className="flex min-w-0 flex-1 overflow-x-auto overflow-y-hidden border-b border-fog">
               {TX_TABS.map((tb) => {
@@ -3510,16 +3513,16 @@ const saveBill = (id: string | undefined, v: RowValues) => {
             {<p className={`${compact ? "mb-2" : "tx-tab-icon -mt-3 mb-3"} text-xs font-semibold ${TAB_OF[form.kind] === "in" ? "text-olive" : TAB_OF[form.kind] === "transfer" ? "text-link" : "text-red-800"}`}>{t[TX_TAB_LABEL[TAB_OF[form.kind]]]}</p>}
             <form onSubmit={(e) => { e.preventDefault(); add(); }} className={compact ? "" : "flex flex-1 flex-col"}>
             <div className={`grid sm:grid-cols-6 ${compact ? "form-compact gap-2" : "gap-4 max-md:pb-4"}`}>
-              {/* pilihan di dalam tab: Pengeluaran → Bayar pakai Tunai / Utang · Utang → Bayar utang / Pinjam uang */}
+              {/* pilihan di dalam tab. Utang/Piutang: ikon satu baris, nama pilihan yang aktif ditulis di atasnya */}
               {/* Transfer → Antar pos / Terima titipan / Pakai titipan (Dana titipan: uang orang lain di kas Anda) */}
-              {(TAB_OF[form.kind] === "out" || TAB_OF[form.kind] === "debt" || TAB_OF[form.kind] === "transfer") && (
+              {txChoices && (
                 <div className="sm:col-span-6">
-                  <span className={lbl}>{t[TAB_OF[form.kind] === "out" ? "fin.m.method" : TAB_OF[form.kind] === "transfer" ? "fin.m.transferAction" : "fin.m.debtAction"]}{compact && <>: <b className="font-semibold text-ink">{t[CHOICE_LABEL[form.kind as TxChoice]]}</b></>}</span>
-                  <div role="radiogroup" className={`grid gap-0.5 rounded-lg p-0.5 ${TAB_OF[form.kind] === "transfer" ? "grid-cols-3" : TAB_OF[form.kind] === "debt" ? (compact ? "grid-cols-5" : "grid-cols-6 *:col-span-2 *:nth-[n+4]:col-span-3") : "grid-cols-2"} border border-fog`}>
-                    {(TAB_OF[form.kind] === "out" ? (["out", "credit"] as const) : TAB_OF[form.kind] === "transfer" ? (["transfer", "trustIn", "trustOut"] as const) : (["pay", "borrow", "lend", "lendBack", "unpaid"] as const)).map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} aria-label={t[CHOICE_LABEL[k]]} title={compact ? t[CHOICE_LABEL[k]] : undefined} onClick={(e) => { if (form.kind !== k) shiftFields(e.currentTarget.closest("[data-shared]"), () => setKind(k)); }} className={`grid place-items-center rounded-md px-1 py-1.5 text-sm leading-tight ${form.kind === k ? "relative isolate font-medium" : `transition-colors duration-150 hover:bg-hover ${compact ? "text-umber hover:text-ink" : ""}`}`}>
+                  <span className={lbl}>{t[TAB_OF[form.kind] === "transfer" ? "fin.m.transferAction" : "fin.m.debtAction"]}{iconOnly && <>: <b className="font-semibold text-ink">{t[CHOICE_LABEL[form.kind as TxChoice]]}</b></>}</span>
+                  <div role="radiogroup" className={`grid gap-0.5 rounded-lg p-0.5 ${txChoices.length === 3 ? "grid-cols-3" : "grid-cols-6"} border border-fog`}>
+                    {txChoices.map((k) => (
+                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} aria-label={t[CHOICE_LABEL[k]]} title={iconOnly ? t[CHOICE_LABEL[k]] : undefined} onClick={(e) => { if (form.kind !== k) shiftFields(e.currentTarget.closest("[data-shared]"), () => setKind(k)); }} className={`grid place-items-center rounded-md px-1 ${iconOnly && !compact ? "py-2.5" : "py-1.5"} text-sm leading-tight ${form.kind === k ? "relative isolate font-medium" : `transition-colors duration-150 hover:bg-hover ${iconOnly ? "text-umber hover:text-ink" : ""}`}`}>
                         {form.kind === k && <TabMark group={`tx-kind-${compact}`} tone="rounded-md bg-fog" />}
-                        {compact ? <TxKindIcon kind={k} /> : t[CHOICE_LABEL[k]]}
+                        {iconOnly ? <TxKindIcon kind={k} /> : t[CHOICE_LABEL[k]]}
                       </button>
                     ))}
                   </div>
