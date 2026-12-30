@@ -20,3 +20,6 @@ dist-web
 # variabel lokal (mis. VITE_GOOGLE_CLIENT_ID untuk dev:web)
 .env.local
 .env.*.local
+
+# berkas rahasia Google (client_secret_*.json): JANGAN di-commit
+gitignore/

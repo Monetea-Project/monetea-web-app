@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.0.4",
+    date: "2026-12-30",
+    items: [
+      {
+        icon: "☁",
+        title: { en: "Google sign-in on Windows fixed", id: "Masuk Google di Windows diperbaiki" },
+        text: {
+          en: "Version 3.0.3 carried an outdated Google key, so Sign in with Google could be rejected as invalid. This version uses the current key.",
+          id: "Versi 3.0.3 membawa kunci Google yang sudah lama, sehingga Masuk dengan Google bisa ditolak sebagai tidak valid. Versi ini memakai kunci yang sekarang.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.0.3",
     date: "2026-12-29",
     items: [
