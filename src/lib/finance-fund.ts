@@ -8,8 +8,17 @@
 import { shiftYm, type BalanceItem, type FinanceTx } from "./finance";
 
 export const MANUAL_FUND = "manual";
+// Mesin yang sama dipakai untuk aset lain yang dihitung per satuan; `fund` = salah satu kode ini:
+/** emas per gram: harga otomatis dari pasar / harga diketik sendiri (mis. harga jual kembali di BSI) */
+export const GOLD_AUTO = "gold", GOLD_OWN = "gold-own";
+/** saham per lembar, harga diketik sendiri */
+export const STOCK = "stock";
+export type HoldingKind = "fund" | "gold" | "stock";
+export const kindOf = (id: string | undefined): HoldingKind => (id === GOLD_AUTO || id === GOLD_OWN ? "gold" : id === STOCK ? "stock" : "fund");
+/** harganya datang sendiri, tidak diketik */
+export const autoPriced = (id: string) => id !== MANUAL_FUND && id !== GOLD_OWN && id !== STOCK;
 export type FundBooks = { balances: BalanceItem[]; txs: FinanceTx[] };
-export type FundProduct = { id: string; name: string; category: string; sharia?: boolean; nav?: number; navDate?: string };
+export type FundProduct = { id: string; name: string; category: string; /** keterangan pos, mis. "E-mas" */ sub?: string; sharia?: boolean; nav?: number; navDate?: string };
 export type Nav = { date: string; nav: number };
 
 /** Keadaan satu pos reksadana pada AKHIR satu bulan. */
@@ -52,6 +61,7 @@ export function fundBook(balances: BalanceItem[], txs: FinanceTx[], pid: string,
     const here = rows.filter((r) => r.ym === m);
     if (here.some((r) => r.removed)) break;
     for (const r of here) {
+      if (r.fund) book.id = r.fund; // cara harga emas bisa diganti di tengah jalan
       if (r.units !== undefined) units = r.units;
       if (r.cost !== undefined) cost = r.cost;
       if (r.nav !== undefined) { nav = r.nav; navDate = r.navDate; }
@@ -126,7 +136,7 @@ export function applyNav(balances: BalanceItem[], pid: string, navs: Nav[], this
   return out;
 }
 
-export type FundError = "product" | "date" | "amount" | "cash" | "units" | "tooMany" | "gone";
+export type FundError = "product" | "date" | "amount" | "cash" | "price" | "units" | "tooMany" | "gone";
 export type FundResult = FundBooks | { error: FundError };
 export const fundFailed = (r: FundResult): r is { error: FundError } => "error" in r;
 
@@ -152,13 +162,17 @@ export function buyFund(
     if (book.months.at(-1)?.ym !== ym) return { error: "gone" };
   } else {
     if (!p.product?.name.trim()) return { error: "product" };
-    balances = [...balances, { id: pid, pid, ym, kind: "asset", group: "investment", ...headOf(p.product), sub: "", amount: 0, units: 0, cost: 0 }];
+    // pembelian bulan lalu: harga terbaru dipasang di bulannya sendiri, supaya bulan pembelian tidak dinilai dengan harga sekarang
+    const { nav, navDate = "" } = p.product, later = !!nav && navDate.slice(0, 7) > ym;
+    balances = [...balances, { id: pid, pid, ym, kind: "asset", group: "investment", sub: "", ...headOf(later ? { ...p.product, nav: undefined } : p.product), amount: 0, units: 0, cost: 0 }];
+    if (later) balances = put(balances, pid, navDate.slice(0, 7), { nav, navDate });
   }
   const tx: FinanceTx = { id: p.id, ts: p.ts, date: p.date, type: "transfer", from: p.from, to: pid, category: "Transfer", amount: Math.round(p.amount), note: p.note, qty: 1, ...(p.account ? { account: p.account } : {}), ...(p.units ? { units: roundUnits(p.units) } : {}) };
   return { balances, txs: [...b.txs, tx] };
 }
 const headOf = (p: FundProduct): Partial<BalanceItem> => ({
   name: p.name.trim().slice(0, 80), category: p.category, fund: p.id,
+  ...(p.sub === undefined ? {} : { sub: p.sub.trim().slice(0, 80) }),
   ...(p.sharia === undefined ? {} : { sharia: p.sharia }),
   ...(p.nav ? { nav: p.nav, navDate: p.navDate ?? "" } : {}),
 });
@@ -172,7 +186,7 @@ export function holdFund(b: FundBooks, p: { pid?: string; newPid: string; produc
   if (!(p.units > 0)) return { error: "units" };
   if (!(p.cost > 0)) return { error: "amount" };
   const units = roundUnits(p.units);
-  if (!p.pid) return { ...b, balances: [...b.balances, { id: p.newPid, pid: p.newPid, ym: p.ym, kind: "asset", group: "investment", ...headOf(p.product), sub: "", amount: Math.round(p.cost), units, cost: Math.round(p.cost) }] };
+  if (!p.pid) return { ...b, balances: [...b.balances, { id: p.newPid, pid: p.newPid, ym: p.ym, kind: "asset", group: "investment", sub: "", ...headOf(p.product), amount: Math.round(p.cost), units, cost: Math.round(p.cost) }] };
   const rows = rowsOf(b.balances, p.pid);
   if (!rows.length || rows[0].ym > p.ym || rows.some((r) => r.removed && r.ym <= p.ym)) return { error: "gone" };
   const mine = (t: FinanceTx) => t.date.slice(0, 7) >= p.ym && (t.from === p.pid || t.to === p.pid) && t.units === undefined;
@@ -181,6 +195,36 @@ export function holdFund(b: FundBooks, p: { pid?: string; newPid: string; produc
     balances: put(b.balances, p.pid, p.ym, { ...headOf(p.product), units, cost: Math.round(p.cost) - bought }),
     txs: b.txs.map((t) => (mine(t) ? { ...t, units: 0 } : t)),
   };
+}
+
+/** HARGA diketik (atau cara harga emas diganti lewat `id`): berlaku mulai bulan `ym`. */
+export function setPrice(b: FundBooks, p: { pid: string; id?: string; nav: number; date: string }): FundResult {
+  const ym = p.date.slice(0, 7);
+  if (!(p.nav > 0)) return { error: "price" };
+  if (heldAt(b, p.pid, ym)?.ym !== ym) return { error: "gone" };
+  return { ...b, balances: put(b.balances, p.pid, ym, { nav: p.nav, navDate: p.date, ...(p.id ? { fund: p.id } : {}) }) };
+}
+
+/**
+ * ASET LAIN (deposito, sukuk, …): hanya saldo rupiah, tanpa satuan. Dengan `from` = dibayar dari kas (transfer); tanpa `from` =
+ * sudah dipunya, dicatat langsung sebagai saldo. `pid` = setoran tambahan ke pos yang sudah ada.
+ */
+export function addPlain(b: FundBooks, p: { id: string; ts: string; pid?: string; newPid: string; name: string; sub: string; category: string; date: string; from?: string; account?: string; amount: number; note: string }): FundResult {
+  if (!dayOk(p.date)) return { error: "date" };
+  if (!(p.amount > 0)) return { error: "amount" };
+  if (p.pid && !p.from) return { error: "cash" };
+  const ym = p.date.slice(0, 7), amount = Math.round(p.amount), pid = p.pid ?? p.newPid;
+  let { balances } = b;
+  if (p.pid) {
+    const rows = rowsOf(balances, pid);
+    if (!rows.length || rows.some((r) => r.removed && r.ym <= ym)) return { error: "gone" };
+    if (rows[0].ym > ym) return { error: "date" };
+  } else {
+    if (!p.name.trim()) return { error: "product" };
+    balances = [...balances, { id: pid, pid, ym, kind: "asset", group: "investment", name: p.name.trim().slice(0, 80), sub: p.sub.trim().slice(0, 80), category: p.category.trim().slice(0, 80), amount: p.from ? 0 : amount }];
+  }
+  if (!p.from) return { ...b, balances };
+  return { balances, txs: [...b.txs, { id: p.id, ts: p.ts, date: p.date, type: "transfer", from: p.from, to: pid, category: "Transfer", amount, note: p.note, qty: 1, ...(p.account ? { account: p.account } : {}) }] };
 }
 
 /** Isi unit untuk pembelian (atau penjualan) yang masih diproses. */

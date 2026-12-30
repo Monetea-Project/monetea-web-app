@@ -12,7 +12,7 @@ import { InvestChart, lastOf, RangePicker, type Range } from "@/components/finan
 import { FundBar, FundSheet, ShariaTag, useFundText, useNavRefresh, type FundAct, type FundProps } from "@/components/finance/FundDesk";
 import { Notes } from "@/components/finance/InfoNote";
 import { MarketWatch } from "@/components/finance/MarketWatch";
-import { MANUAL_FUND } from "@/lib/finance-fund";
+import { GOLD_AUTO, autoPriced, kindOf } from "@/lib/finance-fund";
 import { LANG_HTML } from "@/lib/i18n";
 import type { InvestPoint, InvestReport, InvestRow } from "@/lib/finance-invest";
 
@@ -37,6 +37,8 @@ type Props = {
   /** data & aksi reksadana (FundDesk.tsx) */
   fund: Omit<FundProps, "money" | "dateLabel" | "nameOf">;
 };
+/** nama + keterangan: beberapa pos bisa bernama sama, mis. BSI · E-mas dan BSI · Deposito */
+const fullName = (x: { name: string; sub: string }) => [x.name || "—", x.sub].filter(Boolean).join(" · ");
 type WithAct = { onAct: (a: FundAct) => void };
 
 type Txt = { en: string; id: string };
@@ -110,8 +112,8 @@ function Empty({ onOpenWealth }: { onOpenWealth: () => void }) {
     <div className={`${card} px-6 py-12 text-center`}>
       <p className="mx-auto max-w-md text-sm text-umber">
         {L({
-          en: "No investment holdings yet. Add a mutual fund here, or add gold or a stock account to the Investment Assets group on the Wealth page.",
-          id: "Belum ada pos investasi. Tambahkan reksadana di sini, atau tambahkan emas dan rekening saham ke kelompok Aset Investasi di halaman Sistem Kekayaan.",
+          en: "No investment holdings yet. Press Add to portfolio above to record a mutual fund, gold, shares, or something else such as a deposit or sukuk.",
+          id: "Belum ada pos investasi. Tekan Tambah portofolio di atas untuk mencatat reksadana, emas, saham, atau yang lain seperti deposito dan sukuk.",
         })}
       </p>
       <button type="button" onClick={onOpenWealth} className="btn mt-4">
@@ -149,7 +151,7 @@ function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: P
         {r.rows.length > 1 ? (
           <Select value={pick} onChange={(e) => setPick(e.target.value)} aria-label={L({ en: "Show", id: "Tampilkan" })} className="-mx-2 -my-1 max-w-full rounded-lg px-2 py-1 text-sm text-umber hover:bg-hover max-md:py-2">
             <option value="">{L({ en: "Portfolio value", id: "Nilai portofolio" })}</option>
-            {r.rows.map((x) => <option key={x.pid} value={x.pid}>{[x.name || "—", x.sub].filter(Boolean).join(" · ")}</option>)}
+            {r.rows.map((x) => <option key={x.pid} value={x.pid}>{fullName(x)}</option>)}
           </Select>
         ) : (
           <p className="text-sm text-umber">{L({ en: "Portfolio value", id: "Nilai portofolio" })}</p>
@@ -267,7 +269,7 @@ function Activity({ r, pick, money, monthLabel, dateLabel, posName }: { r: Inves
       .map(({ x, h, base }) => (
         <Line
           key={`${x.pid}-${h.ym}`}
-          a={`${h.gain > 0 ? L({ en: "Value up", id: "Nilai naik" }) : L({ en: "Value down", id: "Nilai turun" })}${many ? ` · ${x.name || "—"}` : ""}`}
+          a={`${h.gain > 0 ? L({ en: "Value up", id: "Nilai naik" }) : L({ en: "Value down", id: "Nilai turun" })}${many ? ` · ${fullName(x)}` : ""}`}
           b={monthLabel(h.ym)}
           c={<span className={tone(h.gain)}>{signer(money)(h.gain)}</span>}
           d={base > 0 ? pctFmt.format(h.gain / base) : undefined}
@@ -362,7 +364,7 @@ function TopHoldings({ r, money, monthLabel, onAll }: { r: InvestReport; money: 
         {r.rows.slice(0, 4).map((x) => (
           <Line
             key={x.pid}
-            a={x.name || "—"}
+            a={fullName(x)}
             b={L({ en: "since {m}", id: "sejak {m}" }).replace("{m}", monthLabel(x.since))}
             c={money(x.value)}
             d={x.gain ? <span className={tone(x.gain)}>{x.gain > 0 ? L({ en: "Gain", id: "Untung" }) : L({ en: "Loss", id: "Rugi" })}{x.gainPct != null && ` ${pctFmt.format(x.gainPct)}`}</span> : L({ en: "no return", id: "tanpa hasil" })}
@@ -379,7 +381,7 @@ type SortKey = "name" | "category" | "capital" | "value" | "gain" | "month" | "s
 
 function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWealth, onAct }: Props & WithAct) {
   const { L, pctFmt, shareFmt } = useL();
-  const { units } = useFundText();
+  const { units, word } = useFundText();
   const signed = signer(money);
   // HP: tiap baris jadi kartu, judul kolom ditulis di depan angkanya
   const td = "px-3 py-2.5";
@@ -436,7 +438,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
           placeholder={L({ en: "Search holdings", id: "Cari pos" })} aria-label={L({ en: "Search holdings", id: "Cari pos" })}
           className="h-9 w-52 rounded-lg border border-fog bg-paper px-3 text-sm max-md:w-full"
         />
-        {r.rows.some((x) => x.fund) && <button type="button" aria-pressed={sharia} onClick={() => setSharia(!sharia)} className={`btn ${sharia ? "btn-brass" : ""}`}>{L({ en: "Sharia only", id: "Syariah saja" })}</button>}
+        {r.rows.some((x) => x.fund && kindOf(x.fund.id) === "fund") && <button type="button" aria-pressed={sharia} onClick={() => setSharia(!sharia)} className={`btn ${sharia ? "btn-brass" : ""}`}>{L({ en: "Sharia funds only", id: "Reksadana syariah saja" })}</button>}
         {cats.length > 1 && (
           <div role="group" aria-label={L({ en: "Type", id: "Jenis" })} className="flex flex-wrap gap-1">
             {["", ...cats].map((c) => (
@@ -483,7 +485,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
                         type="button"
                         onClick={(e) => { e.stopPropagation(); toggleHidden(x.pid); }}
                         title={off ? L({ en: "Show on chart", id: "Tampilkan di grafik" }) : L({ en: "Hide from chart", id: "Sembunyikan dari grafik" })}
-                        aria-label={`${x.name || "—"}: ${L({ en: "show on chart", id: "tampilkan di grafik" })}`}
+                        aria-label={`${fullName(x)}: ${L({ en: "show on chart", id: "tampilkan di grafik" })}`}
                         aria-pressed={!off}
                         className="relative mt-0.5 size-4 shrink-0 rounded-sm border-2 after:absolute after:-inset-2.5"
                         style={{ borderColor: colorOf.get(x.pid), background: off ? "transparent" : colorOf.get(x.pid) }}
@@ -497,7 +499,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
                         <p className="pl-4 text-xs text-umber">
                           <span className="md:hidden">{x.category && `${x.category} · `}{shareFmt.format(x.share)} · </span>
                           {L({ en: "since {m}", id: "sejak {m}" }).replace("{m}", monthLabel(x.since))}
-                          {x.fund && <> · <span className="tabular-nums">{units(x.fund.now.units)} {L({ en: "units", id: "unit" })}</span> · <ShariaTag value={x.fund.sharia} /></>}
+                          {x.fund && <> · <span className="tabular-nums">{units(x.fund.now.units)} {word(kindOf(x.fund.id)).unit}</span>{kindOf(x.fund.id) === "fund" && <> · <ShariaTag value={x.fund.sharia} /></>}</>}
                         </p>
                       </div>
                     </div>
@@ -556,8 +558,9 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
 /** Rincian satu pos (baris tabel dibuka): riwayat per bulan + setoran/pencairan dari transaksi. */
 function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWealth, onClose, onAct }: WithAct & { x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
   const { L, pctFmt } = useL();
-  const { units } = useFundText();
+  const { units, word } = useFundText();
   const f = x.fund;
+  const kind = kindOf(f?.id), w = word(kind);
   const signed = signer(money);
   const hist = [...x.history].reverse().slice(0, 12);
   const moves = r.moves.filter((m) => m.pid === x.pid).slice(0, 12);
@@ -660,9 +663,9 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
       {f && (
         <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-fog py-3 text-sm tabular-nums lg:grid-cols-4">
           {([
-            [{ en: "Units", id: "Unit" }, units(f.now.units)],
-            [{ en: "NAV per unit", id: "NAB per unit" }, f.now.nav ? <>{units(f.now.nav)}{f.now.navDate && <span className="block text-xs font-normal text-umber">{dateLabel(f.now.navDate)}</span>}</> : "—"],
-            [{ en: "Average buying price", id: "Harga beli rata-rata" }, f.now.units > 0 ? units(f.now.cost / f.now.units) : "—"],
+            [{ en: "Amount held", id: "Jumlah" }, `${units(f.now.units)} ${w.unit}`],
+            [{ en: w.price, id: w.price }, f.now.nav ? <>{units(f.now.nav)}{f.now.navDate && <span className="block text-xs font-normal text-umber">{dateLabel(f.now.navDate)}</span>}</> : "—"],
+            [{ en: "Average buying price", id: "Harga beli rata-rata" }, f.now.units > 0 ? units(kind === "fund" ? f.now.cost / f.now.units : Math.round(f.now.cost / f.now.units)) : "—"],
             [{ en: "Realised gain / loss", id: "Untung / rugi terealisasi" }, <span className={tone(f.now.realized)}>{signed(f.now.realized)}</span>],
           ] as [Txt, ReactNode][]).map(([k, v]) => <div key={k.en}><dt className="text-xs text-umber">{L(k)}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}
         </dl>
@@ -674,14 +677,14 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
         </button>
         {f ? (
           <>
-            {f.id === MANUAL_FUND && <button type="button" onClick={() => onAct({ on: "nav", pid: x.pid })} className="btn">{L({ en: "Enter NAV", id: "Isi NAB" })}</button>}
-            <button type="button" onClick={() => onAct({ on: "match", pid: x.pid })} className="btn">{L({ en: "Match units", id: "Cocokkan unit" })}</button>
+            {(kind === "gold" || !autoPriced(f.id)) && <button type="button" onClick={() => onAct({ on: "nav", pid: x.pid })} className="btn">{f.id === GOLD_AUTO ? L({ en: "Set price", id: "Atur harga" }) : L({ en: "Enter price", id: "Isi harga" })}</button>}
+            <button type="button" onClick={() => onAct({ on: "match", pid: x.pid })} className="btn">{L({ en: "Match {u}", id: "Cocokkan {u}" }).replace("{u}", w.unit)}</button>
             <button type="button" onClick={() => onAct({ on: "sell", pid: x.pid })} disabled={!f.now.units} className="btn">{L({ en: "Sell", id: "Jual" })}</button>
             <button type="button" onClick={() => onAct({ on: "buy", pid: x.pid })} className="btn btn-brass">{L({ en: "Buy more", id: "Beli lagi" })}</button>
           </>
         ) : (
           <>
-            <button type="button" onClick={() => onAct({ on: "add", link: x.pid })} className="btn">{L({ en: "Link to a mutual fund", id: "Hubungkan ke reksadana" })}</button>
+            <button type="button" onClick={() => onAct({ on: "add", link: x.pid })} className="btn">{L({ en: "Complete the details", id: "Lengkapi detail" })}</button>
             <button type="button" onClick={onOpenWealth} className="btn btn-brass">
               {L({ en: "Update balance in Wealth", id: "Perbarui saldo di Sistem Kekayaan" })}
             </button>
@@ -702,7 +705,7 @@ function HoldingsChart({ r, money, monthLabel, focus, setFocus, hidden, toggleHi
   const months = lastOf(r.history.map((h) => h.ym), range);
   const series = r.rows.map((x, i) => {
     const by = new Map(x.history.map((h) => [h.ym, h.value]));
-    return { key: x.pid, name: x.name || "—", color: seriesColor(i), vals: months.map((m) => by.get(m) ?? null) };
+    return { key: x.pid, name: fullName(x), color: seriesColor(i), vals: months.map((m) => by.get(m) ?? null) };
   });
   return (
     <section className={`${card} p-5 max-md:p-4`}>
@@ -741,6 +744,13 @@ function HoldingsChart({ r, money, monthLabel, focus, setFocus, hidden, toggleHi
 }
 
 const HOW: { t: Txt; d: Txt }[] = [
+  {
+    t: { en: "Gold and shares", id: "Emas dan saham" },
+    d: {
+      en: "Value is grams or shares times the price per gram or share. Gold can follow the world market price, updated once a day, or the price you type in. Banks and gold sellers use their own prices, so type theirs if you want an exact match. Share prices are always typed in.",
+      id: "Nilai = gram atau lembar × harganya. Harga emas bisa mengikuti harga pasar dunia, diperbarui sekali sehari, atau diketik sendiri. Bank dan toko emas memakai harga sendiri, jadi ketik harga mereka bila ingin persis sama. Harga saham selalu diketik.",
+    },
+  },
   {
     t: { en: "Mutual funds", id: "Reksadana" },
     d: {

@@ -6,8 +6,8 @@ import { Pop } from "./Pop";
 /** lembar yang terbuka, terakhir = paling atas */
 const stack: HTMLElement[] = [];
 
-/** Pop-up berupa lembar dari bawah layar di HP; dengan `wide` juga tampil di layar lebar, sebagai banner di atas halaman. Pasang hanya saat terbuka; masuk dan keluarnya dianimasikan Pop. */
-export function Sheet({ title, onClose, wide, children }: { title: ReactNode; wide?: boolean; onClose: () => void; children: ReactNode }) {
+/** Pop-up berupa lembar dari bawah layar di HP; dengan `wide` juga tampil di layar lebar, sebagai banner di atas halaman. `large` = lebar dan tinggi, untuk formulir berisi banyak. Pasang hanya saat terbuka; masuk dan keluarnya dianimasikan Pop. */
+export function Sheet({ title, onClose, wide, large, children }: { title: ReactNode; wide?: boolean; large?: boolean; onClose: () => void; children: ReactNode }) {
   const { lang } = useLang();
   const btn = useRef<HTMLButtonElement>(null);
   const root = useRef<HTMLDivElement>(null);
@@ -39,9 +39,9 @@ export function Sheet({ title, onClose, wide, children }: { title: ReactNode; wi
   }, []);
   return createPortal(
     // klik di dalam lembar jangan sampai ke elemen pemicunya (event React menembus portal)
-    <Pop kind="sheet" ref={root} className={`app-no-drag fixed inset-0 z-[95] flex items-end justify-center md:items-start md:pt-[6dvh] ${wide ? "" : "md:hidden"}`} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined} onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClose(); }}>
+    <Pop kind="sheet" ref={root} className={`app-no-drag fixed inset-0 z-[95] flex items-end justify-center md:items-start md:pt-[6dvh] ${wide || large ? "" : "md:hidden"}`} role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined} onKeyDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onClose(); }}>
       {/* bayangan padat ke bawah menutup celah saat lembar memantul sedikit ke atas */}
-      <div className="flex max-h-[75dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl border-t border-fog bg-paper text-left text-ink max-md:shadow-[0_80px_0_0_var(--color-paper)] md:rounded-2xl md:border md:shadow-xl" onClick={(e) => e.stopPropagation()}>
+      <div className={`flex w-full ${large ? "max-h-[92dvh] max-w-5xl max-md:h-[92dvh] md:h-[88dvh]" : "max-h-[75dvh] max-w-xl"} flex-col overflow-hidden rounded-t-2xl border-t border-fog bg-paper text-left text-ink max-md:shadow-[0_80px_0_0_var(--color-paper)] md:rounded-2xl md:border md:shadow-xl`} onClick={(e) => e.stopPropagation()}>
         <div className="flex shrink-0 items-center justify-between gap-3 px-4 pb-1 pt-4">
           <h3 className="text-lg font-bold">{title}</h3>
           <button ref={btn} type="button" aria-label={lang === "id" ? "Tutup" : "Close"} onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-full text-xl text-umber hover:bg-hover">×</button>

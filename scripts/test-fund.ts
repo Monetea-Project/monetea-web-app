@@ -5,7 +5,7 @@ import { wealthSeries, type BalanceItem } from "../src/lib/finance.ts";
 import { investReport } from "../src/lib/finance-invest.ts";
 import { netWorthChange } from "../src/lib/finance-networth.ts";
 import { readFunds, readNavs } from "../src/lib/fund-source.ts";
-import { applyNav, buyFund, confirmUnits, fundBackup, fundBook, fundFailed, holdFund, matchUnits, parseUnits, restoreFunds, revalueFunds, sellFund, type FundBooks, type FundResult } from "../src/lib/finance-fund.ts";
+import { addPlain, applyNav, buyFund, confirmUnits, fundBackup, fundBook, fundFailed, holdFund, matchUnits, parseUnits, restoreFunds, revalueFunds, sellFund, setPrice, type FundBooks, type FundResult } from "../src/lib/finance-fund.ts";
 
 let pass = 0, fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -98,6 +98,26 @@ const noNav = settle(must(buyFund(start, { id: "n", ts: "", newPid: "rd", produc
 eq("tanpa NAB: nilai = modal, bukan nol", report(noNav).rows[0].value, 750_000);
 const closed = settle({ ...b, balances: [...b.balances.filter((r) => !(r.pid === "rd" && r.ym >= NOW)), { id: "z", pid: "rd", ym: NOW, kind: "asset", removed: true } as BalanceItem] });
 eq("pos ditutup tidak hidup lagi", posOf(closed, NOW, "rd"), undefined);
+
+console.log("— Emas, saham, dan aset lain");
+const gold = { id: "gold", name: "BSI", sub: "E-mas", category: "Logam Mulia", nav: 2_100_000, navDate: "2026-12-30" };
+const g1 = settle(must(buyFund(start, { id: "g", ts: "", newPid: "au", product: gold, date: "2026-11-10", from: "bca", amount: 1_000_000, units: 0.5, note: "" })));
+eq("emas: bulan beli memakai modal, bulan ini harga terbaru", [posOf(g1, "2026-11", "au")?.amount, posOf(g1, NOW, "au")?.amount], [1_000_000, 1_050_000]);
+eq("emas: keterangan ikut tersimpan", [report(g1).rows[0].name, report(g1).rows[0].sub], ["BSI", "E-mas"]);
+const g2 = settle(must(setPrice(g1, { pid: "au", id: "gold-own", nav: 2_000_000, date: "2026-12-30" })));
+eq("emas: ganti ke harga sendiri", [report(g2).rows[0].fund?.id, posOf(g2, NOW, "au")?.amount, report(g2, "2026-11").rows[0].fund?.id], ["gold-own", 1_000_000, "gold"]);
+eq("harga nol ditolak", setPrice(g1, { pid: "au", nav: 0, date: "2026-12-30" }), { error: "price" });
+const bsi: FundBooks = { ...start, balances: [...start.balances, { id: "bsi", pid: "bsi", ym: NOW, kind: "asset", group: "investment", name: "BSI", sub: "E-mas", category: "Logam Mulia", amount: 49_786 }] };
+const g3 = settle(must(holdFund(bsi, { pid: "bsi", newPid: "", product: gold, ym: NOW, units: 0.02, cost: 50_000 })));
+eq("emas: pos lama dilengkapi tanpa dobel", [report(g3).rows.length, report(g3).value, report(g3).capital], [1, 42_000, 50_000]);
+const plain = { id: "p", ts: "", newPid: "dep", name: "BSI", sub: "Deposito", category: "Deposito", date: "2026-12-05", amount: 2_000_000, note: "" };
+const p1 = settle(must(addPlain(start, { ...plain, from: "bca" })));
+eq("deposito dari kas: kas turun, kekayaan tetap", [posOf(p1, NOW, "bca")?.amount, posOf(p1, NOW, "dep")?.amount, report(p1).capital, report(p1).rows[0].fund], [8_000_000, 2_000_000, 2_000_000, undefined]);
+eq("deposito yang sudah punya: tanpa transaksi", [must(addPlain(start, plain)).txs.length, report(must(addPlain(start, plain))).value], [0, 2_000_000]);
+eq("setoran tambahan ke pos lama", posOf(must(addPlain(p1, { ...plain, id: "p2", pid: "dep", from: "bca", amount: 500_000 })), NOW, "dep")?.amount, 2_500_000);
+eq("setoran sebelum posnya ada ditolak", addPlain(p1, { ...plain, pid: "dep", from: "bca", date: "2026-11-01" }), { error: "date" });
+const gs = cleanFinance({ transactions: g2.txs, balances: g2.balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };
+eq("emas lolos validasi simpan", report({ balances: gs.balances, txs: gs.transactions }).rows[0], report(g2).rows[0]);
 
 console.log("— Simpan & versi lama");
 const saved = cleanFinance({ transactions: b.txs, balances: b.balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };

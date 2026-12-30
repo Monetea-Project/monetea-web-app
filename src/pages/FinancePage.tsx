@@ -4096,7 +4096,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
             report={investReport(series, all, month, every)}
             fund={{
               today: todayIso, books,
-              manual: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "investment" && !p.fund).map((p) => ({ pid: p.pid, label: posLabel(p) || "—", amount: p.amount })),
+              manual: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "investment" && !p.fund).map((p) => ({ pid: p.pid, label: posLabel(p) || "—", name: p.name, sub: p.sub, category: p.category, amount: p.amount })),
               cash: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "current").map((p) => ({ pid: p.pid, name: p.name, label: posLabel(p), amount: p.amount })),
               apply: (fn) => {
                 // data terbaru, bukan dari render ini: NAB bisa datang beberapa detik setelah halaman dibuka
