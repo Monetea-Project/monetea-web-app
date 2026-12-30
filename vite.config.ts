@@ -28,11 +28,18 @@ const installable = (): Plugin => {
     name: "monetea-installable",
     apply: "build",
     configResolved(c) { base = c.base; },
-    transformIndexHtml: () => [
+    transformIndexHtml: (html) => ({
+      // sesudah judul (charset harus lebih dulu), sebelum skrip aplikasi
+      html: html.replace("</title>", () => `</title>\n    <script>${readFileSync(new URL("./src/web/recover.js", import.meta.url), "utf8")}</script>`),
+      tags: [
       { tag: "link", attrs: { rel: "manifest", href: `${base}manifest.webmanifest` }, injectTo: "head" },
       { tag: "meta", attrs: { name: "theme-color", content: "#181818" }, injectTo: "head" },
-    ],
+      ],
+    }),
     generateBundle() {
+      // Cloudflare Pages: berkas yang tidak ada di assets/ dibalas 404, bukan halaman utama. Jangan taruh 404.html di folder
+      // teratas, nanti alamat seperti /finance ikut dibalas 404.
+      this.emitFile({ type: "asset", fileName: "assets/404.html", source: "<!doctype html><title>404</title>Not found" });
       this.emitFile({
         type: "asset",
         fileName: "manifest.webmanifest",

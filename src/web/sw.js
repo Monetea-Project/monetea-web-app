@@ -9,8 +9,21 @@ const BERKAS = __BERKAS__;
 const DASAR = new URL("./", self.location.href);
 const HALAMAN = new URL("index.html", DASAR).href;
 
+// Tepat sesudah versi baru terbit, berkas yang belum tersebar bisa dibalas dengan halaman utama (HTML, status 200).
+// Isi seperti itu tidak boleh disimpan maupun dipakai sebagai kode.
+const salah = (req, res) => !/(\/|\.html)$/.test(new URL(req.url).pathname) && (res.headers.get("Content-Type") ?? "").includes("text/html");
+
 self.addEventListener("install", (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(BERKAS.map((b) => new Request(new URL(b, DASAR), { cache: "reload" })))));
+  // satu berkas saja salah → pemasangan batal, versi lama tetap dipakai, dan browser mencoba lagi di kunjungan berikutnya
+  e.waitUntil((async () => {
+    const c = await caches.open(CACHE);
+    await Promise.all(BERKAS.map(async (b) => {
+      const req = new Request(new URL(b, DASAR), { cache: "reload" });
+      const res = await fetch(req);
+      if (!res.ok || salah(req, res)) throw new Error(`Berkas belum tersedia: ${b}`);
+      await c.put(req, res);
+    }));
+  })());
 });
 
 self.addEventListener("activate", (e) => {
@@ -28,8 +41,16 @@ const halamanCache = async () => {
 };
 
 const simpan = async (req, res) => {
-  if (res.ok) await (await caches.open(CACHE)).put(req, res.clone());
+  if (res.ok && !salah(req, res)) await (await caches.open(CACHE)).put(req, res.clone());
   return res;
+};
+
+const ambilAset = async (req) => {
+  const ada = await caches.match(req);
+  if (ada && !salah(req, ada)) return ada;
+  let res = await fetch(req);
+  if (!res.ok || salah(req, res)) res = await fetch(req, { cache: "reload" }); // mungkin salinan browser yang salah
+  return salah(req, res) ? new Response("", { status: 404 }) : simpan(req, res);
 };
 
 self.addEventListener("fetch", (e) => {
@@ -42,7 +63,7 @@ self.addEventListener("fetch", (e) => {
     e.respondWith(fetch(request).catch(async () => (await halamanCache()) ?? Response.error()));
   } else if (jalur.startsWith("assets/")) {
     // nama berkas mengandung hash isi → aman diambil dari cache dulu
-    e.respondWith(caches.match(request).then((ada) => ada ?? fetch(request).then((r) => simpan(request, r))));
+    e.respondWith(ambilAset(request));
   } else {
     e.respondWith(fetch(request).then((r) => simpan(request, r)).catch(async () => (await caches.match(request)) ?? Response.error()));
   }
