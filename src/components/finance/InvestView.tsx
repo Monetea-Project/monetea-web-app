@@ -9,8 +9,10 @@ import { Fragment, useState, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { seriesColor } from "@/components/finance/DebtOverview";
 import { InvestChart, lastOf, RangePicker, type Range } from "@/components/finance/InvestChart";
+import { FundBar, FundSheet, ShariaTag, useFundText, useNavRefresh, type FundAct, type FundProps } from "@/components/finance/FundDesk";
 import { Notes } from "@/components/finance/InfoNote";
 import { MarketWatch } from "@/components/finance/MarketWatch";
+import { MANUAL_FUND } from "@/lib/finance-fund";
 import { LANG_HTML } from "@/lib/i18n";
 import type { InvestPoint, InvestReport, InvestRow } from "@/lib/finance-invest";
 
@@ -32,7 +34,10 @@ type Props = {
   posName: (pid: string) => string;
   /** pindah ke tab Sistem Kekayaan (tempat menambah pos investasi) */
   onOpenWealth: () => void;
+  /** data & aksi reksadana (FundDesk.tsx) */
+  fund: Omit<FundProps, "money" | "dateLabel" | "nameOf">;
 };
+type WithAct = { onAct: (a: FundAct) => void };
 
 type Txt = { en: string; id: string };
 type SubTab = "overview" | "holdings" | "market";
@@ -58,6 +63,9 @@ export function InvestView(p: Props) {
   const { L } = useL();
   const [sub, setSub] = useState<SubTab>("overview");
   const r = p.report;
+  const [act, setAct] = useState<FundAct | null>(null);
+  const nav = useNavRefresh(p.fund);
+  const desk: FundProps = { ...p.fund, money: p.money, dateLabel: p.dateLabel, nameOf: p.posName };
 
   const tabs: [SubTab, Txt][] = [
     ["overview", { en: "Overview", id: "Ikhtisar" }],
@@ -83,7 +91,15 @@ export function InvestView(p: Props) {
         ))}
       </div>
 
-      <div key={sub} className="panel-in">{sub === "market" ? <MarketWatch /> : !r.rows.length ? <Empty onOpenWealth={p.onOpenWealth} /> : sub === "overview" ? <Overview {...p} onAll={() => setSub("holdings")} /> : <Holdings {...p} />}</div>
+      <div key={sub} className="panel-in">
+        {sub === "market" ? <MarketWatch /> : (
+          <>
+            <FundBar {...desk} nav={nav} onAct={setAct} />
+            {!r.rows.length ? <Empty onOpenWealth={p.onOpenWealth} /> : sub === "overview" ? <Overview {...p} onAll={() => setSub("holdings")} /> : <Holdings {...p} onAct={setAct} />}
+          </>
+        )}
+      </div>
+      {act && <FundSheet {...desk} act={act} onClose={() => setAct(null)} />}
     </section>
   );
 }
@@ -94,8 +110,8 @@ function Empty({ onOpenWealth }: { onOpenWealth: () => void }) {
     <div className={`${card} px-6 py-12 text-center`}>
       <p className="mx-auto max-w-md text-sm text-umber">
         {L({
-          en: "No investment holdings yet. Add a holding in the Investment Assets group on the Wealth page — such as a mutual fund, gold or a stock account.",
-          id: "Belum ada pos investasi. Tambahkan pos di kelompok Aset Investasi pada halaman Sistem Kekayaan — misalnya reksa dana, emas, atau rekening saham.",
+          en: "No investment holdings yet. Add a mutual fund here, or add gold or a stock account to the Investment Assets group on the Wealth page.",
+          id: "Belum ada pos investasi. Tambahkan reksadana di sini, atau tambahkan emas dan rekening saham ke kelompok Aset Investasi di halaman Sistem Kekayaan.",
         })}
       </p>
       <button type="button" onClick={onOpenWealth} className="btn mt-4">
@@ -361,8 +377,9 @@ function TopHoldings({ r, money, monthLabel, onAll }: { r: InvestReport; money: 
 
 type SortKey = "name" | "category" | "capital" | "value" | "gain" | "month" | "share";
 
-function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWealth }: Props) {
+function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWealth, onAct }: Props & WithAct) {
   const { L, pctFmt, shareFmt } = useL();
+  const { units } = useFundText();
   const signed = signer(money);
   // HP: tiap baris jadi kartu, judul kolom ditulis di depan angkanya
   const td = "px-3 py-2.5";
@@ -376,6 +393,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
   const [sort, setSort] = useState<{ k: SortKey; desc: boolean }>({ k: "value", desc: true });
   const [cat, setCat] = useState<string>("");
   const [q, setQ] = useState("");
+  const [sharia, setSharia] = useState(false); // hanya reksadana yang tercatat syariah
 
   // warna tetap mengikuti urutan nilai (sama dengan grafik), tidak ikut berubah saat tabel diurutkan/disaring
   const colorOf = new Map(r.rows.map((x, i) => [x.pid, seriesColor(i)]));
@@ -385,7 +403,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
     k === "name" ? `${x.name} ${x.sub}`.toLowerCase() : k === "category" ? (x.category || "").toLowerCase() : k === "capital" ? x.capital : k === "value" ? x.value : k === "gain" ? x.gain : k === "month" ? x.monthGain : x.share;
   const needle = q.trim().toLowerCase();
   const rows = r.rows
-    .filter((x) => (!cat || (x.category || "—") === cat) && (!needle || `${x.name} ${x.sub} ${x.category}`.toLowerCase().includes(needle)))
+    .filter((x) => (!sharia || x.fund?.sharia === true) && (!cat || (x.category || "—") === cat) && (!needle || `${x.name} ${x.sub} ${x.category}`.toLowerCase().includes(needle)))
     .sort((a, b) => {
       const va = val(a, sort.k), vb = val(b, sort.k);
       const c = typeof va === "string" ? va.localeCompare(vb as string) : va - (vb as number);
@@ -418,6 +436,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
           placeholder={L({ en: "Search holdings", id: "Cari pos" })} aria-label={L({ en: "Search holdings", id: "Cari pos" })}
           className="h-9 w-52 rounded-lg border border-fog bg-paper px-3 text-sm max-md:w-full"
         />
+        {r.rows.some((x) => x.fund) && <button type="button" aria-pressed={sharia} onClick={() => setSharia(!sharia)} className={`btn ${sharia ? "btn-brass" : ""}`}>{L({ en: "Sharia only", id: "Syariah saja" })}</button>}
         {cats.length > 1 && (
           <div role="group" aria-label={L({ en: "Type", id: "Jenis" })} className="flex flex-wrap gap-1">
             {["", ...cats].map((c) => (
@@ -478,6 +497,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
                         <p className="pl-4 text-xs text-umber">
                           <span className="md:hidden">{x.category && `${x.category} · `}{shareFmt.format(x.share)} · </span>
                           {L({ en: "since {m}", id: "sejak {m}" }).replace("{m}", monthLabel(x.since))}
+                          {x.fund && <> · <span className="tabular-nums">{units(x.fund.now.units)} {L({ en: "units", id: "unit" })}</span> · <ShariaTag value={x.fund.sharia} /></>}
                         </p>
                       </div>
                     </div>
@@ -504,7 +524,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
                 {isOpen && (
                   <tr data-child className="max-md:block">
                     <td colSpan={7} className="p-0 max-md:block max-md:border-0">
-                      <HoldingDetail x={x} r={r} money={money} monthLabel={monthLabel} dateLabel={dateLabel} posName={posName} onOpenWealth={onOpenWealth} onClose={() => setOpen(null)} />
+                      <HoldingDetail x={x} r={r} money={money} monthLabel={monthLabel} dateLabel={dateLabel} posName={posName} onOpenWealth={onOpenWealth} onAct={onAct} onClose={() => setOpen(null)} />
                     </td>
                   </tr>
                 )}
@@ -534,14 +554,17 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
 }
 
 /** Rincian satu pos (baris tabel dibuka): riwayat per bulan + setoran/pencairan dari transaksi. */
-function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWealth, onClose }: { x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
+function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWealth, onClose, onAct }: WithAct & { x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
   const { L, pctFmt } = useL();
+  const { units } = useFundText();
+  const f = x.fund;
   const signed = signer(money);
   const hist = [...x.history].reverse().slice(0, 12);
   const moves = r.moves.filter((m) => m.pid === x.pid).slice(0, 12);
   const deposits = r.moves.filter((m) => m.pid === x.pid).reduce((s, m) => s + (m.dir === "in" ? m.amount : -m.amount), 0);
-  const best = x.history.slice(1).reduce<InvestPoint | null>((b, h) => (!b || h.gain > b.gain ? h : b), null);
-  const worst = x.history.slice(1).reduce<InvestPoint | null>((b, h) => (!b || h.gain < b.gain ? h : b), null);
+  const full = x.history.slice(f?.start === x.since && !f.startUnits ? 0 : 1); // bulan pertama reksadana baru sudah punya hasil
+  const best = full.reduce<InvestPoint | null>((b, h) => (!b || h.gain > b.gain ? h : b), null);
+  const worst = full.reduce<InvestPoint | null>((b, h) => (!b || h.gain < b.gain ? h : b), null);
   const c = "px-2 py-1.5";
   const title = "mb-1.5 text-xs font-semibold text-umber";
   const stats: [Txt, ReactNode][] = [
@@ -634,13 +657,36 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
         </div>
       </div>
 
+      {f && (
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-fog py-3 text-sm tabular-nums lg:grid-cols-4">
+          {([
+            [{ en: "Units", id: "Unit" }, units(f.now.units)],
+            [{ en: "NAV per unit", id: "NAB per unit" }, f.now.nav ? <>{units(f.now.nav)}{f.now.navDate && <span className="block text-xs font-normal text-umber">{dateLabel(f.now.navDate)}</span>}</> : "—"],
+            [{ en: "Average buying price", id: "Harga beli rata-rata" }, f.now.units > 0 ? units(f.now.cost / f.now.units) : "—"],
+            [{ en: "Realised gain / loss", id: "Untung / rugi terealisasi" }, <span className={tone(f.now.realized)}>{signed(f.now.realized)}</span>],
+          ] as [Txt, ReactNode][]).map(([k, v]) => <div key={k.en}><dt className="text-xs text-umber">{L(k)}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}
+        </dl>
+      )}
+
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onClose} className="btn">
           {L({ en: "Close", id: "Tutup" })}
         </button>
-        <button type="button" onClick={onOpenWealth} className="btn btn-brass">
-          {L({ en: "Update balance in Wealth", id: "Perbarui saldo di Sistem Kekayaan" })}
-        </button>
+        {f ? (
+          <>
+            {f.id === MANUAL_FUND && <button type="button" onClick={() => onAct({ on: "nav", pid: x.pid })} className="btn">{L({ en: "Enter NAV", id: "Isi NAB" })}</button>}
+            <button type="button" onClick={() => onAct({ on: "match", pid: x.pid })} className="btn">{L({ en: "Match units", id: "Cocokkan unit" })}</button>
+            <button type="button" onClick={() => onAct({ on: "sell", pid: x.pid })} disabled={!f.now.units} className="btn">{L({ en: "Sell", id: "Jual" })}</button>
+            <button type="button" onClick={() => onAct({ on: "buy", pid: x.pid })} className="btn btn-brass">{L({ en: "Buy more", id: "Beli lagi" })}</button>
+          </>
+        ) : (
+          <>
+            <button type="button" onClick={() => onAct({ on: "add", link: x.pid })} className="btn">{L({ en: "Link to a mutual fund", id: "Hubungkan ke reksadana" })}</button>
+            <button type="button" onClick={onOpenWealth} className="btn btn-brass">
+              {L({ en: "Update balance in Wealth", id: "Perbarui saldo di Sistem Kekayaan" })}
+            </button>
+          </>
+        )}
       </div>
     </div>
   );
@@ -695,6 +741,13 @@ function HoldingsChart({ r, money, monthLabel, focus, setFocus, hidden, toggleHi
 }
 
 const HOW: { t: Txt; d: Txt }[] = [
+  {
+    t: { en: "Mutual funds", id: "Reksadana" },
+    d: {
+      en: "Value is units times the latest NAV, plus money still being processed. Capital is the average cost of the units you still hold. NAV comes from Reksadana ID and can be one or two trading days behind; only the fund code is sent. Other holdings follow the rules below.",
+      id: "Nilai = unit × NAB terakhir, ditambah dana yang masih diproses. Modal = biaya rata-rata unit yang masih dipegang. NAB berasal dari Reksadana ID dan bisa tertinggal satu-dua hari bursa; yang dikirim hanya kode produk. Pos lain mengikuti aturan di bawah.",
+    },
+  },
   {
     t: { en: "Which holdings count", id: "Pos yang dihitung" },
     d: {

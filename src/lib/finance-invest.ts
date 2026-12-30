@@ -1,10 +1,13 @@
 import type { FinanceTx, Position } from "./finance";
+import type { FundBook, FundMonth } from "./finance-fund";
 
 // Tab INVESTASI — dihitung murni dari posisi berantai (wealthSeries), kelompok "investment" (Aset Investasi).
 // Pos investasi adalah kelompok KAS: yang dicatat hanya saldonya, tanpa nilai beli. Karena itu:
 //  · MODAL  = saldo pertama kali tercatat + setoran − pencairan (mutasi transaksi Dari/Ke pos itu)
 //  · HASIL  = jumlah penyesuaian saldo (rekonsiliasi: saldo akhir yang diketik ≠ saldo berjalan) = naik/turun nilai
 //  · NILAI  = modal + hasil = saldo akhir bulan
+// Pos REKSADANA (punya buku unit, finance-fund.ts) berbeda: MODAL = biaya rata-rata unit yang masih dipegang + dana diproses,
+// HASIL = untung/rugi belum terealisasi (sama dengan aplikasi reksadana); yang sudah terealisasi ada di fund.now.realized.
 
 /** Satu bulan untuk satu pos (atau total portofolio). */
 export type InvestPoint = {
@@ -36,6 +39,8 @@ export type InvestRow = {
   since: string;
   /** riwayat bulanan s.d. bulan aktif (urut naik) */
   history: InvestPoint[];
+  /** hanya pos reksadana: buku unit + keadaan akhir bulan aktif */
+  fund?: FundBook & { now: FundMonth };
 };
 
 export type InvestSlice = { category: string; value: number; share: number; count: number };
@@ -67,7 +72,7 @@ const isInvest = (p: Position) => p.kind === "asset" && p.group === "investment"
 const pct = (a: number, b: number) => (b > 0 ? a / b : null);
 
 /** `series` = hasil wealthSeries dari bulan catatan pertama (FinancePage memanggil dengan fromYm "0000-00"). */
-export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], month: string): InvestReport {
+export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], month: string, funds: Map<string, FundBook> = new Map()): InvestReport {
   const keys = [...series.keys()].filter((m) => m <= month).sort();
   const cap = new Map<string, number>();
   const hist = new Map<string, InvestPoint[]>();
@@ -79,8 +84,11 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
     for (const p of series.get(m)!.filter(isInvest)) {
       const first = !cap.has(p.pid);
       if (first) { cap.set(p.pid, p.opening); since.set(p.pid, m); } // saldo pertama = modal awal
-      const gain = first ? 0 : p.adjust;
-      cap.set(p.pid, cap.get(p.pid)! + p.flow);
+      const book = funds.get(p.pid);
+      const fm = book?.months.find((x) => x.ym === m);
+      // reksadana yang mulai dari nol: selisih NAB di bulan pertama sudah hasil; yang dicatat saat sudah dipegang: bukan hasil bulan itu
+      const gain = !first ? p.adjust : book?.start === m && !book.startUnits ? p.opening : 0;
+      cap.set(p.pid, fm ? fm.cost + fm.pending : cap.get(p.pid)! + p.flow);
       const pt: InvestPoint = { ym: m, value: p.amount, capital: cap.get(p.pid)!, flow: p.flow, gain };
       hist.set(p.pid, [...(hist.get(p.pid) ?? []), pt]);
       t.value += pt.value; t.capital += pt.capital; t.flow += pt.flow; t.gain += pt.gain;
@@ -97,6 +105,8 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
       const last = h.at(-1);
       const capital = last?.capital ?? p.amount;
       const g = p.amount - capital;
+      const book = funds.get(p.pid);
+      const fm = book?.months.find((x) => x.ym === month);
       return {
         pid: p.pid, name: p.name, sub: p.sub, category: p.category.trim(),
         value: p.amount, capital, gain: g, gainPct: pct(g, capital),
@@ -105,6 +115,7 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
         monthGain: last?.ym === month ? last.gain : 0,
         since: since.get(p.pid) ?? month,
         history: h,
+        ...(book && fm ? { fund: { ...book, now: fm } } : {}),
       };
     })
     .sort((a, b) => b.value - a.value);

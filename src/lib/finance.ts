@@ -31,6 +31,8 @@ export type FinanceTx = {
   /** BAYAR UTANG: pecahan pembayaran. amount = pokok + bunga + denda (kas berkurang sebesar itu); sisa utang hanya
    *  berkurang sebesar `principal`; bunga + denda = pengeluaran "Biaya utang". Tanpa split = seluruh amount pokok (data lama). */
   split?: PaySplit;
+  /** REKSADANA: unit yang dibeli / dijual (lihat finance-fund.ts). Tidak ada = masih diproses. */
+  units?: number;
   /** BAYAR UTANG: id transaksi pembelian yang dicicil (untuk "cicilan ke-x" & jatuh tempo berikutnya). */
   planTx?: string;
 };
@@ -245,6 +247,13 @@ export type BalanceItem = {
   paid?: number;
   /** piutang: tanggal janji bayar ("" = dihapus) */
   due?: string;
+  /** REKSADANA (finance-fund.ts): kode produk, status syariah (tidak ada = belum diketahui), unit & modal AWAL bulan, NAB + tanggalnya */
+  fund?: string;
+  sharia?: boolean;
+  units?: number;
+  cost?: number;
+  nav?: number;
+  navDate?: string;
   removed?: boolean;
 };
 
@@ -268,6 +277,8 @@ export type Position = {
   locked?: number;
   installment?: number;
   due?: string;
+  /** pos reksadana: saldonya dihitung dari unit × NAB, jangan diketik */
+  fund?: string;
   total: number;
   paid: number;
   totalFlow: number;
@@ -333,7 +344,7 @@ export const usableOf = (p: { amount: number; locked?: number }) => Math.max(0, 
 const remaining = (total: number, paid: number) => Math.max(0, total - paid);
 
 type Work = Omit<Position, "opening" | "flow" | "adjust" | "totalFlow" | "paidFlow" | "group"> & { group?: BalanceGroup };
-const META = ["group", "name", "sub", "category", "purchase", "current", "locked", "installment", "due"] as const;
+const META = ["group", "name", "sub", "category", "purchase", "current", "locked", "installment", "due", "fund"] as const;
 
 /**
  * Posisi akhir tiap bulan dari `fromYm` s.d. `toYm` ("YYYY-MM"), dihitung berantai mulai bulan catatan pertama.

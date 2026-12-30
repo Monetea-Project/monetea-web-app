@@ -43,6 +43,7 @@ import { CatList } from "@/components/finance/CatList";
 import { GoalsView } from "@/components/finance/GoalsView";
 import { InvestView } from "@/components/finance/InvestView";
 import { investReport } from "@/lib/finance-invest";
+import { fundBackup, fundBook, fundFailed, fundPids, restoreFunds, revalueFunds, type FundBackup } from "@/lib/finance-fund";
 import { AssetMix } from "@/components/finance/AssetMix";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
 import { debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
@@ -761,6 +762,24 @@ export default function FinancePage() {
     };
   }, [txs, balances, budget, spelling, dues, goals, retry, status, flush, persist]);
 
+  // REKSADANA: (1) kolom unit yang dibuang Monetea versi lama dipulihkan dari salinan perangkat ini, sekali saat dibuka;
+  // (2) saldo rupiah selalu disamakan dengan unit × NAB; (3) salinan perangkat diperbarui.
+  const fundsReady = useRef(false);
+  useEffect(() => {
+    if (txs == null || !vault || !todayIso || status === "stale") return;
+    const key = `monetea-fund-backup:${vault.id}`;
+    let books = { balances, txs };
+    if (!fundsReady.current) {
+      fundsReady.current = true;
+      try { books = restoreFunds(books, JSON.parse(localStorage.getItem(key) ?? "null") as FundBackup | null); } catch { /* salinan rusak: abaikan */ }
+    }
+    const next = revalueFunds(books.balances, books.txs, todayIso.slice(0, 7));
+    if (next !== balances) setBalances(next);
+    if (books.txs !== txs) setTxs(books.txs);
+    const copy = fundBackup({ balances: next, txs: books.txs });
+    if (copy) try { localStorage.setItem(key, JSON.stringify(copy)); } catch { /* penyimpanan penuh */ }
+  }, [txs, balances, vault, todayIso, status]);
+
   // Escape menutup panel Ubah
   useEffect(() => {
     if (!editId) return;
@@ -1110,7 +1129,9 @@ export default function FinancePage() {
       form.kind === "pay"
         ? // bayar utang: pokok mengurangi utang; bunga + denda = pengeluaran "Biaya utang"
           makePayment({ id, ts, date, from: from!, to: to!, principal: pPrincipal, interest: pInterest, fee: pFee, planTx: form.planTx || undefined, category, note: base.note, extra: journal })
-        : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || lending || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount };
+        : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || lending || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount,
+            // unit reksadana tetap berlaku selama uang dan posnya tidak diubah; selain itu diisi ulang di Investasi
+            ...(editOrig?.units !== undefined && editOrig.from === from && editOrig.to === to && editOrig.amount === amount ? { units: editOrig.units } : {}) };
     changeRows(() => setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]));
     setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : toPid, from: fromPid, source: bNewLiab || tNewTrust || rNew ? "" : form.source, ...done });
   };
@@ -2206,7 +2227,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
           : [
               { key: "category", label: t["fin.category"], type: "combo" as const, combo: { options: catList }, half: true },
               ...(cash
-                ? [money("amount", "fin.w.opening"), rec ? { key: "due", label: t["fin.k.due"], type: "date" as const, half: true } : money("locked", "fin.w.locked")]
+                ? [...(b?.fund ? [] : [money("amount", "fin.w.opening")]), rec ? { key: "due", label: t["fin.k.due"], type: "date" as const, half: true } : money("locked", "fin.w.locked")]
                 : [money("purchase", "fin.w.purchase"), money("current", "fin.w.current"), money("amount", "fin.w.selling")]),
             ]),
       ];
@@ -2390,12 +2411,12 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                         {/* Saldo awal & akhir DIKUNCI (✎ → ✓/Enter). Mengubah saldo = KOREKSI (mis. uang terselip yang lupa
                             tercatat), BUKAN pemasukan: tercatat sebagai Penyesuaian, tidak masuk Cash Flow / Neraca Saldo. */}
                         <td data-label={t["fin.w.opening"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>
-                          <LockedMoney value={b.opening} onSave={(n) => patchPos(b, { amount: n })} label={t["fin.w.opening"]} money={(v) => fmt.money.format(v)} t={t}>
+                          {b.fund ? <span className="block px-1 py-0.5 text-right tabular-nums">{fmt.money.format(b.opening)}{b.adjust !== 0 && <span className="block text-xs text-umber">{t["fin.w.adjust"]} {signed(b.adjust)}</span>}</span> : <LockedMoney value={b.opening} onSave={(n) => patchPos(b, { amount: n })} label={t["fin.w.opening"]} money={(v) => fmt.money.format(v)} t={t}>
                             {b.adjust !== 0 && <span className="block text-xs text-umber" title={t["fin.w.adjustNote"]}>{t["fin.w.adjust"]} {signed(b.adjust)}</span>}
-                          </LockedMoney>
+                          </LockedMoney>}
                         </td>
                         <td data-label={t["fin.w.flow"]} className={`px-2 py-1 text-right ${dm} max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${b.flow > 0 ? "text-olive" : b.flow < 0 ? "text-red-800" : "text-umber"}`}>{signed(b.flow)}</td>
-                        <td data-label={t["fin.w.closing"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}><LockedMoney value={b.amount} onSave={(n) => patchPos(b, { amount: n - b.flow })} label={t["fin.w.closing"]} money={(v) => fmt.money.format(v)} t={t} /></td>
+                        <td data-label={t["fin.w.closing"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{b.fund ? <span className="block px-1 py-0.5 text-right tabular-nums" title={lang === "id" ? "Unit × NAB, diatur di Investasi" : "Units × NAV, managed in Investments"}>{fmt.money.format(b.amount)}</span> : <LockedMoney value={b.amount} onSave={(n) => patchPos(b, { amount: n - b.flow })} label={t["fin.w.closing"]} money={(v) => fmt.money.format(v)} t={t} />}</td>
                         <td data-label={t[rec ? "fin.k.due" : "fin.w.locked"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{rec && mo ? plain(dmyOf(b.due)) : rec ? <DateField aria-label={t["fin.k.due"]} className={`${cell} ${b.due ? "" : "text-umber"}`} value={b.due ?? ""} onChange={(e) => patchPos(b, { due: e.target.value })} /> : mo ? plain(fmt.money.format(b.locked ?? 0), true) : moneyIn(b.locked, (n) => patchPos(b, { locked: n }), true)}</td>
                         <td data-label={t[rec ? "fin.w.status" : "fin.w.usableCol"]} className={`px-2 py-1 text-right ${dm} max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{!rec ? fmt.money.format(usableOf(b)) : b.amount <= 0 ? (b.opening || b.flow ? t["fin.w.settled"] : "—") : b.due && b.due < todayIso ? <span className="text-red-800">{t["fin.k.dueLate"]}</span> : t["fin.w.ongoing"]}</td>
                       </>
@@ -4068,11 +4089,26 @@ const saveBill = (id: string | undefined, v: RowValues) => {
       {payPlanPanel()}
       {tab === "cashflow" && <>{pageHead("fin.tab.cashflow")}{cashflowView()}</>}
       {tab === "wealth" && <>{pageHead("fin.tab.wealth")}{wealthView()}</>}
-      {tab === "invest" && (
+      {tab === "invest" && (() => { const every = new Map(fundPids(balances).map((pid) => [pid, fundBook(balances, all, pid, lastYm)!])); const books = new Map([...every].filter(([, b]) => b.months.at(-1)?.ym === lastYm)); /* tanpa pos yang sudah ditutup */ return (
         <>
           {pageHead("fin.tab.invest")}
           <InvestView
-            report={investReport(series, all, month)}
+            report={investReport(series, all, month, every)}
+            fund={{
+              today: todayIso, books,
+              manual: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "investment" && !p.fund).map((p) => ({ pid: p.pid, label: posLabel(p) || "—", amount: p.amount })),
+              cash: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "current").map((p) => ({ pid: p.pid, name: p.name, label: posLabel(p), amount: p.amount })),
+              apply: (fn) => {
+                // data terbaru, bukan dari render ini: NAB bisa datang beberapa detik setelah halaman dibuka
+                const L = latestRef.current;
+                if (!L.txs || L.status === "stale") return "gone";
+                const r = fn({ balances: L.balances, txs: L.txs });
+                if (fundFailed(r)) return r.error;
+                if (r.balances !== L.balances) setBalances(r.balances);
+                if (r.txs !== L.txs) setTxs(r.txs);
+                return null;
+              },
+            }}
             money={(n) => fmt.money.format(n)}
             monthLabel={(m) => `${fmt.monthShort.format(ymDate(m))} ${m.slice(2, 4)}`}
             dateLabel={(d) => new Intl.DateTimeFormat(loc, { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${d}T00:00:00Z`))}
@@ -4080,7 +4116,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
             onOpenWealth={() => setTab("wealth")}
           />
         </>
-      )}
+      ); })()}
       {tab === "goals" && goalsView()}
       {tab === "drive" && <DrivePage lang={lang} storage={storage} />}
       {tab === "dictionary" && <>{pageHead("fin.tab.dictionary", false)}{dictionaryView()}</>}

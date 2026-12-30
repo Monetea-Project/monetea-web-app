@@ -2,6 +2,8 @@
 // di admin-api.ts dan skrip uji (scripts/test-finance-credit.ts).
 import { ASSET_GROUPS, LIABILITY_GROUPS } from "../src/lib/finance.ts";
 
+/** angka berdesimal (unit & NAB reksadana), dibulatkan 6 angka di belakang koma */
+const dec = (v: unknown, signed = false) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) < 1e12 && (signed || v >= 0) ? Math.round(v * 1e6) / 1e6 : undefined);
 const money0 = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v < 1e13 ? Math.round(v) : undefined);
 /** credit (belanja dengan utang): klasifikasi wajib; jadwal & tautan opsional */
 export function cleanCredit(raw: unknown): { credit?: Record<string, unknown> } {
@@ -69,6 +71,7 @@ export function cleanFinance(raw: unknown) {
       // belanja dengan utang / bayar utang (lihat FinanceTx di src/lib/finance.ts)
       ...cleanCredit(t.credit),
       ...cleanSplit(t.split),
+      ...(dec(t.units) !== undefined ? { units: dec(t.units) } : {}),
       ...(typeof t.planTx === "string" && t.planTx ? { planTx: t.planTx.slice(0, 40) } : {}),
     }));
   // pos Wealth: baris definisi/perubahan per bulan (lihat BalanceItem di src/lib/finance.ts); kolom opsional = tidak diubah bulan itu
@@ -98,7 +101,11 @@ export function cleanFinance(raw: unknown) {
         ...text("sub"),
         ...text("category"),
         ...(kind === "asset"
-          ? { ...money("amount", true), ...money("purchase"), ...money("current"), ...money("locked"), ...(typeof b.due === "string" && (b.due === "" || day.test(b.due)) ? { due: b.due } : {}) }
+          ? { ...money("amount", true), ...money("purchase"), ...money("current"), ...money("locked"), ...(typeof b.due === "string" && (b.due === "" || day.test(b.due)) ? { due: b.due } : {}), ...money("cost", true),
+              ...(typeof b.fund === "string" && b.fund ? { fund: b.fund.slice(0, 40) } : {}),
+              ...(typeof b.sharia === "boolean" ? { sharia: b.sharia } : {}),
+              ...(dec(b.units, true) !== undefined ? { units: dec(b.units, true) } : {}),
+              ...(dec(b.nav) ? { nav: dec(b.nav), navDate: typeof b.navDate === "string" && day.test(b.navDate) ? b.navDate : "" } : {}) }
           : { ...money("total", true), ...money("installment"), ...money("paid", true) }),
       };
     });

@@ -308,7 +308,10 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         title: { en: "Investments", id: "Investasi" },
         intro: { en: "How your Investment Assets are doing: value, capital, and gain or loss.", id: "Perkembangan Aset Investasi Anda: nilai, modal, dan untung atau rugi." },
         steps: [
-          { en: "Add a holding in Wealth System → Assets → Investment Assets, e.g. gold, a mutual fund, or a stock account.", id: "Tambahkan pos di Sistem Kekayaan → Aset → Aset Investasi, mis. emas, reksa dana, atau rekening saham." },
+          { en: "Mutual fund: Investments → Add mutual fund, pick the product, then record a new purchase or units you already own.", id: "Reksadana: Investasi → Tambah reksadana, pilih produknya, lalu catat pembelian baru atau unit yang sudah Anda punya." },
+          { en: "Units not in yet? Leave them empty. The cash goes down at once and the order waits under Waiting for units until you copy the units from your fund app.", id: "Unitnya belum masuk? Kosongkan saja. Kas langsung berkurang dan pembeliannya menunggu di Menunggu unit sampai Anda menyalin unitnya dari aplikasi reksadana." },
+          { en: "Now and then, open the holding → Match units and type the units shown in your fund app.", id: "Sesekali buka posnya → Cocokkan unit, lalu ketik unit yang tampil di aplikasi reksadana." },
+          { en: "Other holdings: add them in Wealth System → Assets → Investment Assets, e.g. gold or a stock account.", id: "Pos lain: tambahkan di Sistem Kekayaan → Aset → Aset Investasi, mis. emas atau rekening saham." },
           { en: "Buy more: General Journal → Wealth transfer → Between accounts, To = that holding. Cash out: From = that holding.", id: "Menambah: Jurnal Umum → Transfer Kekayaan → Antar pos, Ke = pos investasi itu. Mencairkan: Dari = pos investasi itu." },
           { en: "At month end, type the latest value as the closing balance in Wealth System. The difference is counted as gain or loss, not as a deposit.", id: "Di akhir bulan, ketik nilai terbarunya sebagai saldo akhir di Sistem Kekayaan. Selisihnya dihitung untung atau rugi, bukan setoran." },
         ],
