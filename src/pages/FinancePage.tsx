@@ -1130,6 +1130,7 @@ export default function FinancePage() {
         ? // bayar utang: pokok mengurangi utang; bunga + denda = pengeluaran "Biaya utang"
           makePayment({ id, ts, date, from: from!, to: to!, principal: pPrincipal, interest: pInterest, fee: pFee, planTx: form.planTx || undefined, category, note: base.note, extra: journal })
         : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || lending || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount,
+            ...(form.kind === "in" && editOrig?.yieldOf ? { yieldOf: editOrig.yieldOf } : {}),
             // unit reksadana tetap berlaku selama uang dan posnya tidak diubah; selain itu diisi ulang di Investasi
             ...(editOrig && editOrig.from === from && editOrig.to === to && editOrig.amount === amount ? { ...(editOrig.units !== undefined ? { units: editOrig.units } : {}), ...(editOrig.unitsIn !== undefined ? { unitsIn: editOrig.unitsIn } : {}) } : {}) };
     changeRows(() => setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]));
@@ -4097,7 +4098,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
             fund={{
               today: todayIso, books,
               opening: (pid) => opening({ balances, txs: all }, pid), matchedAfter: (pid, ym) => matchedAfter(balances, pid, ym),
-              manual: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "investment" && !p.fund).map((p) => ({ pid: p.pid, label: posLabel(p) || "—", name: p.name, sub: p.sub, category: p.category, amount: p.amount })),
+              manual: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "investment" && !p.fund).map((p) => ({ pid: p.pid, label: posLabel(p) || "—", name: p.name, sub: p.sub, category: p.category, amount: p.amount, matures: p.matures ?? "", rate: p.rate ?? 0 })),
               cash: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "current").map((p) => ({ pid: p.pid, name: p.name, label: posLabel(p), amount: p.amount })),
               apply: (fn) => {
                 // data terbaru, bukan dari render ini: NAB bisa datang beberapa detik setelah halaman dibuka

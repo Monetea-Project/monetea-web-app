@@ -23,7 +23,7 @@ export type FundProps = {
   /** pos kas untuk sumber / tujuan uang */
   cash: { pid: string; name: string; label: string; amount: number }[];
   /** pos investasi yang saldonya masih diketik (belum dihitung per satuan) */
-  manual: { pid: string; label: string; name: string; sub: string; category: string; amount: number }[];
+  manual: { pid: string; label: string; name: string; sub: string; category: string; amount: number; /** "" / 0 = tidak ada */ matures: string; rate: number }[];
   nameOf: (pid: string) => string;
   /** unit & modal yang diketik saat pos mulai dicatat (null = posnya mulai dari pembelian) */
   opening: (pid: string) => { ym: string; units: number; cost: number } | null;
@@ -34,7 +34,7 @@ export type FundProps = {
   money: (n: number) => string;
   dateLabel: (iso: string) => string;
 };
-export type FundAct = { on: "add"; link?: string } | { on: "buy" | "sell" | "match" | "nav" | "switch" | "opening"; pid: string } | { on: "confirm"; pid: string; tx: FinanceTx } | { on: "edit"; pid: string; tx: FinanceTx; units: number };
+export type FundAct = { on: "add"; link?: string } | { on: "buy" | "sell" | "match" | "nav" | "switch" | "opening"; pid: string } | { on: "income" | "redeem" | "terms"; pid: string } | { on: "confirm"; pid: string; tx: FinanceTx } | { on: "edit"; pid: string; tx: FinanceTx; units: number };
 type Txt = { en: string; id: string };
 
 const WORD: Record<HoldingKind, { unit: Txt; price: Txt }> = {
@@ -55,9 +55,10 @@ export function useFundText() {
   const units = new Intl.NumberFormat(loc, { maximumFractionDigits: 4 });
   return { word: (k: HoldingKind) => { const w = WORD[k]; return { unit: lang === "id" ? w.unit.id : w.unit.en, price: lang === "id" ? w.price.id : w.price.en }; }, L: (v: Txt) => (lang === "id" ? v.id : v.en), units: (n: number) => units.format(n) };
 }
-const newId = () => crypto.randomUUID().slice(0, 12);
-type FormError = FundError | "cashName" | "cashBalance" | "to" | "unitsIn";
-const ERR: Record<FormError, Txt> = {
+export const newId = () => crypto.randomUUID().slice(0, 12);
+export type FormError = FundError | "cashName" | "cashBalance" | "to" | "unitsIn" | "rate";
+export const ERR: Record<FormError, Txt> = {
+  rate: { en: "Fill in a number from 0 to 100.", id: "Isi angka 0 sampai 100." },
   to: { en: "Choose a different fund to switch into.", id: "Pilih produk tujuan yang berbeda." },
   unitsIn: { en: "Fill in a number more than 0, or leave it empty.", id: "Isi dengan angka lebih dari 0, atau kosongkan." },
   cashName: { en: "Fill in the account name.", id: "Isi nama rekeningnya." },
@@ -77,7 +78,7 @@ export function ShariaTag({ value }: { value: boolean | null | undefined }) {
   const { L } = useFundText();
   return <span className={value === true ? "font-medium text-olive" : "text-umber"}>{L(shariaText(value))}</span>;
 }
-const field = "w-full rounded-lg border border-fog bg-paper px-3 py-2 text-base text-ink";
+export const field = "w-full rounded-lg border border-fog bg-paper px-3 py-2 text-base text-ink";
 const nowUnits = (b: FundBook | undefined, today: string) => b?.months.find((m) => m.ym === today.slice(0, 7)) ?? b?.months.at(-1);
 
 /** Ambil harga terbaru semua pos yang harganya otomatis: NAB reksadana dan emas. */
@@ -116,9 +117,11 @@ export function useNavRefresh({ books, today, apply }: Pick<FundProps, "books" |
   return { state, run, checked };
 }
 
-export function FundBar({ books, today, dateLabel, money, nameOf, nav, onAct }: FundProps & { nav: ReturnType<typeof useNavRefresh>; onAct: (a: FundAct) => void }) {
+export function FundBar({ books, manual, today, dateLabel, money, nameOf, nav, onAct }: FundProps & { nav: ReturnType<typeof useNavRefresh>; onAct: (a: FundAct) => void }) {
   const { L } = useFundText();
   const waiting = [...books].flatMap(([pid, b]) => b.waiting.map((t) => ({ t, pid }))).sort((a, b) => a.t.date.localeCompare(b.t.date));
+  // jatuh tempo: yang sudah lewat, dan yang tinggal 30 hari
+  const ripe = manual.filter((m) => m.matures && m.amount > 0 && Date.parse(m.matures) - Date.parse(today) <= 30 * 86400_000).sort((a, b) => a.matures.localeCompare(b.matures));
   const dates = [...books.values()].filter((b) => kindOf(b.id) === "fund" && (nowUnits(b, today)?.units ?? 0) > 0).map((b) => nowUnits(b, today)?.navDate ?? "").filter(Boolean).sort();
   const auto = [...books.values()].some((b) => autoPriced(b.id));
   return (
@@ -137,6 +140,25 @@ export function FundBar({ books, today, dateLabel, money, nameOf, nav, onAct }: 
           <button type="button" className="btn btn-brass" onClick={() => onAct({ on: "add" })}>{L({ en: "Add to portfolio", id: "Tambah portofolio" })}</button>
         </div>
       </div>
+      {ripe.length > 0 && (
+        <section className="rounded-xl border border-fog px-4 py-3">
+          <h2 className="text-sm font-semibold">{L({ en: "Maturing", id: "Jatuh tempo" })}</h2>
+          <ul>
+            {ripe.map((m) => (
+              <li key={m.pid} className="flex flex-wrap items-center justify-between gap-3 border-t border-fog py-2 first:border-t-0">
+                <p className="min-w-0 text-sm">
+                  {m.label}
+                  <span className={`block text-xs tabular-nums ${m.matures < today ? "text-red-800" : "text-umber"}`}>{dateLabel(m.matures)} · {money(m.amount)}</span>
+                </p>
+                <div className="flex shrink-0 gap-2">
+                  <button type="button" className="btn" onClick={() => onAct({ on: "terms", pid: m.pid })}>{L({ en: "Extend", id: "Perpanjang" })}</button>
+                  <button type="button" className="btn" onClick={() => onAct({ on: "redeem", pid: m.pid })}>{L({ en: "Redeem", id: "Cairkan" })}</button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {waiting.length > 0 && (
         <section className="rounded-xl border border-fog px-4 py-3">
           <h2 className="text-sm font-semibold">{L({ en: "Waiting for units", id: "Menunggu unit" })}</h2>
@@ -161,7 +183,7 @@ export function FundBar({ books, today, dateLabel, money, nameOf, nav, onAct }: 
 }
 
 /** `error` = pesan galat kolom ini, menggantikan petunjuknya */
-function Field({ label, hint, warn, error, children }: { label: string; hint?: ReactNode; warn?: boolean; error?: string; children: ReactNode }) {
+export function Field({ label, hint, warn, error, children }: { label: string; hint?: ReactNode; warn?: boolean; error?: string; children: ReactNode }) {
   return (
     <label className="block">
       <span className="mb-1 block text-xs text-umber">{label}</span>
@@ -215,6 +237,9 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
   const [navText, setNavText] = useState("");
   const [priceBy, setPriceBy] = useState<"auto" | "own">(book?.id === GOLD_OWN ? "own" : "auto"); // harga emas
   const [gold, setGold] = useState<number | "fail" | null>(null);
+  const [matures, setMatures] = useState("");
+  const [rate, setRate] = useState("");
+  const rateNum = rate.trim() ? parseUnits(rate) : 0;
   const [err, setErr] = useState<FormError[]>([]);
   const [cashName, setCashName] = useState("");
   const [cashBalance, setCashBalance] = useState("");
@@ -307,6 +332,7 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
     if (switching && unitsIn.trim() && !(uIn > 0)) miss.push("unitsIn");
     if (askPrice && !(nav > 0) && !(adding && kind === "fund")) miss.push("price");
     if (askUnits && (units.trim() || !optionalUnits) && !(act.on === "match" ? u >= 0 : u > 0)) miss.push("units");
+    if (plain && !more && !(rateNum >= 0 && rateNum <= 100)) miss.push("rate");
     if (miss.length) return setErr(miss);
     const common = { id: newId(), ts, date, account: newCash ? cashName.trim() : cashPos?.name, amount: rp };
     const cashPid = newCash ? newId() : cash;
@@ -315,7 +341,7 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
     const created = newId();
     const r = p.apply((b0) => {
       const b: FundBooks = newCash ? { ...b0, balances: [...b0.balances, { id: cashPid, pid: cashPid, ym: date.slice(0, 7), kind: "asset", group: "current", name: cashName.trim(), sub: "", category: "", amount: parseRupiah(cashBalance) }] } : b0;
-      if (plain) return addPlain(b, { ...common, ...(own ? { date: p.today } : {}), pid: target || undefined, newPid: created, name, sub, category, from: own ? undefined : cashPid, note: buyNote });
+      if (plain) return addPlain(b, { ...common, ...(own ? { date: p.today } : {}), pid: target || undefined, newPid: created, name, sub, category, from: own ? undefined : cashPid, note: buyNote, matures, rate: rateNum });
       if (adding) return own
         ? holdFund(b, { pid: target || undefined, newPid: created, product: prod!, ym: p.today.slice(0, 7), units: u, cost: rp })
         : buyFund(b, { ...common, pid: target || undefined, newPid: created, product: prod!, from: cashPid, units: units.trim() ? u : undefined, note: buyNote });
@@ -382,6 +408,7 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
     [w.price, plain ? null : refNav ? uf(refNav) : "—"],
     [L({ en: "Capital", id: "Modal" }), rp > 0 ? p.money(rp) : "—"],
     [L({ en: "Value now", id: "Nilai sekarang" }), value > 0 ? p.money(value) : "—"],
+    [L({ en: "Matures on", id: "Jatuh tempo" }), plain && !more && matures ? p.dateLabel(matures) : null],
     [L({ en: "Gain / loss", id: "Untung / rugi" }), gain === null ? null : <span className={gain < 0 ? "text-red-800" : gain > 0 ? "text-olive" : ""}>{gain > 0 ? "+" : gain < 0 ? "−" : ""}{p.money(Math.abs(gain))}</span>],
     [L({ en: "{c} afterwards", id: "{c} setelahnya" }).replace("{c}", newCash ? cashName.trim() || L({ en: "Cash", id: "Kas" }) : cashPos?.name ?? ""), askCash && (newCash ? cashBalance.trim() : cashPos) && rp > 0 ? <span className={cashAfter < 0 ? "text-red-800" : ""}>{cashAfter < 0 ? "−" : ""}{p.money(Math.abs(cashAfter))}</span> : null],
   ];
@@ -491,6 +518,12 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
       {act.on === "edit" && moved && <p className="text-xs">{L({ en: "The amount applies to both funds in this switch. Units are edited per fund.", id: "Nominalnya berlaku untuk kedua produk dalam pemindahan ini. Unitnya diubah per produk." })}</p>}
       {later && <p className="text-xs">{L({ en: "Units were matched on {m}, so this edit changes the months before it, not the units and capital after it.", id: "Unitnya sudah dicocokkan pada {m}, jadi ubahan ini berlaku untuk bulan sebelumnya. Unit sesudahnya tetap mengikuti angka cocokan." }).replace("{m}", p.dateLabel(`${later}-01`).replace(/^1\s/, ""))}</p>}
       {(act.on === "sell" || switching) && now && now.units > 0 && <button type="button" className="text-btn" onClick={() => setUnits(String(now.units).replace(".", ","))}>{(switching ? L({ en: "Switch all, {u} {w}", id: "Pindahkan semua, {u} {w}" }) : L({ en: "Sell all, {u} {w}", id: "Jual semua, {u} {w}" })).replace("{u}", uf(now.units)).replace("{w}", w.unit)}</button>}
+      {plain && !more && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={L({ en: "Matures on (optional)", id: "Jatuh tempo (opsional)" })}><DateField className={field} value={matures} onChange={(e) => setMatures(e.target.value)} aria-label={L({ en: "Matures on", id: "Jatuh tempo" })} /></Field>
+          <Field label={L({ en: "Return per year, % (optional)", id: "Imbal hasil per tahun, % (opsional)" })} error={say("rate")} hint={rateNum > 0 && rp > 0 ? L({ en: "About {x} a year before tax.", id: "Kira-kira {x} setahun sebelum pajak." }).replace("{x}", p.money(Math.round((rp * rateNum) / 100))) : undefined}><input className={field} inputMode="decimal" autoComplete="off" placeholder="6,25" value={rate} onChange={(e) => setRate(e.target.value)} /></Field>
+        </div>
+      )}
       {price}
       {act.on === "match" && units.trim() && u >= 0 && (
         <p className="text-sm">

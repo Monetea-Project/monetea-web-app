@@ -224,7 +224,7 @@ export function setPrice(b: FundBooks, p: { pid: string; id?: string; nav: numbe
  * ASET LAIN (deposito, sukuk, …): hanya saldo rupiah, tanpa satuan. Dengan `from` = dibayar dari kas (transfer); tanpa `from` =
  * sudah dipunya, dicatat langsung sebagai saldo. `pid` = setoran tambahan ke pos yang sudah ada.
  */
-export function addPlain(b: FundBooks, p: { id: string; ts: string; pid?: string; newPid: string; name: string; sub: string; category: string; date: string; from?: string; account?: string; amount: number; note: string }): FundResult {
+export function addPlain(b: FundBooks, p: { id: string; ts: string; pid?: string; newPid: string; name: string; sub: string; category: string; date: string; from?: string; account?: string; amount: number; note: string; matures?: string; rate?: number }): FundResult {
   if (!dayOk(p.date)) return { error: "date" };
   if (!(p.amount > 0)) return { error: "amount" };
   if (p.pid && !p.from) return { error: "cash" };
@@ -236,10 +236,45 @@ export function addPlain(b: FundBooks, p: { id: string; ts: string; pid?: string
     if (rows[0].ym > ym) return { error: "date" };
   } else {
     if (!p.name.trim()) return { error: "product" };
-    balances = [...balances, { id: pid, pid, ym, kind: "asset", group: "investment", name: p.name.trim().slice(0, 80), sub: p.sub.trim().slice(0, 80), category: p.category.trim().slice(0, 80), amount: p.from ? 0 : amount }];
+    balances = [...balances, { id: pid, pid, ym, kind: "asset", group: "investment", name: p.name.trim().slice(0, 80), sub: p.sub.trim().slice(0, 80), category: p.category.trim().slice(0, 80), amount: p.from ? 0 : amount, ...(p.matures ? { matures: p.matures } : {}), ...(p.rate ? { rate: p.rate } : {}) }];
   }
   if (!p.from) return { ...b, balances };
   return { balances, txs: [...b.txs, { id: p.id, ts: p.ts, date: p.date, type: "transfer", from: p.from, to: pid, category: "Transfer", amount, note: p.note, qty: 1, ...(p.account ? { account: p.account } : {}) }] };
+}
+
+/** HASIL DITERIMA: dividen, kupon, bagi hasil. Pemasukan ke kas yang tetap terhubung ke pos asalnya; nilai dan modal pos tidak berubah. */
+export function addYield(b: FundBooks, p: { id: string; ts: string; pid: string; date: string; to: string; account?: string; amount: number; category: string; note: string }): FundResult {
+  if (!dayOk(p.date)) return { error: "date" };
+  if (!p.to) return { error: "cash" };
+  if (!(p.amount > 0)) return { error: "amount" };
+  const rows = rowsOf(b.balances, p.pid);
+  if (!rows.length) return { error: "gone" };
+  if (rows[0].ym > p.date.slice(0, 7)) return { error: "date" };
+  return { ...b, txs: [...b.txs, { id: p.id, ts: p.ts, date: p.date, type: "in", to: p.to, category: p.category, amount: Math.round(p.amount), note: p.note, qty: 1, yieldOf: p.pid, ...(p.account ? { account: p.account } : {}) }] };
+}
+
+/** CAIRKAN aset bersaldo: pokok kembali ke kas (transfer) dan, bila ada, hasilnya (pemasukan). `all` = habis, jatuh temponya dihapus. */
+export function redeemPlain(b: FundBooks, p: { id: string; yieldId: string; ts: string; pid: string; date: string; to: string; account?: string; amount: number; gain: number; all: boolean; category: string; note: string; gainNote: string }): FundResult {
+  if (!dayOk(p.date)) return { error: "date" };
+  if (!p.to) return { error: "cash" };
+  if (!(p.amount > 0)) return { error: "amount" };
+  const ym = p.date.slice(0, 7), rows = rowsOf(b.balances, p.pid);
+  if (!rows.length || rows.some((r) => r.fund || (r.removed && r.ym <= ym))) return { error: "gone" };
+  if (rows[0].ym > ym) return { error: "date" };
+  const next: FundBooks = {
+    balances: p.all && rows.some((r) => r.matures) ? put(b.balances, p.pid, ym, { matures: "" }) : b.balances,
+    txs: [...b.txs, { id: p.id, ts: p.ts, date: p.date, type: "transfer", from: p.pid, to: p.to, category: "Transfer", amount: Math.round(p.amount), note: p.note, qty: 1, ...(p.account ? { account: p.account } : {}) }],
+  };
+  return p.gain > 0 ? addYield(next, { ...p, id: p.yieldId, amount: p.gain, note: p.gainNote }) : next;
+}
+
+/** JATUH TEMPO & IMBAL HASIL, juga untuk memperpanjang. Berlaku mulai bulan `ym`. */
+export function setTerms(b: FundBooks, p: { pid: string; ym: string; matures: string; rate: number }): FundResult {
+  if (p.matures && !dayOk(p.matures)) return { error: "date" };
+  if (!(p.rate >= 0 && p.rate <= 100)) return { error: "units" };
+  const rows = rowsOf(b.balances, p.pid);
+  if (!rows.length || rows[0].ym > p.ym || rows.some((r) => r.removed && r.ym <= p.ym)) return { error: "gone" };
+  return { ...b, balances: put(b.balances, p.pid, p.ym, { matures: p.matures, rate: p.rate }) };
 }
 
 /** Isi unit untuk pembelian (atau penjualan) yang masih diproses. */
@@ -323,23 +358,25 @@ export function matchUnits(b: FundBooks, pid: string, ym: string, units: number)
 
 // ── PENGAMAN VERSI LAMA: Monetea sebelum fitur ini membuang kolom unit saat menyimpan (validasi lama tidak mengenalnya).
 // Tiap perangkat menyimpan salinan kolomnya; bila data dibuka lagi dan SEMUA kolom unit hilang, kolom itu dikembalikan.
-const ROW_KEYS = ["fund", "sharia", "units", "cost", "nav", "navDate"] as const;
-export type FundBackup = { rows: Record<string, Partial<BalanceItem>>; txs: Record<string, { units?: number; unitsIn?: number; amount: number; from?: string; to?: string }> };
+const ROW_KEYS = ["fund", "sharia", "units", "cost", "nav", "navDate", "matures", "rate"] as const;
+const TX_KEYS = ["units", "unitsIn", "yieldOf"] as const;
+const has = <T extends object>(o: T, keys: readonly (keyof T)[]) => keys.some((k) => o[k] !== undefined);
+const only = <T extends object>(o: T, keys: readonly (keyof T)[]) => Object.fromEntries(keys.filter((k) => o[k] !== undefined).map((k) => [k, o[k]])) as Partial<T>;
+export type FundBackup = { rows: Record<string, Partial<BalanceItem>>; txs: Record<string, { units?: number; unitsIn?: number; yieldOf?: string; amount: number; from?: string; to?: string }> };
 export function fundBackup(b: FundBooks): FundBackup | null {
-  if (!b.balances.some((r) => r.fund)) return null;
-  const pids = new Set(fundPids(b.balances));
+  if (!b.balances.some((r) => has(r, ROW_KEYS)) && !b.txs.some((t) => has(t, TX_KEYS))) return null;
   const rows: FundBackup["rows"] = {};
-  for (const r of b.balances) if (pids.has(r.pid) && ROW_KEYS.some((k) => r[k] !== undefined)) rows[r.id] = Object.fromEntries(ROW_KEYS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
+  for (const r of b.balances) if (has(r, ROW_KEYS)) rows[r.id] = only(r, ROW_KEYS);
   const txs: FundBackup["txs"] = {};
-  for (const t of b.txs) if (t.units !== undefined || t.unitsIn !== undefined) txs[t.id] = { ...(t.units === undefined ? {} : { units: t.units }), ...(t.unitsIn === undefined ? {} : { unitsIn: t.unitsIn }), amount: t.amount, from: t.from, to: t.to };
+  for (const t of b.txs) if (has(t, TX_KEYS)) txs[t.id] = { ...only(t, TX_KEYS), amount: t.amount, from: t.from, to: t.to };
   return { rows, txs };
 }
 export function restoreFunds(b: FundBooks, k: FundBackup | null): FundBooks {
-  if (!k?.rows || !k.txs || b.balances.some((r) => r.fund) || b.txs.some((t) => t.units !== undefined || t.unitsIn !== undefined)) return b;
-  if (!b.balances.some((r) => k.rows[r.id]?.fund)) return b;
+  if (!k?.rows || !k.txs || b.balances.some((r) => has(r, ROW_KEYS)) || b.txs.some((t) => has(t, TX_KEYS))) return b;
+  if (!b.balances.some((r) => k.rows[r.id]) && !b.txs.some((t) => k.txs[t.id])) return b;
   return {
     balances: b.balances.map((r) => (k.rows[r.id] ? { ...r, ...k.rows[r.id] } : r)),
-    txs: b.txs.map((t) => { const u = k.txs[t.id]; return u && u.amount === t.amount && u.from === t.from && u.to === t.to ? { ...t, ...(u.units === undefined ? {} : { units: u.units }), ...(u.unitsIn === undefined ? {} : { unitsIn: u.unitsIn }) } : t; }),
+    txs: b.txs.map((t) => { const u = k.txs[t.id]; return u && u.amount === t.amount && u.from === t.from && u.to === t.to ? { ...t, ...only(u, TX_KEYS) } : t; }),
   };
 }
 

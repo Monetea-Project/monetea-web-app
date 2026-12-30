@@ -35,6 +35,8 @@ export type FinanceTx = {
   units?: number;
   /** PINDAH PRODUK (kedua sisi dihitung per satuan): `units` = yang KELUAR dari pos asal, `unitsIn` = yang MASUK ke pos tujuan. */
   unitsIn?: number;
+  /** HASIL INVESTASI (dividen, kupon, bagi hasil): pid pos investasi yang memberi pemasukan ini. */
+  yieldOf?: string;
   /** BAYAR UTANG: id transaksi pembelian yang dicicil (untuk "cicilan ke-x" & jatuh tempo berikutnya). */
   planTx?: string;
 };
@@ -256,6 +258,9 @@ export type BalanceItem = {
   cost?: number;
   nav?: number;
   navDate?: string;
+  /** DEPOSITO, SUKUK: tanggal jatuh tempo ("" = dihapus) dan imbal hasil persen per tahun (0 = dihapus) */
+  matures?: string;
+  rate?: number;
   removed?: boolean;
 };
 
@@ -281,6 +286,8 @@ export type Position = {
   due?: string;
   /** pos reksadana: saldonya dihitung dari unit × NAB, jangan diketik */
   fund?: string;
+  matures?: string;
+  rate?: number;
   total: number;
   paid: number;
   totalFlow: number;
@@ -346,7 +353,7 @@ export const usableOf = (p: { amount: number; locked?: number }) => Math.max(0, 
 const remaining = (total: number, paid: number) => Math.max(0, total - paid);
 
 type Work = Omit<Position, "opening" | "flow" | "adjust" | "totalFlow" | "paidFlow" | "group"> & { group?: BalanceGroup };
-const META = ["group", "name", "sub", "category", "purchase", "current", "locked", "installment", "due", "fund"] as const;
+const META = ["group", "name", "sub", "category", "purchase", "current", "locked", "installment", "due", "fund", "matures", "rate"] as const;
 
 /**
  * Posisi akhir tiap bulan dari `fromYm` s.d. `toYm` ("YYYY-MM"), dihitung berantai mulai bulan catatan pertama.

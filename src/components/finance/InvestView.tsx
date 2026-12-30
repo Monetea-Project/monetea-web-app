@@ -10,6 +10,7 @@ import { useLang } from "@/components/i18n/lang-context";
 import { seriesColor } from "@/components/finance/DebtOverview";
 import { InvestChart, lastOf, RangePicker, type Range } from "@/components/finance/InvestChart";
 import { FundBar, FundSheet, ShariaTag, useFundText, useNavRefresh, type FundAct, type FundProps } from "@/components/finance/FundDesk";
+import { isYieldAct, useDueText, YieldSheet } from "@/components/finance/YieldSheet";
 import { Notes } from "@/components/finance/InfoNote";
 import { MarketWatch } from "@/components/finance/MarketWatch";
 import { GOLD_AUTO, autoPriced, kindOf } from "@/lib/finance-fund";
@@ -101,7 +102,8 @@ export function InvestView(p: Props) {
           </>
         )}
       </div>
-      {act && <FundSheet {...desk} act={act} onClose={() => setAct(null)} />}
+      {act && isYieldAct(act) && <YieldSheet {...desk} act={act} onClose={() => setAct(null)} />}
+      {act && !isYieldAct(act) && <FundSheet {...desk} act={act} onClose={() => setAct(null)} />}
     </section>
   );
 }
@@ -135,10 +137,16 @@ function Overview({ report: r, money, monthLabel, dateLabel, posName, onAll }: P
   const start = now.value - now.monthGain - flow; // nilai awal bulan
   const share = sel ? sel.share : r.ofNetWorth;
 
+  // total hasil = yang belum dicairkan + untung/rugi penjualan + dividen, kupon, bagi hasil
+  const income = now.income, realized = sel ? sel.fund?.now.realized ?? 0 : r.realized, all = now.gain + income + realized;
+  const parts = [
+    income ? `${L({ en: "received", id: "diterima" })} ${signed(income)}` : "", realized ? `${L({ en: "from sales", id: "dari penjualan" })} ${signed(realized)}` : "",
+  ].filter(Boolean).join(" · ");
+  const month = now.monthGain + now.monthIncome;
   const stats: { label: Txt; value: string; cls?: string; note?: string }[] = [
     { label: { en: "Capital invested", id: "Modal disetor" }, value: money(now.capital) },
-    { label: { en: "Total return", id: "Total hasil" }, value: signed(now.gain), cls: tone(now.gain), note: now.gain && now.gainPct != null ? pctFmt.format(now.gainPct) : undefined },
-    { label: { en: "Return this month", id: "Hasil bulan ini" }, value: signed(now.monthGain), cls: tone(now.monthGain), note: now.monthGain && start > 0 ? pctFmt.format(now.monthGain / start) : undefined },
+    { label: { en: "Total return", id: "Total hasil" }, value: signed(all), cls: tone(all), note: parts || (now.gain && now.gainPct != null ? pctFmt.format(now.gainPct) : undefined) },
+    { label: { en: "Return this month", id: "Hasil bulan ini" }, value: signed(month), cls: tone(month), note: month && start > 0 ? pctFmt.format(month / start) : undefined },
     {
       label: { en: "Net deposits this month", id: "Setoran bersih bulan ini" }, value: signed(flow),
       note: !sel && r.deposit && r.withdraw ? L({ en: "in {a} · out {b}", id: "setor {a} · cair {b}" }).replace("{a}", money(r.deposit)).replace("{b}", money(r.withdraw)) : undefined,
@@ -329,7 +337,7 @@ function Performance({ points, money, monthLabel }: { points: InvestPoint[]; mon
       <p className="border-t border-fog pt-3 text-xs text-umber">
         {year.some((x) => x.gain)
           ? L({ en: "Average return {x} a month, up in {a} of the last {b} months", id: "Rata-rata hasil {x} per bulan, untung di {a} dari {b} bulan terakhir" }).replace("{x}", signed(avg)).replace("{a}", String(won)).replace("{b}", String(year.length))
-          : L({ en: "No return recorded in the last {b} months", id: "Belum ada hasil yang tercatat dalam {b} bulan terakhir" }).replace("{b}", String(year.length))}
+          : L({ en: "No change in value recorded in the last {b} months", id: "Belum ada perubahan nilai yang tercatat dalam {b} bulan terakhir" }).replace("{b}", String(year.length))}
       </p>
     </section>
   );
@@ -499,6 +507,7 @@ function Holdings({ report: r, fund, money, monthLabel, dateLabel, posName, onOp
                         <p className="pl-4 text-xs text-umber">
                           <span className="md:hidden">{x.category && `${x.category} · `}{shareFmt.format(x.share)} · </span>
                           {L({ en: "since {m}", id: "sejak {m}" }).replace("{m}", monthLabel(x.since))}
+                          {x.matures && x.value > 0 && <> · <span className={x.matures < fund.today ? "text-red-800" : ""}>{L({ en: "matures {d}", id: "jatuh tempo {d}" }).replace("{d}", dateLabel(x.matures))}</span></>}
                           {x.fund && <> · <span className="tabular-nums">{units(x.fund.now.units)} {word(kindOf(x.fund.id)).unit}</span>{kindOf(x.fund.id) === "fund" && <> · <ShariaTag value={x.fund.sharia} /></>}</>}
                         </p>
                       </div>
@@ -526,7 +535,7 @@ function Holdings({ report: r, fund, money, monthLabel, dateLabel, posName, onOp
                 {isOpen && (
                   <tr data-child className="max-md:block">
                     <td colSpan={7} className="p-0 max-md:block max-md:border-0">
-                      <HoldingDetail opening={fund.opening} x={x} r={r} money={money} monthLabel={monthLabel} dateLabel={dateLabel} posName={posName} onOpenWealth={onOpenWealth} onAct={onAct} onClose={() => setOpen(null)} />
+                      <HoldingDetail today={fund.today} opening={fund.opening} x={x} r={r} money={money} monthLabel={monthLabel} dateLabel={dateLabel} posName={posName} onOpenWealth={onOpenWealth} onAct={onAct} onClose={() => setOpen(null)} />
                     </td>
                   </tr>
                 )}
@@ -556,7 +565,7 @@ function Holdings({ report: r, fund, money, monthLabel, dateLabel, posName, onOp
 }
 
 /** Rincian satu pos (baris tabel dibuka): riwayat per bulan + setoran/pencairan dari transaksi. */
-function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, opening, onOpenWealth, onClose, onAct }: WithAct & { opening: FundProps["opening"]; x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
+function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, today, opening, onOpenWealth, onClose, onAct }: WithAct & { today: string; opening: FundProps["opening"]; x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
   const { L, pctFmt } = useL();
   const { units, word } = useFundText();
   const f = x.fund;
@@ -569,6 +578,8 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, opening, o
   const every = [...own, ...r.moves.filter((m) => m.pid === x.pid && !mine.has(m.id))].sort((a, b) => b.date.localeCompare(a.date));
   const moves = every.slice(0, 12);
   const first = f ? opening(x.pid) : null;
+  const due = useDueText();
+  const yields = r.yields.filter((y) => y.pid === x.pid).slice(0, 12);
   const deposits = every.reduce((s, m) => s + (m.dir === "in" ? m.amount : -m.amount), 0);
   const full = x.history.slice(f?.start === x.since && !f.startUnits ? 0 : 1); // bulan pertama reksadana baru sudah punya hasil
   const best = full.reduce<InvestPoint | null>((b, h) => (!b || h.gain > b.gain ? h : b), null);
@@ -699,6 +710,25 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, opening, o
         </dl>
       )}
 
+      {!f && (x.matures || x.rate > 0 || x.income > 0) && (
+        <dl className="mt-4 grid grid-cols-2 gap-x-6 gap-y-3 border-y border-fog py-3 text-sm tabular-nums lg:grid-cols-4">
+          {([
+            [{ en: "Matures on", id: "Jatuh tempo" }, x.matures ? <>{dateLabel(x.matures)}<span className={`block text-xs font-normal ${x.matures < today ? "text-red-800" : "text-umber"}`}>{due(x.matures, today)}</span></> : "—"],
+            [{ en: "Return per year", id: "Imbal hasil per tahun" }, x.rate ? `${units(x.rate)}%` : "—"],
+            [{ en: "Estimated per year, before tax", id: "Perkiraan setahun, sebelum pajak" }, x.rate ? money(Math.round((x.value * x.rate) / 100)) : "—"],
+            [{ en: "Returns received", id: "Hasil diterima" }, <span className={tone(x.income)}>{signed(x.income)}</span>],
+          ] as [Txt, ReactNode][]).map(([k, v]) => <div key={k.en}><dt className="text-xs text-umber">{L(k)}</dt><dd className="mt-0.5 font-semibold">{v}</dd></div>)}
+        </dl>
+      )}
+      {yields.length > 0 && (
+        <div className="mt-4">
+          <p className={title}>{L({ en: "Returns received", id: "Hasil diterima" })}</p>
+          <ul>
+            {yields.map((y) => <Line key={y.id} a={y.note} b={`${dateLabel(y.date)}${y.to ? ` · ${L({ en: "to {x}", id: "ke {x}" }).replace("{x}", posName(y.to))}` : ""}`} c={<span className="text-olive">+{money(y.amount)}</span>} />)}
+          </ul>
+        </div>
+      )}
+
       <div className="mt-4 flex flex-wrap justify-end gap-2">
         <button type="button" onClick={onClose} className="btn">
           {L({ en: "Close", id: "Tutup" })}
@@ -706,6 +736,7 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, opening, o
         {f ? (
           <>
             {(kind === "gold" || !autoPriced(f.id)) && <button type="button" onClick={() => onAct({ on: "nav", pid: x.pid })} className="btn">{f.id === GOLD_AUTO ? L({ en: "Set price", id: "Atur harga" }) : L({ en: "Enter price", id: "Isi harga" })}</button>}
+            {kind !== "gold" && <button type="button" onClick={() => onAct({ on: "income", pid: x.pid })} className="btn">{L({ en: "Record dividend", id: "Catat dividen" })}</button>}
             <button type="button" onClick={() => onAct({ on: "match", pid: x.pid })} className="btn">{L({ en: "Match {u}", id: "Cocokkan {u}" }).replace("{u}", w.unit)}</button>
             {kind === "fund" && <button type="button" onClick={() => onAct({ on: "switch", pid: x.pid })} disabled={!f.now.units} className="btn">{L({ en: "Switch fund", id: "Pindah produk" })}</button>}
             <button type="button" onClick={() => onAct({ on: "sell", pid: x.pid })} disabled={!f.now.units} className="btn">{L({ en: "Sell", id: "Jual" })}</button>
@@ -714,6 +745,9 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, opening, o
         ) : (
           <>
             <button type="button" onClick={() => onAct({ on: "add", link: x.pid })} className="btn">{L({ en: "Complete the details", id: "Lengkapi detail" })}</button>
+            <button type="button" onClick={() => onAct({ on: "terms", pid: x.pid })} className="btn">{L({ en: "Maturity", id: "Jatuh tempo" })}</button>
+            <button type="button" onClick={() => onAct({ on: "redeem", pid: x.pid })} disabled={x.value <= 0} className="btn">{L({ en: "Redeem", id: "Cairkan" })}</button>
+            <button type="button" onClick={() => onAct({ on: "income", pid: x.pid })} className="btn">{L({ en: "Record a return", id: "Catat hasil" })}</button>
             <button type="button" onClick={onOpenWealth} className="btn btn-brass">
               {L({ en: "Update balance in Wealth", id: "Perbarui saldo di Sistem Kekayaan" })}
             </button>
@@ -773,6 +807,13 @@ function HoldingsChart({ r, money, monthLabel, focus, setFocus, hidden, toggleHi
 }
 
 const HOW: { t: Txt; d: Txt }[] = [
+  {
+    t: { en: "Dividends, coupons, and profit share", id: "Dividen, kupon, dan bagi hasil" },
+    d: {
+      en: "Recorded as income to your cash account and counted in total return. They do not change the holding's value or capital, so the gain or loss column stays value minus capital. Record the amount after tax.",
+      id: "Dicatat sebagai pemasukan ke kas dan dihitung di total hasil. Nilai dan modal posnya tidak berubah, jadi kolom untung/rugi tetap nilai dikurangi modal. Catat jumlah yang sudah dipotong pajak.",
+    },
+  },
   {
     t: { en: "Gold and shares", id: "Emas dan saham" },
     d: {

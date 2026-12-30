@@ -43,12 +43,12 @@ export function greet(o: { hour: number; name: string; lang: GreetLang; data: Gr
   let rest: string | undefined;
   if (hour === 12) {
     rest = id
-      ? "Udah jam makan siang nih — jangan lupa makan dan rehat sebentar ya. Angka-angkanya nggak bakal kabur kok."
-      : "It's lunchtime — grab something to eat and take a short break. The numbers will still be here.";
+      ? "Udah jam makan siang nih. Jangan lupa makan dan rehat sebentar ya. Angka-angkanya nggak bakal kabur kok."
+      : "It's lunchtime. Grab something to eat and take a short break. The numbers will still be here.";
   } else if (hour >= 22 || hour < 4) {
     rest = id
-      ? "Udah larut banget nih. Jangan begadang ya — catatan keuangannya bisa dilanjut besok pagi dengan kepala yang lebih segar."
-      : "It's getting really late. Don't stay up too long — your records can wait until tomorrow morning.";
+      ? "Udah larut banget nih. Jangan begadang ya, catatan keuangannya bisa dilanjut besok pagi dengan kepala yang lebih segar."
+      : "It's getting really late. Don't stay up too long, your records can wait until tomorrow morning.";
   }
 
   if (!d) {
@@ -61,7 +61,10 @@ export function greet(o: { hour: number; name: string; lang: GreetLang; data: Gr
 
   // GAMBARAN UMUM bulan berjalan — sengaja tidak per item (tagihan/kategori ada di panel "Saran untukmu")
   const net = d.income - d.expense;
-  const sisaHari = id ? (d.daysLeft > 0 ? `${d.daysLeft} hari lagi` : "hari ini") : d.daysLeft > 0 ? `${d.daysLeft} more day${d.daysLeft === 1 ? "" : "s"}` : "today";
+  // daysLeft sudah termasuk hari ini
+  const sisaHari = d.daysLeft > 1
+    ? (id ? `Bulan ini tinggal ${d.daysLeft} hari, termasuk hari ini.` : `${d.daysLeft} days left this month, including today.`)
+    : (id ? "Hari ini hari terakhir bulan ini." : "Today is the last day of the month.");
 
   // belum ada catatan
   if (d.income === 0 && d.expense === 0) {
@@ -92,11 +95,11 @@ export function greet(o: { hour: number; name: string; lang: GreetLang; data: Gr
     return {
       hello, rest, tone: "bad",
       status: id
-        ? `Keuanganmu bulan ini lagi kurang — pengeluaran ${money(-net)} lebih besar dari pemasukan.`
-        : `Money's a bit tight this month — you've spent ${money(-net)} more than you've earned.`,
+        ? `Keuanganmu bulan ini lagi kurang. Pengeluaran ${money(-net)} lebih besar dari pemasukan.`
+        : `Money's a bit tight this month. You've spent ${money(-net)} more than you've earned.`,
       tip: id
-        ? `Bulan ini masih ${sisaHari}. Fokus ke kebutuhan pokok dulu dan tunda belanja yang bisa ditunda, biar bulan depan bisa mulai lebih lega.`
-        : `There's ${sisaHari} to go. Stick to the essentials and put off what can wait, so next month starts on a better footing.`,
+        ? `${sisaHari} Fokus ke kebutuhan pokok dulu dan tunda belanja yang bisa ditunda, biar bulan depan bisa mulai lebih lega.`
+        : `${sisaHari} Stick to the essentials and put off what can wait, so next month starts on a better footing.`,
     };
   }
 
@@ -104,7 +107,7 @@ export function greet(o: { hour: number; name: string; lang: GreetLang; data: Gr
   if (net === 0) {
     return {
       hello, rest, tone: "calm",
-      status: id ? "Keuanganmu bulan ini pas-pasan — pemasukan dan pengeluaran sama persis." : "You're breaking exactly even this month.",
+      status: id ? "Keuanganmu bulan ini pas-pasan, pemasukan dan pengeluaran sama persis." : "You're breaking exactly even this month.",
       tip: id ? "Coba sisihkan sedikit di awal bulan depan sebelum belanja, biar ada yang bisa ditabung." : "Try setting a little aside at the start of next month before spending, so something gets saved.",
     };
   }
@@ -115,8 +118,8 @@ export function greet(o: { hour: number; name: string; lang: GreetLang; data: Gr
     return {
       hello, rest, tone: "good",
       status: id
-        ? `Keuanganmu bulan ini lagi bagus — pemasukan masih jauh di atas pengeluaran, sisanya ${money(net)}.`
-        : `Your finances are looking good this month — income is well above spending, with ${money(net)} left over.`,
+        ? `Keuanganmu bulan ini lagi bagus. Pemasukan masih jauh di atas pengeluaran, selisihnya ${money(net)}.`
+        : `Your finances are looking good this month. Income is well above spending, with ${money(net)} left over.`,
       tip: id
         ? "Mumpung lagi longgar, langsung sisihkan sebagian sisanya ke tabungan atau tujuan keuanganmu sebelum kepakai yang lain."
         : "While things are comfortable, move part of what's left into savings or your goals before it gets spent.",
@@ -125,10 +128,10 @@ export function greet(o: { hour: number; name: string; lang: GreetLang; data: Gr
   return {
     hello, rest, tone: "warn",
     status: id
-      ? `Keuanganmu bulan ini masih aman, tapi tipis — sisanya ${money(net)} dari pemasukan.`
-      : `You're still in the green this month, but only just — ${money(net)} left over.`,
+      ? `Keuanganmu bulan ini masih aman, tapi tipis. Pemasukan cuma ${money(net)} lebih besar dari pengeluaran.`
+      : `You're still in the green this month, but only just. You've earned ${money(net)} more than you've spent.`,
     tip: id
-      ? `Bulan ini masih ${sisaHari}. Tahan dulu belanja yang nggak penting, biar sisanya nggak habis sebelum akhir bulan.`
-      : `There's ${sisaHari} to go. Hold off on non-essentials so what's left lasts to the end of the month.`,
+      ? `${sisaHari} Tahan dulu belanja yang nggak penting, biar nggak jadi minus.`
+      : `${sisaHari} Hold off on non-essentials so you don't end up in the red.`,
   };
 }

@@ -39,6 +39,12 @@ export type InvestRow = {
   since: string;
   /** riwayat bulanan s.d. bulan aktif (urut naik) */
   history: InvestPoint[];
+  /** dividen, kupon, bagi hasil yang sudah diterima s.d. bulan aktif */
+  income: number;
+  monthIncome: number;
+  /** jatuh tempo "YYYY-MM-DD" ("" = tidak ada) & imbal hasil persen per tahun (0 = tidak ada) */
+  matures: string;
+  rate: number;
   /** hanya pos reksadana: buku unit + keadaan akhir bulan aktif */
   fund?: FundBook & { now: FundMonth };
 };
@@ -48,7 +54,15 @@ export type InvestSlice = { category: string; value: number; share: number; coun
 /** Setoran / pencairan dari transaksi yang memilih pos investasi di Dari/Ke. */
 export type InvestMove = { id: string; date: string; pid: string; dir: "in" | "out"; amount: number; other?: string; note: string };
 
+/** Satu pemasukan dari pos investasi (transaksi masuk dengan `yieldOf`). */
+export type InvestYield = { id: string; date: string; pid: string; amount: number; to?: string; note: string };
+
 export type InvestReport = {
+  /** hasil yang sudah jadi uang, termasuk dari pos yang sudah ditutup: diterima (dividen dll.) dan untung/rugi penjualan */
+  income: number;
+  monthIncome: number;
+  realized: number;
+  yields: InvestYield[];
   rows: InvestRow[];
   value: number;
   capital: number;
@@ -96,6 +110,9 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
     if (total.length || t.value || t.capital) total.push(t);
   }
 
+  const yields: InvestYield[] = txs.filter((t) => t.type === "in" && t.yieldOf && cap.has(t.yieldOf) && t.date <= `${month}-31`).map((t) => ({ id: t.id, date: t.date, pid: t.yieldOf!, amount: t.amount, to: t.to, note: t.note || t.category })).sort((a, b) => b.date.localeCompare(a.date));
+  const got = (pid?: string, ym = "") => yields.reduce((s, y) => s + ((!pid || y.pid === pid) && y.date.startsWith(ym) ? y.amount : 0), 0);
+
   const pos = series.get(month) ?? [];
   const inv = pos.filter(isInvest);
   const value = inv.reduce((s, p) => s + p.amount, 0);
@@ -115,6 +132,7 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
         monthGain: last?.ym === month ? last.gain : 0,
         since: since.get(p.pid) ?? month,
         history: h,
+        income: got(p.pid), monthIncome: got(p.pid, month), matures: p.matures ?? "", rate: p.rate ?? 0,
         ...(book && fm ? { fund: { ...book, now: fm } } : {}),
       };
     })
@@ -153,6 +171,8 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
   return {
     rows, value, capital,
     gain: value - capital,
+    income: got(), monthIncome: got(undefined, month), yields,
+    realized: [...funds.values()].reduce((s, b) => s + (b.months.findLast((m) => m.ym <= month)?.realized ?? 0), 0),
     gainPct: pct(value - capital, capital),
     deposit: rawIn - inside,
     withdraw: rawOut - inside,

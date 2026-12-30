@@ -73,6 +73,7 @@ export function cleanFinance(raw: unknown) {
       ...cleanSplit(t.split),
       ...(dec(t.units) !== undefined ? { units: dec(t.units) } : {}),
       ...(dec(t.unitsIn) !== undefined ? { unitsIn: dec(t.unitsIn) } : {}),
+      ...(typeof t.yieldOf === "string" && t.yieldOf && t.type === "in" ? { yieldOf: t.yieldOf.slice(0, 40) } : {}),
       ...(typeof t.planTx === "string" && t.planTx ? { planTx: t.planTx.slice(0, 40) } : {}),
     }));
   // pos Wealth: baris definisi/perubahan per bulan (lihat BalanceItem di src/lib/finance.ts); kolom opsional = tidak diubah bulan itu
@@ -104,6 +105,8 @@ export function cleanFinance(raw: unknown) {
         ...(kind === "asset"
           ? { ...money("amount", true), ...money("purchase"), ...money("current"), ...money("locked"), ...(typeof b.due === "string" && (b.due === "" || day.test(b.due)) ? { due: b.due } : {}), ...money("cost", true),
               ...(typeof b.fund === "string" && b.fund ? { fund: b.fund.slice(0, 40) } : {}),
+              ...(typeof b.matures === "string" && (b.matures === "" || day.test(b.matures)) ? { matures: b.matures } : {}),
+              ...(typeof b.rate === "number" && b.rate >= 0 && b.rate <= 100 ? { rate: b.rate } : {}),
               ...(typeof b.sharia === "boolean" ? { sharia: b.sharia } : {}),
               ...(dec(b.units, true) !== undefined ? { units: dec(b.units, true) } : {}),
               ...(dec(b.nav) ? { nav: dec(b.nav), navDate: typeof b.navDate === "string" && day.test(b.navDate) ? b.navDate : "" } : {}) }

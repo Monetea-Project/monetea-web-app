@@ -5,7 +5,7 @@ import { wealthSeries, type BalanceItem } from "../src/lib/finance.ts";
 import { investReport } from "../src/lib/finance-invest.ts";
 import { netWorthChange } from "../src/lib/finance-networth.ts";
 import { readFunds, readNavs } from "../src/lib/fund-source.ts";
-import { addPlain, applyNav, buyFund, confirmUnits, editMove, editOpening, fundBackup, fundBook, fundFailed, holdFund, matchedAfter, matchUnits, opening, parseUnits, restoreFunds, revalueFunds, sellFund, setPrice, switchFund, type FundBooks, type FundResult } from "../src/lib/finance-fund.ts";
+import { addPlain, addYield, applyNav, buyFund, confirmUnits, editMove, editOpening, fundBackup, fundBook, fundFailed, holdFund, matchedAfter, matchUnits, opening, parseUnits, redeemPlain, restoreFunds, revalueFunds, sellFund, setPrice, setTerms, switchFund, type FundBooks, type FundResult } from "../src/lib/finance-fund.ts";
 
 let pass = 0, fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -156,6 +156,25 @@ const late: FundBooks = { balances: withTx.balances.map((r) => (r.pid === "old" 
 const l1 = settle(must(buyFund(late, { id: "l", ts: "", newPid: "rd", product, date: "2026-12-03", from: "old", amount: 200_000, units: 200, note: "" })));
 const l2 = settle(must(holdFund(l1, { pid: "old", newPid: "", product: other, ym: NOW, units: 350, cost: 600_000 })));
 eq("asal dihubungkan belakangan: unit tujuan tetap", [now(l2), now(l2, "old")], [[200, 200_000, 0, 0], [350, 600_000, 0, 0]]);
+
+console.log("— Hasil diterima & jatuh tempo");
+const dep = settle(must(addPlain(start, { ...plain, from: "bca", matures: "2027-06-05", rate: 6.25 })));
+const y1 = must(addYield(dep, { id: "y", ts: "", pid: "dep", date: "2026-12-20", to: "bca", amount: 10_000, category: "Hasil Investasi", note: "Bagi hasil" }));
+eq("hasil diterima: kas naik, nilai & modal pos tetap", [posOf(y1, NOW, "bca")?.amount, report(y1).rows[0].value, report(y1).capital, report(y1).rows[0].income, report(y1).income, report(y1).monthIncome], [8_010_000, 2_000_000, 2_000_000, 10_000, 10_000, 10_000]);
+eq("hasil diterima bukan setoran", [report(y1).deposit, report(y1).withdraw, report(y1).moves.length], [2_000_000, 0, 1]);
+eq("jatuh tempo & imbal hasil terbaca", [report(dep).rows[0].matures, report(dep).rows[0].rate], ["2027-06-05", 6.25]);
+const ext = must(setTerms(dep, { pid: "dep", ym: NOW, matures: "2027-12-05", rate: 6 }));
+eq("diperpanjang tanpa mengubah saldo", [report(ext).rows[0].matures, report(ext).rows[0].rate, report(ext).value], ["2027-12-05", 6, 2_000_000]);
+const red = must(redeemPlain(dep, { id: "r", yieldId: "ry", ts: "", pid: "dep", date: "2026-12-28", to: "bca", amount: 2_000_000, gain: 50_000, all: true, category: "Hasil Investasi", note: "Cair", gainNote: "Bagi hasil" }));
+eq("cair penuh dengan hasil", [posOf(red, NOW, "bca")?.amount, posOf(red, NOW, "dep")?.amount, posOf(red, NOW, "dep")?.matures, report(red).income], [10_050_000, 0, "", 50_000]);
+eq("hasil sebelum posnya ada & tanpa kas ditolak", [addYield(dep, { id: "y", ts: "", pid: "dep", date: "2026-11-20", to: "bca", amount: 1, category: "", note: "" }), addYield(dep, { id: "y", ts: "", pid: "dep", date: "2026-12-20", to: "", amount: 1, category: "", note: "" })], [{ error: "date" }, { error: "cash" }]);
+eq("cair tidak berlaku untuk pos per unit", redeemPlain(c1, { id: "r", yieldId: "", ts: "", pid: "rd", date: "2026-12-28", to: "bca", amount: 1, gain: 0, all: false, category: "", note: "", gainNote: "" }), { error: "gone" });
+const dvd = must(addYield(sw(220), { id: "y", ts: "", pid: "rd", date: "2026-12-29", to: "bca", amount: 7_000, category: "Hasil Investasi", note: "Dividen" }));
+eq("untung penjualan + dividen terpisah dari nilai", [report(dvd).realized, report(dvd).income, report(dvd).gain], [40_000, 7_000, 60_000]);
+const yc = cleanFinance({ transactions: y1.txs, balances: y1.balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };
+eq("lolos validasi simpan", [report({ balances: yc.balances, txs: yc.transactions }).income, report({ balances: yc.balances, txs: yc.transactions }).rows[0].rate], [10_000, 6.25]);
+const old2 = { balances: y1.balances.map(({ matures: _m, rate: _r, ...r }) => r), txs: y1.txs.map(({ yieldOf: _y, ...t }) => t) };
+eq("dipulihkan dari versi lama walau tanpa reksadana", [report(restoreFunds(old2, fundBackup(y1))).income, report(restoreFunds(old2, fundBackup(y1))).rows[0].matures], [10_000, "2027-06-05"]);
 
 console.log("— Simpan & versi lama");
 const saved = cleanFinance({ transactions: b.txs, balances: b.balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };
