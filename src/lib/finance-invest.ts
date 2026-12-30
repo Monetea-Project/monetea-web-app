@@ -136,6 +136,9 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
   const startValue = value - monthGain - rows.reduce((s, r) => s + r.monthFlow, 0);
 
   const ids = new Set(hist.keys());
+  const rawIn = rows.reduce((s, r) => s + Math.max(0, r.monthFlow), 0), rawOut = rows.reduce((s, r) => s + Math.max(0, -r.monthFlow), 0);
+  // pindah produk = uang tetap di dalam investasi, jadi bukan setoran dan bukan pencairan
+  const inside = Math.min(rawIn, rawOut, txs.reduce((s, t) => s + (t.date.startsWith(month) && t.from !== t.to && ids.has(t.from ?? "") && ids.has(t.to ?? "") ? t.amount : 0), 0));
   const end = `${month}-31`;
   const moves: InvestMove[] = [];
   for (const t of txs) {
@@ -151,8 +154,8 @@ export function investReport(series: Map<string, Position[]>, txs: FinanceTx[], 
     rows, value, capital,
     gain: value - capital,
     gainPct: pct(value - capital, capital),
-    deposit: rows.reduce((s, r) => s + Math.max(0, r.monthFlow), 0),
-    withdraw: rows.reduce((s, r) => s + Math.max(0, -r.monthFlow), 0),
+    deposit: rawIn - inside,
+    withdraw: rawOut - inside,
     monthGain,
     monthGainPct: pct(monthGain, startValue),
     ofNetWorth: netWorth > 0 ? value / netWorth : null,

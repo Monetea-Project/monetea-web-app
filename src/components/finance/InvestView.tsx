@@ -14,7 +14,7 @@ import { Notes } from "@/components/finance/InfoNote";
 import { MarketWatch } from "@/components/finance/MarketWatch";
 import { GOLD_AUTO, autoPriced, kindOf } from "@/lib/finance-fund";
 import { LANG_HTML } from "@/lib/i18n";
-import type { InvestPoint, InvestReport, InvestRow } from "@/lib/finance-invest";
+import type { InvestMove, InvestPoint, InvestReport, InvestRow } from "@/lib/finance-invest";
 
 // Tab INVESTASI (di bawah judul halaman). Tiga sub-tab:
 //  · IKHTISAR     — nilai, 4 angka ringkas, grafik nilai terhadap modal (seluruh portofolio / satu pos), lalu Aktivitas,
@@ -379,7 +379,7 @@ function TopHoldings({ r, money, monthLabel, onAll }: { r: InvestReport; money: 
 
 type SortKey = "name" | "category" | "capital" | "value" | "gain" | "month" | "share";
 
-function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWealth, onAct }: Props & WithAct) {
+function Holdings({ report: r, fund, money, monthLabel, dateLabel, posName, onOpenWealth, onAct }: Props & WithAct) {
   const { L, pctFmt, shareFmt } = useL();
   const { units, word } = useFundText();
   const signed = signer(money);
@@ -526,7 +526,7 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
                 {isOpen && (
                   <tr data-child className="max-md:block">
                     <td colSpan={7} className="p-0 max-md:block max-md:border-0">
-                      <HoldingDetail x={x} r={r} money={money} monthLabel={monthLabel} dateLabel={dateLabel} posName={posName} onOpenWealth={onOpenWealth} onAct={onAct} onClose={() => setOpen(null)} />
+                      <HoldingDetail opening={fund.opening} x={x} r={r} money={money} monthLabel={monthLabel} dateLabel={dateLabel} posName={posName} onOpenWealth={onOpenWealth} onAct={onAct} onClose={() => setOpen(null)} />
                     </td>
                   </tr>
                 )}
@@ -556,15 +556,20 @@ function Holdings({ report: r, money, monthLabel, dateLabel, posName, onOpenWeal
 }
 
 /** Rincian satu pos (baris tabel dibuka): riwayat per bulan + setoran/pencairan dari transaksi. */
-function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWealth, onClose, onAct }: WithAct & { x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
+function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, opening, onOpenWealth, onClose, onAct }: WithAct & { opening: FundProps["opening"]; x: InvestRow; r: InvestReport; money: (n: number) => string; monthLabel: (ym: string) => string; dateLabel: (iso: string) => string; posName: (pid: string) => string; onOpenWealth: () => void; onClose: () => void }) {
   const { L, pctFmt } = useL();
   const { units, word } = useFundText();
   const f = x.fund;
   const kind = kindOf(f?.id), w = word(kind);
   const signed = signer(money);
   const hist = [...x.history].reverse().slice(0, 12);
-  const moves = r.moves.filter((m) => m.pid === x.pid).slice(0, 12);
-  const deposits = r.moves.filter((m) => m.pid === x.pid).reduce((s, m) => s + (m.dir === "in" ? m.amount : -m.amount), 0);
+  // pos per satuan: mutasi dari bukunya sendiri (termasuk pindah produk), ditambah transfer sebelum unitnya mulai dicatat
+  const mine = new Map(f?.moves.map((m) => [m.tx.id, m]));
+  const own: InvestMove[] = [...mine.values()].map(({ tx }) => ({ id: tx.id, date: tx.date, pid: x.pid, dir: tx.to === x.pid ? "in" : "out", amount: tx.amount, other: tx.to === x.pid ? tx.from : tx.to, note: tx.note || tx.category }));
+  const every = [...own, ...r.moves.filter((m) => m.pid === x.pid && !mine.has(m.id))].sort((a, b) => b.date.localeCompare(a.date));
+  const moves = every.slice(0, 12);
+  const first = f ? opening(x.pid) : null;
+  const deposits = every.reduce((s, m) => s + (m.dir === "in" ? m.amount : -m.amount), 0);
   const full = x.history.slice(f?.start === x.since && !f.startUnits ? 0 : 1); // bulan pertama reksadana baru sudah punya hasil
   const best = full.reduce<InvestPoint | null>((b, h) => (!b || h.gain > b.gain ? h : b), null);
   const worst = full.reduce<InvestPoint | null>((b, h) => (!b || h.gain < b.gain ? h : b), null);
@@ -641,7 +646,7 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
                 </tr>
               </thead>
               <tbody>
-                {!moves.length && (
+                {!moves.length && !first && (
                   <tr><td colSpan={3} className={`${c} text-center text-umber`}>{L({ en: "No transfer into or out of this holding yet.", id: "Belum ada transfer masuk/keluar pos ini." })}</td></tr>
                 )}
                 {moves.map((m) => (
@@ -651,9 +656,32 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
                       {m.note || (m.dir === "in" ? L({ en: "Deposit", id: "Setor" }) : L({ en: "Withdraw", id: "Cair" }))}
                       {m.other && <span className="text-umber"> · {m.dir === "in" ? L({ en: "from", id: "dari" }) : L({ en: "to", id: "ke" })} {posName(m.other)}</span>}
                     </td>
-                    <td className={`${c} whitespace-nowrap text-right `}>{m.dir === "in" ? "+" : "−"}{money(m.amount)}</td>
+                    <td className={`${c} whitespace-nowrap text-right `}>
+                      {m.dir === "in" ? "+" : "−"}{money(m.amount)}
+                      {(() => {
+                        const u = mine.get(m.id);
+                        if (!u) return null;
+                        if (u.units === 0) return <span className="block text-xs text-umber">{L({ en: "included in the start", id: "termasuk angka awal" })}</span>;
+                        return (
+                          <span className="block text-xs text-umber">
+                            {u.units === undefined ? L({ en: "waiting for {w}", id: "menunggu {w}" }).replace("{w}", w.unit) : `${units(u.units)} ${w.unit}`}
+                            <button type="button" className="text-btn ml-2" onClick={() => onAct(u.units === undefined ? { on: "confirm", pid: x.pid, tx: u.tx } : { on: "edit", pid: x.pid, tx: u.tx, units: u.units })}>{u.units === undefined ? L({ en: "Enter", id: "Isi" }) : L({ en: "Edit", id: "Ubah" })}</button>
+                          </span>
+                        );
+                      })()}
+                    </td>
                   </tr>
                 ))}
+                {first && (
+                  <tr>
+                    <td className={`${c} whitespace-nowrap text-umber`}>{monthLabel(first.ym)}</td>
+                    <td className={c}>{L({ en: "Starting amount", id: "Angka awal" })}</td>
+                    <td className={`${c} whitespace-nowrap text-right`}>
+                      {money(first.cost)}
+                      <span className="block text-xs text-umber">{units(first.units)} {w.unit}<button type="button" className="text-btn ml-2" onClick={() => onAct({ on: "opening", pid: x.pid })}>{L({ en: "Edit", id: "Ubah" })}</button></span>
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
@@ -679,6 +707,7 @@ function HoldingDetail({ x, r, money, monthLabel, dateLabel, posName, onOpenWeal
           <>
             {(kind === "gold" || !autoPriced(f.id)) && <button type="button" onClick={() => onAct({ on: "nav", pid: x.pid })} className="btn">{f.id === GOLD_AUTO ? L({ en: "Set price", id: "Atur harga" }) : L({ en: "Enter price", id: "Isi harga" })}</button>}
             <button type="button" onClick={() => onAct({ on: "match", pid: x.pid })} className="btn">{L({ en: "Match {u}", id: "Cocokkan {u}" }).replace("{u}", w.unit)}</button>
+            {kind === "fund" && <button type="button" onClick={() => onAct({ on: "switch", pid: x.pid })} disabled={!f.now.units} className="btn">{L({ en: "Switch fund", id: "Pindah produk" })}</button>}
             <button type="button" onClick={() => onAct({ on: "sell", pid: x.pid })} disabled={!f.now.units} className="btn">{L({ en: "Sell", id: "Jual" })}</button>
             <button type="button" onClick={() => onAct({ on: "buy", pid: x.pid })} className="btn btn-brass">{L({ en: "Buy more", id: "Beli lagi" })}</button>
           </>

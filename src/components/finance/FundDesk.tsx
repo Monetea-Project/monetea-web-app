@@ -6,7 +6,7 @@ import { Segmented } from "@/components/Segmented";
 import { Sheet } from "@/components/Sheet";
 import { RupiahInput } from "@/components/finance/RupiahInput";
 import { parseRupiah, type FinanceTx } from "@/lib/finance";
-import { addPlain, applyNav, autoPriced, buyFund, confirmUnits, GOLD_AUTO, GOLD_OWN, holdFund, kindOf, MANUAL_FUND, matchUnits, parseUnits, sellFund, setPrice, STOCK, UNIT_EPS, type FundBook, type FundBooks, type FundError, type FundProduct, type FundResult, type HoldingKind } from "@/lib/finance-fund";
+import { addPlain, applyNav, autoPriced, buyFund, confirmUnits, editMove, editOpening, GOLD_AUTO, GOLD_OWN, holdFund, kindOf, MANUAL_FUND, matchUnits, parseUnits, sellFund, setPrice, STOCK, switchFund, UNIT_EPS, type FundBook, type FundBooks, type FundError, type FundProduct, type FundResult, type HoldingKind } from "@/lib/finance-fund";
 import { fundList, fundNavs, SOURCE_NAME, type Fund, type FundList } from "@/lib/fund-source";
 import { LANG_HTML } from "@/lib/i18n";
 import type { Market } from "../../../server/market.ts";
@@ -25,12 +25,16 @@ export type FundProps = {
   /** pos investasi yang saldonya masih diketik (belum dihitung per satuan) */
   manual: { pid: string; label: string; name: string; sub: string; category: string; amount: number }[];
   nameOf: (pid: string) => string;
+  /** unit & modal yang diketik saat pos mulai dicatat (null = posnya mulai dari pembelian) */
+  opening: (pid: string) => { ym: string; units: number; cost: number } | null;
+  /** bulan sesudah `ym` yang unitnya sudah dicocokkan */
+  matchedAfter: (pid: string, ym: string) => string | undefined;
   /** jalankan perubahan pada data TERBARU; hasil = galat, atau null bila berhasil */
   apply: (fn: (b: FundBooks) => FundResult) => FundError | null;
   money: (n: number) => string;
   dateLabel: (iso: string) => string;
 };
-export type FundAct = { on: "add"; link?: string } | { on: "buy" | "sell" | "match" | "nav"; pid: string } | { on: "confirm"; tx: FinanceTx };
+export type FundAct = { on: "add"; link?: string } | { on: "buy" | "sell" | "match" | "nav" | "switch" | "opening"; pid: string } | { on: "confirm"; pid: string; tx: FinanceTx } | { on: "edit"; pid: string; tx: FinanceTx; units: number };
 type Txt = { en: string; id: string };
 
 const WORD: Record<HoldingKind, { unit: Txt; price: Txt }> = {
@@ -52,8 +56,10 @@ export function useFundText() {
   return { word: (k: HoldingKind) => { const w = WORD[k]; return { unit: lang === "id" ? w.unit.id : w.unit.en, price: lang === "id" ? w.price.id : w.price.en }; }, L: (v: Txt) => (lang === "id" ? v.id : v.en), units: (n: number) => units.format(n) };
 }
 const newId = () => crypto.randomUUID().slice(0, 12);
-type FormError = FundError | "cashName" | "cashBalance";
+type FormError = FundError | "cashName" | "cashBalance" | "to" | "unitsIn";
 const ERR: Record<FormError, Txt> = {
+  to: { en: "Choose a different fund to switch into.", id: "Pilih produk tujuan yang berbeda." },
+  unitsIn: { en: "Fill in a number more than 0, or leave it empty.", id: "Isi dengan angka lebih dari 0, atau kosongkan." },
   cashName: { en: "Fill in the account name.", id: "Isi nama rekeningnya." },
   cashBalance: { en: "Fill in the balance. Use 0 if it was empty.", id: "Isi saldonya. Tulis 0 bila kosong." },
   product: { en: "Fill in the holding name.", id: "Isi nama posnya." },
@@ -112,7 +118,7 @@ export function useNavRefresh({ books, today, apply }: Pick<FundProps, "books" |
 
 export function FundBar({ books, today, dateLabel, money, nameOf, nav, onAct }: FundProps & { nav: ReturnType<typeof useNavRefresh>; onAct: (a: FundAct) => void }) {
   const { L } = useFundText();
-  const waiting = [...books.values()].flatMap((b) => b.waiting).sort((a, b) => a.date.localeCompare(b.date));
+  const waiting = [...books].flatMap(([pid, b]) => b.waiting.map((t) => ({ t, pid }))).sort((a, b) => a.t.date.localeCompare(b.t.date));
   const dates = [...books.values()].filter((b) => kindOf(b.id) === "fund" && (nowUnits(b, today)?.units ?? 0) > 0).map((b) => nowUnits(b, today)?.navDate ?? "").filter(Boolean).sort();
   const auto = [...books.values()].some((b) => autoPriced(b.id));
   return (
@@ -135,15 +141,15 @@ export function FundBar({ books, today, dateLabel, money, nameOf, nav, onAct }: 
         <section className="rounded-xl border border-fog px-4 py-3">
           <h2 className="text-sm font-semibold">{L({ en: "Waiting for units", id: "Menunggu unit" })}</h2>
           <ul>
-            {waiting.map((t) => {
-              const buy = books.has(t.to ?? "");
+            {waiting.map(({ t, pid }) => {
+              const buy = t.to === pid, moved = books.has(t.from ?? "") && books.has(t.to ?? "");
               return (
-                <li key={t.id} className="flex items-center justify-between gap-3 border-t border-fog py-2 first:border-t-0">
+                <li key={t.id + pid} className="flex items-center justify-between gap-3 border-t border-fog py-2 first:border-t-0">
                   <p className="min-w-0 text-sm">
-                    {nameOf((buy ? t.to : t.from) ?? "")}
-                    <span className="block text-xs text-umber tabular-nums">{buy ? L({ en: "Bought", id: "Beli" }) : L({ en: "Sold", id: "Jual" })} {dateLabel(t.date)} · {money(t.amount)}</span>
+                    {nameOf(pid)}
+                    <span className="block text-xs text-umber tabular-nums">{moved ? (buy ? L({ en: "Switched in", id: "Pindah masuk" }) : L({ en: "Switched out", id: "Pindah keluar" })) : buy ? L({ en: "Bought", id: "Beli" }) : L({ en: "Sold", id: "Jual" })} {dateLabel(t.date)} · {money(t.amount)}</span>
                   </p>
-                  <button type="button" className="btn shrink-0" onClick={() => onAct({ on: "confirm", tx: t })}>{L({ en: "Enter units", id: "Isi unit" })}</button>
+                  <button type="button" className="btn shrink-0" onClick={() => onAct({ on: "confirm", pid, tx: t })}>{L({ en: "Enter units", id: "Isi unit" })}</button>
                 </li>
               );
             })}
@@ -187,20 +193,25 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
   const link = adding ? act.link : undefined;
   const linked = p.manual.find((m) => m.pid === link);
   const [target, setTarget] = useState(link ?? ""); // tambah: "" = pos baru
-  const pid = adding ? target || undefined : act.on === "confirm" ? (p.books.has(act.tx.to ?? "") ? act.tx.to : act.tx.from) : act.pid;
+  const pid = adding ? target || undefined : act.pid;
+  const first = act.on === "opening" ? p.opening(act.pid) : null;
+  const plainNum = (n: number) => String(n).replace(".", ",");
   const book = pid ? p.books.get(pid) : undefined;
   const now = nowUnits(book, p.today);
   const catOf = (t: Tab) => (t === "gold" ? L({ en: "Precious metal", id: "Logam Mulia" }) : t === "stock" ? L({ en: "Shares", id: "Saham" }) : "");
   const [tab, setTab] = useState<Tab>(() => guess(linked));
   const [product, setProduct] = useState<FundProduct | null>(null);
   const [mode, setMode] = useState<"buy" | "own">("buy");
+  const switching = act.on === "switch";
   const [name, setName] = useState(linked?.name ?? "");
   const [sub, setSub] = useState(linked?.sub ?? "");
   const [category, setCategory] = useState(linked?.category || catOf(guess(linked)));
   const [date, setDate] = useState(p.today);
   const [cash, setCash] = useState(p.cash.length === 1 ? p.cash[0].pid : "");
-  const [amount, setAmount] = useState("");
-  const [units, setUnits] = useState("");
+  const [amount, setAmount] = useState(act.on === "edit" ? act.tx.amount.toLocaleString("id-ID") : first ? first.cost.toLocaleString("id-ID") : "");
+  const [units, setUnits] = useState(act.on === "edit" ? plainNum(act.units) : first ? plainNum(first.units) : "");
+  const [unitsIn, setUnitsIn] = useState(""); // pindah produk: unit yang masuk
+  const [picking, setPicking] = useState(false); // pindah produk: sedang mencari produk lain
   const [navText, setNavText] = useState("");
   const [priceBy, setPriceBy] = useState<"auto" | "own">(book?.id === GOLD_OWN ? "own" : "auto"); // harga emas
   const [gold, setGold] = useState<number | "fail" | null>(null);
@@ -231,8 +242,12 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
   const cashPos = p.cash.find((c) => c.pid === cash);
   const same = [...p.books].filter(([, b]) => (kind === "fund" ? !!product && product.id !== MANUAL_FUND && b.id === product.id : kindOf(b.id) === kind)).map(([x]) => x);
   const choose = (f: FundProduct) => {
-    setProduct(f); setErr([]); setName(f.name); setCategory(f.category);
     const has = f.id !== MANUAL_FUND && [...p.books].find(([, b]) => b.id === f.id)?.[0];
+    if (switching) {
+      setPicking(false); setProduct(has ? null : f); setTarget(has && has !== pid ? has : "");
+      return setErr(has === pid ? ["to"] : []);
+    }
+    setProduct(f); setErr([]); setName(f.name); setCategory(f.category);
     if (!link) setTarget(has || "");
   };
   const openTab = (t: Tab) => {
@@ -245,7 +260,13 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
     const m = p.manual.find((y) => y.pid === x);
     if (m) { setSub(m.sub); if (kind !== "fund") { setName(m.name); setCategory(m.category || catOf(tab)); } }
   };
-  const selling = act.on === "sell" || (act.on === "confirm" && !p.books.has(act.tx.to ?? ""));
+  const selling = act.on === "sell" || ((act.on === "confirm" || act.on === "edit") && act.tx.from === act.pid);
+  const moved = (act.on === "confirm" || act.on === "edit") && p.books.has(act.tx.from ?? "") && p.books.has(act.tx.to ?? "");
+  const askAmount = act.on === "buy" || act.on === "sell" || adding || switching || act.on === "edit" || act.on === "opening";
+  const later = act.on === "edit" ? p.matchedAfter(act.pid, act.tx.date.slice(0, 7)) : first && pid ? p.matchedAfter(pid, first.ym) : undefined;
+  const uIn = parseUnits(unitsIn);
+  const navIn = target ? nowUnits(p.books.get(target), p.today)?.nav : product?.nav;
+  const oddIn = uIn > 0 && rp > 0 && !!navIn && Math.abs(rp / uIn / navIn - 1) > 0.15;
   const askUnits = act.on !== "nav" && !plain;
   const askCash = act.on === "buy" || act.on === "sell" || (adding && !own);
   const askPrice = act.on === "nav" || (adding && !plain && !more && (kind !== "fund" || product?.id === MANUAL_FUND));
@@ -256,7 +277,7 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
   const optionalUnits = kind === "fund" && (act.on === "buy" || (adding && !own));
 
   // harga tersirat jauh dari harga terakhir → kemungkinan salah titik/koma (emas & saham: ada selisih harga jual-beli)
-  const paid = act.on === "confirm" ? act.tx.amount : own ? 0 : rp;
+  const paid = act.on === "confirm" ? act.tx.amount : own || act.on === "opening" ? 0 : rp;
   const implied = u > 0 && paid > 0 && act.on !== "match" ? paid / u : 0;
   const odd = implied > 0 && !!refNav && Math.abs(implied / refNav - 1) > (kind === "fund" ? 0.15 : 0.3);
   const each = (n: number) => uf(kind === "fund" ? n : Math.round(n));
@@ -281,7 +302,9 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
       if (!cashName.trim()) miss.push("cashName");
       if (!cashBalance.trim()) miss.push("cashBalance");
     } else if (askCash && !cash) miss.push("cash");
-    if ((askCash || own) && !(rp > 0)) miss.push("amount");
+    if (askAmount && !(rp > 0)) miss.push("amount");
+    if (switching && !target && !product?.name.trim()) miss.push("to");
+    if (switching && unitsIn.trim() && !(uIn > 0)) miss.push("unitsIn");
     if (askPrice && !(nav > 0) && !(adding && kind === "fund")) miss.push("price");
     if (askUnits && (units.trim() || !optionalUnits) && !(act.on === "match" ? u >= 0 : u > 0)) miss.push("units");
     if (miss.length) return setErr(miss);
@@ -298,7 +321,10 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
         : buyFund(b, { ...common, pid: target || undefined, newPid: created, product: prod!, from: cashPid, units: units.trim() ? u : undefined, note: buyNote });
       if (act.on === "buy") return buyFund(b, { ...common, pid, newPid: "", from: cashPid, units: units.trim() ? u : undefined, note: buyNote });
       if (act.on === "sell") return sellFund(b, { ...common, pid: pid!, to: cashPid, units: u, note: `${L({ en: "Sell", id: "Jual" })} ${label}` });
-      if (act.on === "confirm") return confirmUnits(b, act.tx.id, u);
+      if (act.on === "switch") return switchFund(b, { id: common.id, ts, pid: act.pid, toPid: target || undefined, newPid: created, product: product ?? undefined, date, amount: rp, units: u, unitsIn: unitsIn.trim() ? uIn : undefined, note: `${L({ en: "Switch to", id: "Pindah ke" })} ${target ? p.nameOf(target) : product!.name}` });
+      if (act.on === "edit") return editMove(b, { txId: act.tx.id, pid: act.pid, units: u, amount: rp });
+      if (act.on === "opening") return editOpening(b, { pid: act.pid, units: u, cost: rp });
+      if (act.on === "confirm") return confirmUnits(b, act.tx.id, u, act.pid);
       if (act.on === "match") return matchUnits(b, pid!, p.today.slice(0, 7), u);
       return setPrice(b, { pid: pid!, nav, date: p.today, id: kind === "gold" ? (priceBy === "auto" ? GOLD_AUTO : GOLD_OWN) : undefined });
     });
@@ -307,6 +333,7 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
 
   const title = adding ? (link ? L({ en: "Complete the details", id: "Lengkapi detail" }) : L({ en: "Add to portfolio", id: "Tambah portofolio" }))
     : act.on === "buy" ? L({ en: "Buy more", id: "Beli lagi" }) : act.on === "sell" ? L({ en: "Sell", id: "Jual" })
+    : act.on === "switch" ? L({ en: "Switch fund", id: "Pindah produk" }) : act.on === "edit" ? L({ en: "Edit record", id: "Ubah catatan" }) : act.on === "opening" ? L({ en: "Edit starting amount", id: "Ubah angka awal" })
     : act.on === "confirm" ? L({ en: "Enter units", id: "Isi unit" }) : act.on === "match" ? L({ en: "Match {u}", id: "Cocokkan {u}" }).replace("{u}", w.unit) : L({ en: "Price", id: "Harga" });
 
   const tabs = adding && (
@@ -316,6 +343,8 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
     </div>
   );
   if (adding && tab === "fund" && !product) return <Sheet large title={title} onClose={onClose}>{tabs}<FundPicker onPick={choose} /></Sheet>;
+
+  if (switching && picking) return <Sheet large title={L({ en: "Switch into", id: "Pindah ke" })} onClose={() => setPicking(false)}><FundPicker onPick={choose} /></Sheet>;
 
   const diff = act.on === "match" && now && u >= 0 ? u - now.units : 0;
   const pickPriceBy = (
@@ -371,7 +400,7 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
         <div className="border-b border-fog pb-3">
           <p className="font-semibold">{p.nameOf(pid ?? "")}</p>
           {now && <p className="mt-0.5 text-xs tabular-nums text-umber">{L({ en: "Recorded", id: "Tercatat" })} {uf(now.units)} {w.unit}{now.nav ? ` · ${w.price} ${uf(now.nav)}${now.navDate ? ` (${p.dateLabel(now.navDate)})` : ""}` : ""}</p>}
-          {act.on === "confirm" && <p className="mt-0.5 text-xs tabular-nums text-umber">{selling ? L({ en: "Sold", id: "Jual" }) : L({ en: "Bought", id: "Beli" })} {p.dateLabel(act.tx.date)} · {p.money(act.tx.amount)}</p>}
+          {(act.on === "confirm" || act.on === "edit") && <p className="mt-0.5 text-xs tabular-nums text-umber">{moved ? (selling ? L({ en: "Switched out", id: "Pindah keluar" }) : L({ en: "Switched in", id: "Pindah masuk" })) : selling ? L({ en: "Sold", id: "Jual" }) : L({ en: "Bought", id: "Beli" })} {p.dateLabel(act.tx.date)} · {p.money(act.tx.amount)}</p>}
         </div>
       )}
 
@@ -404,10 +433,20 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
           options={[{ value: "buy", label: L({ en: "New purchase", id: "Pembelian baru" }) }, { value: "own", label: L({ en: "Already own it", id: "Sudah punya" }) }]} />
       )}
 
-      {askCash && (
+      {switching && (
+        <Field label={L({ en: "Switch into", id: "Pindah ke" })} error={say("to", "product")} hint={product ? L({ en: "Recorded as a new holding.", id: "Dicatat sebagai pos baru." }) : undefined}>
+          <Select className={field} value={target || (product ? "+" : "")} onChange={(e) => { const v = e.target.value; setErr([]); if (v === "?") return setPicking(true); if (v !== "+") { setTarget(v); setProduct(null); } }} aria-label={L({ en: "Switch into", id: "Pindah ke" })}>
+            <option value="">{L({ en: "Choose", id: "Pilih" })}</option>
+            {product && <option value="+">{product.name || L({ en: "Fund not on the list", id: "Produk di luar daftar" })}</option>}
+            {[...p.books].filter(([x, b]) => x !== act.pid && kindOf(b.id) === "fund").map(([x]) => <option key={x} value={x}>{p.nameOf(x)}</option>)}
+            <option value="?">{L({ en: "Find another fund…", id: "Cari produk lain…" })}</option>
+          </Select>
+        </Field>
+      )}
+      {(askCash || switching) && (
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={L({ en: "Date", id: "Tanggal" })} error={say("date")}><DateField required className={field} value={date} max={p.today} onChange={(e) => { setDate(e.target.value); setErr(err.filter((x) => x !== "date")); }} aria-label={L({ en: "Date", id: "Tanggal" })} /></Field>
-          {!newCash && <Field label={act.on === "sell" ? L({ en: "Money goes to", id: "Uang masuk ke" }) : L({ en: "Paid from", id: "Dibayar dari" })} error={say("cash")}
+          {askCash && !newCash && <Field label={act.on === "sell" ? L({ en: "Money goes to", id: "Uang masuk ke" }) : L({ en: "Paid from", id: "Dibayar dari" })} error={say("cash")}
             hint={cashPos && act.on !== "sell" && rp > cashPos.amount ? L({ en: "More than its balance, {x}.", id: "Melebihi saldonya, {x}." }).replace("{x}", p.money(cashPos.amount)) : undefined} warn>
             <Select className={field} value={cash} onChange={(e) => { setCash(e.target.value); setErr(err.filter((x) => x !== "cash")); }} aria-label={act.on === "sell" ? L({ en: "Money goes to", id: "Uang masuk ke" }) : L({ en: "Paid from", id: "Dibayar dari" })}>
               <option value="">{L({ en: "Choose", id: "Pilih" })}</option>
@@ -429,18 +468,29 @@ export function FundSheet({ act, onClose, ...p }: FundProps & { act: FundAct; on
         </div>
       )}
       <div className={adding ? "grid gap-4 sm:grid-cols-2" : "space-y-4"}>
-        {(askCash || own) && (
-          <Field label={plain && own ? L({ en: "Balance now", id: "Saldo sekarang" }) : own ? L({ en: "Capital you put in", id: "Modal yang Anda setor" }) : act.on === "sell" ? L({ en: "Money received", id: "Uang yang diterima" }) : L({ en: "Amount paid", id: "Nominal pembelian" })} error={say("amount")}>
+        {askAmount && (
+          <Field label={switching ? L({ en: "Amount switched", id: "Nominal yang dipindah" }) : act.on === "opening" ? L({ en: "Capital you put in", id: "Modal yang Anda setor" }) : act.on === "edit" ? L({ en: "Amount", id: "Nominal" }) : plain && own ? L({ en: "Balance now", id: "Saldo sekarang" }) : own ? L({ en: "Capital you put in", id: "Modal yang Anda setor" }) : act.on === "sell" ? L({ en: "Money received", id: "Uang yang diterima" }) : L({ en: "Amount paid", id: "Nominal pembelian" })} error={say("amount")}
+            hint={switching && !amount.trim() && u > 0 && refNav ? L({ en: "About {x} at the latest NAV. Copy the exact amount from your fund app.", id: "Kira-kira {x} dengan NAB terakhir. Salin nominal pastinya dari aplikasi reksadana." }).replace("{x}", p.money(Math.round(u * refNav))) : undefined}>
             <RupiahInput className={field} placeholder="0" value={amount} onChange={setAmount} />
           </Field>
         )}
         {askUnits && (
-          <Field label={(act.on === "sell" ? L({ en: "{u} sold", id: "Jumlah {u} yang dijual" }) : act.on === "match" ? L({ en: "{u} shown in your investment app", id: "Jumlah {u} di aplikasi investasi" }) : optionalUnits ? L({ en: "{u} received (optional)", id: "Jumlah {u} yang diterima (opsional)" }) : own ? L({ en: "{u} you hold", id: "Jumlah {u} yang Anda pegang" }) : L({ en: "{u} received", id: "Jumlah {u} yang diterima" })).replace("{u}", w.unit).replace(/^./, (c) => c.toUpperCase())} error={say("units", "tooMany")} hint={unitHint} warn={odd || (!!units.trim() && !(u >= 0))}>
+          <Field label={(switching ? L({ en: "{u} leaving this fund", id: "Jumlah {u} yang keluar" }) : selling ? L({ en: "{u} sold", id: "Jumlah {u} yang dijual" }) : act.on === "match" ? L({ en: "{u} shown in your investment app", id: "Jumlah {u} di aplikasi investasi" }) : optionalUnits ? L({ en: "{u} received (optional)", id: "Jumlah {u} yang diterima (opsional)" }) : own || act.on === "opening" ? L({ en: "{u} you hold", id: "Jumlah {u} yang Anda pegang" }) : L({ en: "{u} received", id: "Jumlah {u} yang diterima" })).replace("{u}", w.unit).replace(/^./, (c) => c.toUpperCase())} error={say("units", "tooMany")} hint={unitHint} warn={odd || (!!units.trim() && !(u >= 0))}>
             <input className={field} inputMode="decimal" autoComplete="off" value={units} onChange={(e) => setUnits(e.target.value)} />
           </Field>
         )}
       </div>
-      {act.on === "sell" && now && now.units > 0 && <button type="button" className="text-btn" onClick={() => setUnits(String(now.units).replace(".", ","))}>{L({ en: "Sell all, {u} {w}", id: "Jual semua, {u} {w}" }).replace("{u}", uf(now.units)).replace("{w}", w.unit)}</button>}
+      {switching && (
+        <Field label={L({ en: "Units entering the new fund (optional)", id: "Jumlah unit yang masuk ke produk baru (opsional)" })} error={say("unitsIn")} warn={oddIn || (!!unitsIn.trim() && !(uIn > 0))}
+          hint={!unitsIn.trim() ? L({ en: "Leave empty while the switch is still processing.", id: "Kosongkan bila pemindahannya masih diproses." }) : !(uIn > 0) ? L({ en: "Not a number", id: "Bukan angka" })
+            : `= ${uf(uIn)} ${w.unit}${rp > 0 ? ` · ${w.price} ${uf(rp / uIn)}` : ""}${oddIn ? `. ${L({ en: "Far from the latest {r}. Check the dots and commas.", id: "Jauh dari NAB terakhir {r}. Periksa titik dan komanya." }).replace("{r}", uf(navIn!))}` : ""}`}>
+          <input className={field} inputMode="decimal" autoComplete="off" value={unitsIn} onChange={(e) => setUnitsIn(e.target.value)} />
+        </Field>
+      )}
+      {switching && <p className="text-xs">{L({ en: "Cash is not touched. The gain or loss on the units leaving is recorded as realised.", id: "Saldo kas tidak berubah. Untung atau rugi dari unit yang keluar dicatat sebagai terealisasi." })}</p>}
+      {act.on === "edit" && moved && <p className="text-xs">{L({ en: "The amount applies to both funds in this switch. Units are edited per fund.", id: "Nominalnya berlaku untuk kedua produk dalam pemindahan ini. Unitnya diubah per produk." })}</p>}
+      {later && <p className="text-xs">{L({ en: "Units were matched on {m}, so this edit changes the months before it, not the units and capital after it.", id: "Unitnya sudah dicocokkan pada {m}, jadi ubahan ini berlaku untuk bulan sebelumnya. Unit sesudahnya tetap mengikuti angka cocokan." }).replace("{m}", p.dateLabel(`${later}-01`).replace(/^1\s/, ""))}</p>}
+      {(act.on === "sell" || switching) && now && now.units > 0 && <button type="button" className="text-btn" onClick={() => setUnits(String(now.units).replace(".", ","))}>{(switching ? L({ en: "Switch all, {u} {w}", id: "Pindahkan semua, {u} {w}" }) : L({ en: "Sell all, {u} {w}", id: "Jual semua, {u} {w}" })).replace("{u}", uf(now.units)).replace("{w}", w.unit)}</button>}
       {price}
       {act.on === "match" && units.trim() && u >= 0 && (
         <p className="text-sm">

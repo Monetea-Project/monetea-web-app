@@ -33,6 +33,8 @@ export type FinanceTx = {
   split?: PaySplit;
   /** REKSADANA: unit yang dibeli / dijual (lihat finance-fund.ts). Tidak ada = masih diproses. */
   units?: number;
+  /** PINDAH PRODUK (kedua sisi dihitung per satuan): `units` = yang KELUAR dari pos asal, `unitsIn` = yang MASUK ke pos tujuan. */
+  unitsIn?: number;
   /** BAYAR UTANG: id transaksi pembelian yang dicicil (untuk "cicilan ke-x" & jatuh tempo berikutnya). */
   planTx?: string;
 };

@@ -38,7 +38,7 @@ export type FundMonth = {
   /** nilai rupiah = unit × NAB + pending (belum ada NAB → modal + pending) */
   value: number;
 };
-export type FundBook = { id: string; sharia?: boolean; start: string; /** unit yang sudah dipegang saat mulai dicatat */ startUnits: number; months: FundMonth[]; waiting: FinanceTx[] };
+export type FundBook = { id: string; sharia?: boolean; start: string; /** unit yang sudah dipegang saat mulai dicatat */ startUnits: number; months: FundMonth[]; waiting: FinanceTx[]; /** semua mutasi pos ini beserta unitnya (tidak ada = masih diproses) */ moves: { tx: FinanceTx; units?: number }[] };
 
 const round = (n: number, d: number) => { const k = 10 ** d; return Math.round((n + Number.EPSILON) * k) / k || 0; };
 export const roundUnits = (n: number) => round(n, 6);
@@ -48,13 +48,18 @@ const inOrder = (a: FinanceTx, b: FinanceTx) => (a.date + (a.ts ?? "")).localeCo
 const rowsOf = (balances: BalanceItem[], pid: string) => balances.filter((b) => b.pid === pid).sort((a, b) => a.ym.localeCompare(b.ym));
 export const fundPids = (balances: BalanceItem[]) => [...new Set(balances.filter((b) => b.fund).map((b) => b.pid))];
 
+/** Kolom unit milik satu sisi transfer. Pos tujuan memakai `unitsIn` bila pos asalnya juga dihitung per satuan pada bulan itu (pindah produk). */
+const keyOf = (balances: BalanceItem[], t: FinanceTx, pid: string): "units" | "unitsIn" =>
+  t.to === pid && balances.some((b) => b.pid === t.from && b.fund && b.ym <= t.date.slice(0, 7)) ? "unitsIn" : "units";
+
 /** Hitung satu pos reksadana per bulan, dari bulan unitnya mulai dicatat s.d. `toYm` (berhenti bila pos ditutup). */
 export function fundBook(balances: BalanceItem[], txs: FinanceTx[], pid: string, toYm: string): FundBook | null {
   const rows = rowsOf(balances, pid);
   const head = rows.find((r) => r.fund);
   if (!head) return null;
   const mine = txs.filter((t) => (t.from === pid || t.to === pid) && t.from !== t.to && t.date.slice(0, 7) >= head.ym).sort(inOrder);
-  const book: FundBook = { id: head.fund!, start: head.ym, startUnits: head.units ?? 0, months: [], waiting: mine.filter((t) => t.units === undefined) };
+  const moves = mine.map((tx) => ({ tx, units: tx[keyOf(balances, tx, pid)] }));
+  const book: FundBook = { id: head.fund!, start: head.ym, startUnits: head.units ?? 0, months: [], moves, waiting: moves.filter((x) => x.units === undefined).map((x) => x.tx) };
   let units = 0, cost = 0, realized = 0, pending = 0;
   let nav: number | undefined, navDate: string | undefined;
   for (let m = head.ym; m <= toYm; m = shiftYm(m, 1)) {
@@ -68,17 +73,17 @@ export function fundBook(balances: BalanceItem[], txs: FinanceTx[], pid: string,
       if (r.sharia !== undefined) book.sharia = r.sharia;
     }
     let flow = 0;
-    for (const t of mine) {
+    for (const { tx: t, units: n } of moves) {
       if (t.date.slice(0, 7) !== m) continue;
       const buy = t.to === pid;
       flow += buy ? t.amount : -t.amount;
-      if (t.units === undefined) { pending += buy ? t.amount : -t.amount; continue; }
-      if (buy) { units += t.units; cost += t.amount; continue; }
-      if (!t.units) continue; // sudah termasuk dalam unit yang diketik saat pos dihubungkan
-      const part = units > 0 ? cost * Math.min(1, t.units / units) : 0;
+      if (n === undefined) { pending += buy ? t.amount : -t.amount; continue; }
+      if (buy) { units += n; cost += t.amount; continue; }
+      if (!n) continue; // sudah termasuk dalam unit yang diketik saat pos dihubungkan
+      const part = units > 0 ? cost * Math.min(1, n / units) : 0;
       realized += t.amount - part;
       cost -= part;
-      units -= t.units;
+      units -= n;
     }
     units = roundUnits(units);
     if (Math.abs(units) < UNIT_EPS) units = 0;
@@ -143,6 +148,21 @@ export const fundFailed = (r: FundResult): r is { error: FundError } => "error" 
 const dayOk = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d);
 const heldAt = (b: FundBooks, pid: string, ym: string) => fundBook(b.balances, b.txs, pid, ym)?.months.at(-1);
 
+/** Pos tujuan pembelian: yang sudah ada (diperiksa), atau produk baru yang dibuat di bulan `ym`. */
+function placeAt(b: FundBooks, p: { pid?: string; newPid: string; product?: FundProduct }, ym: string): { balances: BalanceItem[]; pid: string } | { error: FundError } {
+  if (p.pid) {
+    const book = fundBook(b.balances, b.txs, p.pid, ym);
+    if (!book) return { error: "gone" };
+    if (ym < book.start) return { error: "date" };
+    return book.months.at(-1)?.ym === ym ? { balances: b.balances, pid: p.pid } : { error: "gone" };
+  }
+  if (!p.product?.name.trim()) return { error: "product" };
+  // pembelian bulan lalu: harga terbaru dipasang di bulannya sendiri, supaya bulan pembelian tidak dinilai dengan harga sekarang
+  const { nav, navDate = "" } = p.product, later = !!nav && navDate.slice(0, 7) > ym;
+  const balances: BalanceItem[] = [...b.balances, { id: p.newPid, pid: p.newPid, ym, kind: "asset", group: "investment", sub: "", ...headOf(later ? { ...p.product, nav: undefined } : p.product), amount: 0, units: 0, cost: 0 }];
+  return { pid: p.newPid, balances: later ? put(balances, p.newPid, navDate.slice(0, 7), { nav, navDate }) : balances };
+}
+
 /** BELI: kas → pos reksadana. `units` kosong = masih diproses. Tanpa `pid` = produk baru, posnya dibuat di bulan pembelian. */
 export function buyFund(
   b: FundBooks,
@@ -153,20 +173,9 @@ export function buyFund(
   if (!(p.amount > 0)) return { error: "amount" };
   if (p.units !== undefined && !(p.units > 0)) return { error: "units" };
   const ym = p.date.slice(0, 7);
-  let { balances } = b;
-  const pid = p.pid ?? p.newPid;
-  if (p.pid) {
-    const book = fundBook(balances, b.txs, pid, ym);
-    if (!book) return { error: "gone" };
-    if (ym < book.start) return { error: "date" };
-    if (book.months.at(-1)?.ym !== ym) return { error: "gone" };
-  } else {
-    if (!p.product?.name.trim()) return { error: "product" };
-    // pembelian bulan lalu: harga terbaru dipasang di bulannya sendiri, supaya bulan pembelian tidak dinilai dengan harga sekarang
-    const { nav, navDate = "" } = p.product, later = !!nav && navDate.slice(0, 7) > ym;
-    balances = [...balances, { id: pid, pid, ym, kind: "asset", group: "investment", sub: "", ...headOf(later ? { ...p.product, nav: undefined } : p.product), amount: 0, units: 0, cost: 0 }];
-    if (later) balances = put(balances, pid, navDate.slice(0, 7), { nav, navDate });
-  }
+  const at = placeAt(b, p, ym);
+  if ("error" in at) return at;
+  const { balances, pid } = at;
   const tx: FinanceTx = { id: p.id, ts: p.ts, date: p.date, type: "transfer", from: p.from, to: pid, category: "Transfer", amount: Math.round(p.amount), note: p.note, qty: 1, ...(p.account ? { account: p.account } : {}), ...(p.units ? { units: roundUnits(p.units) } : {}) };
   return { balances, txs: [...b.txs, tx] };
 }
@@ -189,11 +198,17 @@ export function holdFund(b: FundBooks, p: { pid?: string; newPid: string; produc
   if (!p.pid) return { ...b, balances: [...b.balances, { id: p.newPid, pid: p.newPid, ym: p.ym, kind: "asset", group: "investment", sub: "", ...headOf(p.product), amount: Math.round(p.cost), units, cost: Math.round(p.cost) }] };
   const rows = rowsOf(b.balances, p.pid);
   if (!rows.length || rows[0].ym > p.ym || rows.some((r) => r.removed && r.ym <= p.ym)) return { error: "gone" };
-  const mine = (t: FinanceTx) => t.date.slice(0, 7) >= p.ym && (t.from === p.pid || t.to === p.pid) && t.units === undefined;
+  const mine = (t: FinanceTx) => t.date.slice(0, 7) >= p.ym && (t.from === p.pid || t.to === p.pid) && t.from !== t.to;
   const bought = b.txs.filter((t) => mine(t) && t.to === p.pid).reduce((s, t) => s + t.amount, 0);
+  // lawannya juga dihitung per satuan → jadi pindah produk: unit milik lawan dipindah ke kolomnya, sisi pos ini 0 (sudah termasuk)
+  const joined = (t: FinanceTx): FinanceTx => {
+    if (t.to === p.pid) return { ...t, [keyOf(b.balances, t, p.pid!)]: 0 };
+    const { units: theirs, ...rest } = t;
+    return fundPids(b.balances).includes(t.to ?? "") ? { ...rest, units: 0, ...(theirs === undefined ? {} : { unitsIn: theirs }) } : { ...t, units: 0 };
+  };
   return {
     balances: put(b.balances, p.pid, p.ym, { ...headOf(p.product), units, cost: Math.round(p.cost) - bought }),
-    txs: b.txs.map((t) => (mine(t) ? { ...t, units: 0 } : t)),
+    txs: b.txs.map((t) => (mine(t) ? joined(t) : t)),
   };
 }
 
@@ -228,16 +243,59 @@ export function addPlain(b: FundBooks, p: { id: string; ts: string; pid?: string
 }
 
 /** Isi unit untuk pembelian (atau penjualan) yang masih diproses. */
-export function confirmUnits(b: FundBooks, txId: string, units: number): FundResult {
+export function confirmUnits(b: FundBooks, txId: string, units: number, pid?: string): FundResult {
   const t = b.txs.find((x) => x.id === txId);
-  if (!t) return { error: "gone" };
-  if (!(units > 0)) return { error: "units" };
-  if (!fundPids(b.balances).includes(t.to ?? "")) {
-    const held = heldAt(b, t.from ?? "", t.date.slice(0, 7));
-    if (!held) return { error: "gone" };
-    if (units > held.units + UNIT_EPS) return { error: "tooMany" };
-  }
-  return { ...b, txs: b.txs.map((x) => (x === t ? { ...x, units: roundUnits(units) } : x)) };
+  return t ? editMove(b, { txId, pid: pid ?? (fundPids(b.balances).includes(t.to ?? "") ? t.to! : t.from ?? ""), units, amount: t.amount }) : { error: "gone" };
+}
+
+/** UBAH satu mutasi: unit sisi pos `pid` dan nominalnya. Ditolak bila membuat unit yang dipegang jadi minus di bulan mana pun. */
+export function editMove(b: FundBooks, p: { txId: string; pid: string; units: number; amount: number }): FundResult {
+  const t = b.txs.find((x) => x.id === p.txId);
+  if (!t || !fundPids(b.balances).includes(p.pid) || (t.from !== p.pid && t.to !== p.pid)) return { error: "gone" };
+  if (!(p.amount > 0)) return { error: "amount" };
+  if (!(p.units > 0)) return { error: "units" };
+  const next = { ...b, txs: b.txs.map((x) => (x === t ? { ...x, amount: Math.round(p.amount), [keyOf(b.balances, t, p.pid)]: roundUnits(p.units) } : x)) };
+  return short(next, p.pid) ? { error: "tooMany" } : next;
+}
+/** ada bulan dengan unit minus (terjual lebih banyak dari yang dipegang) */
+const short = (b: FundBooks, pid: string) => {
+  const last = b.txs.reduce((m, t) => (t.date.slice(0, 7) > m ? t.date.slice(0, 7) : m), b.balances.reduce((m, r) => (r.ym > m ? r.ym : m), ""));
+  return !!fundBook(b.balances, b.txs, pid, last)?.months.some((m) => m.units < -UNIT_EPS);
+};
+/** Bulan pertama SESUDAH `ym` yang unitnya pernah dicocokkan: dari situ unit mengikuti angka cocokan, bukan mutasi sebelumnya. */
+export const matchedAfter = (balances: BalanceItem[], pid: string, ym: string) => rowsOf(balances, pid).find((r) => r.ym > ym && r.units !== undefined)?.ym;
+
+/** Yang diketik saat pos mulai dicatat ("Sudah punya" / "Lengkapi detail"): unit dan modal, termasuk setoran bulan itu yang sudah termasuk di dalamnya. */
+export function opening(b: FundBooks, pid: string): { ym: string; units: number; cost: number; within: number } | null {
+  const head = rowsOf(b.balances, pid).find((r) => r.fund);
+  if (!head || !(head.units! > 0)) return null;
+  const within = b.txs.filter((t) => t.to === pid && t.date.startsWith(head.ym) && t[keyOf(b.balances, t, pid)] === 0).reduce((s, t) => s + t.amount, 0);
+  return { ym: head.ym, units: head.units!, cost: (head.cost ?? 0) + within, within };
+}
+export function editOpening(b: FundBooks, p: { pid: string; units: number; cost: number }): FundResult {
+  const o = opening(b, p.pid);
+  if (!o) return { error: "gone" };
+  if (!(p.cost > 0)) return { error: "amount" };
+  if (!(p.units > 0)) return { error: "units" };
+  const next = { ...b, balances: put(b.balances, p.pid, o.ym, { units: roundUnits(p.units), cost: Math.round(p.cost) - o.within }) };
+  return short(next, p.pid) ? { error: "tooMany" } : next;
+}
+
+/** PINDAH PRODUK (switching): unit keluar dari `pid`, lalu masuk ke produk lain tanpa lewat kas. `unitsIn` kosong = masih diproses.
+ *  Pos asal dihitung seperti dijual (untungnya terealisasi), modal pos tujuan = nominal yang pindah. */
+export function switchFund(b: FundBooks, p: { id: string; ts: string; pid: string; toPid?: string; newPid: string; product?: FundProduct; date: string; amount: number; units: number; unitsIn?: number; note: string }): FundResult {
+  if (!dayOk(p.date)) return { error: "date" };
+  if (p.toPid === p.pid) return { error: "product" };
+  if (!(p.amount > 0)) return { error: "amount" };
+  if (!(p.units > 0) || (p.unitsIn !== undefined && !(p.unitsIn > 0))) return { error: "units" };
+  const ym = p.date.slice(0, 7);
+  const held = heldAt(b, p.pid, ym);
+  if (!held || held.ym !== ym) return { error: "date" };
+  if (p.units > held.units + UNIT_EPS) return { error: "tooMany" };
+  const at = placeAt(b, { pid: p.toPid, newPid: p.newPid, product: p.product }, ym);
+  if ("error" in at) return at;
+  const tx: FinanceTx = { id: p.id, ts: p.ts, date: p.date, type: "transfer", from: p.pid, to: at.pid, category: "Transfer", amount: Math.round(p.amount), note: p.note, qty: 1, units: roundUnits(Math.min(p.units, held.units)), ...(p.unitsIn ? { unitsIn: roundUnits(p.unitsIn) } : {}) };
+  return { balances: at.balances, txs: [...b.txs, tx] };
 }
 
 /** JUAL: pos reksadana → kas. `amount` = uang yang diterima. */
@@ -259,29 +317,29 @@ export function matchUnits(b: FundBooks, pid: string, ym: string, units: number)
   const book = fundBook(b.balances, b.txs, pid, ym);
   const now = book?.months.at(-1);
   if (!book || !now || now.ym !== ym) return { error: "gone" };
-  const moved = b.txs.filter((t) => t.date.startsWith(ym) && t.units).reduce((s, t) => s + (t.to === pid ? t.units! : t.from === pid ? -t.units! : 0), 0);
+  const moved = book.moves.filter((x) => x.tx.date.startsWith(ym)).reduce((s, { tx, units: n = 0 }) => s + (tx.to === pid ? n : -n), 0);
   return { ...b, balances: put(b.balances, pid, ym, { units: roundUnits(units - moved) }) };
 }
 
 // ── PENGAMAN VERSI LAMA: Monetea sebelum fitur ini membuang kolom unit saat menyimpan (validasi lama tidak mengenalnya).
 // Tiap perangkat menyimpan salinan kolomnya; bila data dibuka lagi dan SEMUA kolom unit hilang, kolom itu dikembalikan.
 const ROW_KEYS = ["fund", "sharia", "units", "cost", "nav", "navDate"] as const;
-export type FundBackup = { rows: Record<string, Partial<BalanceItem>>; txs: Record<string, { units: number; amount: number; from?: string; to?: string }> };
+export type FundBackup = { rows: Record<string, Partial<BalanceItem>>; txs: Record<string, { units?: number; unitsIn?: number; amount: number; from?: string; to?: string }> };
 export function fundBackup(b: FundBooks): FundBackup | null {
   if (!b.balances.some((r) => r.fund)) return null;
   const pids = new Set(fundPids(b.balances));
   const rows: FundBackup["rows"] = {};
   for (const r of b.balances) if (pids.has(r.pid) && ROW_KEYS.some((k) => r[k] !== undefined)) rows[r.id] = Object.fromEntries(ROW_KEYS.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
   const txs: FundBackup["txs"] = {};
-  for (const t of b.txs) if (t.units !== undefined) txs[t.id] = { units: t.units, amount: t.amount, from: t.from, to: t.to };
+  for (const t of b.txs) if (t.units !== undefined || t.unitsIn !== undefined) txs[t.id] = { ...(t.units === undefined ? {} : { units: t.units }), ...(t.unitsIn === undefined ? {} : { unitsIn: t.unitsIn }), amount: t.amount, from: t.from, to: t.to };
   return { rows, txs };
 }
 export function restoreFunds(b: FundBooks, k: FundBackup | null): FundBooks {
-  if (!k?.rows || !k.txs || b.balances.some((r) => r.fund) || b.txs.some((t) => t.units !== undefined)) return b;
+  if (!k?.rows || !k.txs || b.balances.some((r) => r.fund) || b.txs.some((t) => t.units !== undefined || t.unitsIn !== undefined)) return b;
   if (!b.balances.some((r) => k.rows[r.id]?.fund)) return b;
   return {
     balances: b.balances.map((r) => (k.rows[r.id] ? { ...r, ...k.rows[r.id] } : r)),
-    txs: b.txs.map((t) => { const u = k.txs[t.id]; return u && u.amount === t.amount && u.from === t.from && u.to === t.to ? { ...t, units: u.units } : t; }),
+    txs: b.txs.map((t) => { const u = k.txs[t.id]; return u && u.amount === t.amount && u.from === t.from && u.to === t.to ? { ...t, ...(u.units === undefined ? {} : { units: u.units }), ...(u.unitsIn === undefined ? {} : { unitsIn: u.unitsIn }) } : t; }),
   };
 }
 

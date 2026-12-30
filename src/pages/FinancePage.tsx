@@ -43,7 +43,7 @@ import { CatList } from "@/components/finance/CatList";
 import { GoalsView } from "@/components/finance/GoalsView";
 import { InvestView } from "@/components/finance/InvestView";
 import { investReport } from "@/lib/finance-invest";
-import { fundBackup, fundBook, fundFailed, fundPids, restoreFunds, revalueFunds, type FundBackup } from "@/lib/finance-fund";
+import { fundBackup, fundBook, fundFailed, fundPids, matchedAfter, opening, restoreFunds, revalueFunds, type FundBackup } from "@/lib/finance-fund";
 import { AssetMix } from "@/components/finance/AssetMix";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
 import { debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
@@ -1131,7 +1131,7 @@ export default function FinancePage() {
           makePayment({ id, ts, date, from: from!, to: to!, principal: pPrincipal, interest: pInterest, fee: pFee, planTx: form.planTx || undefined, category, note: base.note, extra: journal })
         : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || lending || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount,
             // unit reksadana tetap berlaku selama uang dan posnya tidak diubah; selain itu diisi ulang di Investasi
-            ...(editOrig?.units !== undefined && editOrig.from === from && editOrig.to === to && editOrig.amount === amount ? { units: editOrig.units } : {}) };
+            ...(editOrig && editOrig.from === from && editOrig.to === to && editOrig.amount === amount ? { ...(editOrig.units !== undefined ? { units: editOrig.units } : {}), ...(editOrig.unitsIn !== undefined ? { unitsIn: editOrig.unitsIn } : {}) } : {}) };
     changeRows(() => setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]));
     setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : toPid, from: fromPid, source: bNewLiab || tNewTrust || rNew ? "" : form.source, ...done });
   };
@@ -4096,6 +4096,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
             report={investReport(series, all, month, every)}
             fund={{
               today: todayIso, books,
+              opening: (pid) => opening({ balances, txs: all }, pid), matchedAfter: (pid, ym) => matchedAfter(balances, pid, ym),
               manual: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "investment" && !p.fund).map((p) => ({ pid: p.pid, label: posLabel(p) || "—", name: p.name, sub: p.sub, category: p.category, amount: p.amount })),
               cash: posAt(thisMonth).filter((p) => p.kind === "asset" && p.group === "current").map((p) => ({ pid: p.pid, name: p.name, label: posLabel(p), amount: p.amount })),
               apply: (fn) => {

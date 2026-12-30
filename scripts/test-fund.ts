@@ -5,7 +5,7 @@ import { wealthSeries, type BalanceItem } from "../src/lib/finance.ts";
 import { investReport } from "../src/lib/finance-invest.ts";
 import { netWorthChange } from "../src/lib/finance-networth.ts";
 import { readFunds, readNavs } from "../src/lib/fund-source.ts";
-import { addPlain, applyNav, buyFund, confirmUnits, fundBackup, fundBook, fundFailed, holdFund, matchUnits, parseUnits, restoreFunds, revalueFunds, sellFund, setPrice, type FundBooks, type FundResult } from "../src/lib/finance-fund.ts";
+import { addPlain, applyNav, buyFund, confirmUnits, editMove, editOpening, fundBackup, fundBook, fundFailed, holdFund, matchedAfter, matchUnits, opening, parseUnits, restoreFunds, revalueFunds, sellFund, setPrice, switchFund, type FundBooks, type FundResult } from "../src/lib/finance-fund.ts";
 
 let pass = 0, fail = 0;
 const eq = (name: string, got: unknown, want: unknown) => {
@@ -22,6 +22,8 @@ const report = (b: FundBooks, ym = NOW) => {
   const series = wealthSeries(b.balances, b.txs, "0000-00", NOW);
   return investReport(series, b.txs, ym, new Map([...new Set(b.balances.filter((x) => x.fund).map((x) => x.pid))].map((p) => [p, fundBook(b.balances, b.txs, p, ym)!])));
 };
+/** baris laporan tanpa transaksi mentahnya (urutan kolomnya berubah saat disimpan) */
+const flat = (r: ReturnType<typeof report>["rows"][number]) => ({ ...r, fund: r.fund && { ...r.fund, moves: r.fund.moves.map((m) => [m.tx.id, m.units]) } });
 const start: FundBooks = { balances: [{ id: "bca", pid: "bca", ym: "2026-10", kind: "asset", group: "current", name: "BCA", sub: "", category: "", amount: 10_000_000 }], txs: [] };
 const product = { id: "RD42", name: "Contoh Pasar Uang Syariah", category: "Reksadana Pasar Uang", sharia: true, nav: 1000, navDate: "2026-10-05" };
 const buy = (b: FundBooks, id: string, date: string, amount: number, units?: number, pid?: string) =>
@@ -117,14 +119,50 @@ eq("deposito yang sudah punya: tanpa transaksi", [must(addPlain(start, plain)).t
 eq("setoran tambahan ke pos lama", posOf(must(addPlain(p1, { ...plain, id: "p2", pid: "dep", from: "bca", amount: 500_000 })), NOW, "dep")?.amount, 2_500_000);
 eq("setoran sebelum posnya ada ditolak", addPlain(p1, { ...plain, pid: "dep", from: "bca", date: "2026-11-01" }), { error: "date" });
 const gs = cleanFinance({ transactions: g2.txs, balances: g2.balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };
-eq("emas lolos validasi simpan", report({ balances: gs.balances, txs: gs.transactions }).rows[0], report(g2).rows[0]);
+eq("emas lolos validasi simpan", flat(report({ balances: gs.balances, txs: gs.transactions }).rows[0]), flat(report(g2).rows[0]));
+
+console.log("— Koreksi & pindah produk");
+const c1 = buy(start, "c1", "2026-11-05", 1_000_000, 100);
+const now = (x: FundBooks, pid = "rd") => { const m = fundBook(x.balances, x.txs, pid, NOW)!.months.at(-1)!; return [m.units, m.cost, m.pending, m.realized]; };
+eq("unit salah ketik diubah langsung", now(settle(must(editMove(c1, { txId: "c1", pid: "rd", units: 1000, amount: 1_000_000 })))), [1000, 1_000_000, 0, 0]);
+eq("nominal ikut diubah, kas menyesuaikan", posOf(settle(must(editMove(c1, { txId: "c1", pid: "rd", units: 900, amount: 900_000 }))), NOW, "bca")?.amount, 9_100_000);
+const c2 = settle(must(sellFund(must(editMove(c1, { txId: "c1", pid: "rd", units: 1000, amount: 1_000_000 })), { id: "s", ts: "z", pid: "rd", date: "2026-12-01", to: "bca", amount: 660_000, units: 600, note: "" })));
+eq("koreksi yang membuat unit minus ditolak", editMove(c2, { txId: "c1", pid: "rd", units: 500, amount: 1_000_000 }), { error: "tooMany" });
+eq("koreksi penjualan melebihi unit ditolak", editMove(c2, { txId: "s", pid: "rd", units: 1001, amount: 660_000 }), { error: "tooMany" });
+eq("koreksi penjualan", now(settle(must(editMove(c2, { txId: "s", pid: "rd", units: 500, amount: 550_000 })))), [500, 500_000, 0, 50_000]);
+const mt = settle(must(matchUnits(c1, "rd", NOW, 120)));
+eq("bulan cocokan sesudahnya ketahuan", [matchedAfter(mt.balances, "rd", "2026-11"), matchedAfter(c1.balances, "rd", "2026-11")], [NOW, undefined]);
+const o1 = settle(must(holdFund(start, { newPid: "rd", product, ym: NOW, units: 10, cost: 5_000 })));
+eq("angka awal dibaca & diubah", [opening(o1, "rd"), now(settle(must(editOpening(o1, { pid: "rd", units: 12, cost: 11_000 }))))], [{ ym: NOW, units: 10, cost: 5_000, within: 0 }, [12, 11_000, 0, 0]]);
+const withTx: FundBooks = { balances: [...start.balances, { id: "old", pid: "old", ym: "2026-10", kind: "asset", group: "investment", name: "Lama", sub: "", category: "", amount: 0 }], txs: [{ id: "w", date: "2026-12-02", type: "transfer", from: "bca", to: "old", category: "Transfer", amount: 300_000, note: "" }] };
+const o2 = settle(must(holdFund(withTx, { pid: "old", newPid: "", product, ym: NOW, units: 500, cost: 500_000 })));
+eq("angka awal pos lama memuat setoran bulan itu", [opening(o2, "old")?.cost, now(settle(must(editOpening(o2, { pid: "old", units: 500, cost: 450_000 }))), "old")], [500_000, [500, 450_000, 0, 0]]);
+const base2 = nav(buy(start, "b", "2026-11-05", 1_000_000, 1000), "rd", [["2026-12-20", 1100]]);
+const other = { id: "RD99", name: "Contoh Saham", category: "Reksadana Saham", nav: 2000, navDate: "2026-12-20" };
+const sw = (x?: number) => settle(must(switchFund(base2, { id: "sw", ts: "z", pid: "rd", newPid: "rs", product: other, date: "2026-12-21", amount: 440_000, units: 400, unitsIn: x, note: "Pindah" })));
+eq("pindah: unit keluar & masuk terpisah", [now(sw(220)), now(sw(220), "rs")], [[600, 600_000, 0, 40_000], [220, 440_000, 0, 0]]);
+eq("pindah: kas & kekayaan tidak berubah", [posOf(sw(220), NOW, "bca")?.amount, report(sw(220)).value], [9_000_000, 1_100_000]);
+eq("pindah: bukan setoran atau pencairan", [report(sw(220)).deposit, report(sw(220)).withdraw], [0, 0]);
+eq("pindah: unit tujuan menunggu", [now(sw(), "rs"), fundBook(sw().balances, sw().txs, "rs", NOW)!.waiting.length, fundBook(sw().balances, sw().txs, "rd", NOW)!.waiting.length], [[0, 0, 440_000, 0], 1, 0]);
+eq("pindah: isi unit tujuan tidak mengubah unit asal", [now(settle(must(confirmUnits(sw(), "sw", 220, "rs"))), "rs"), now(settle(must(confirmUnits(sw(), "sw", 220, "rs"))))], [[220, 440_000, 0, 0], [600, 600_000, 0, 40_000]]);
+eq("pindah melebihi unit / ke diri sendiri ditolak", [switchFund(base2, { id: "x", ts: "", pid: "rd", newPid: "rs", product: other, date: "2026-12-21", amount: 1, units: 1001, note: "" }), switchFund(base2, { id: "x", ts: "", pid: "rd", toPid: "rd", newPid: "", date: "2026-12-21", amount: 1, units: 1, note: "" })], [{ error: "tooMany" }, { error: "product" }]);
+eq("cocokkan setelah pindah", now(settle(must(matchUnits(sw(220), "rs", NOW, 221))), "rs")[0], 221);
+const sc = cleanFinance({ transactions: sw(220).txs, balances: sw(220).balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };
+eq("pindah lolos validasi simpan", now({ balances: sc.balances, txs: sc.transactions }, "rs"), [220, 440_000, 0, 0]);
+const cut = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([k]) => !["fund", "sharia", "units", "unitsIn", "cost", "nav", "navDate"].includes(k))) as T;
+eq("pindah dipulihkan dari versi lama", now(settle(restoreFunds({ balances: sw(220).balances.map(cut), txs: sw(220).txs.map(cut) }, fundBackup(sw(220)))), "rs"), [220, 440_000, 0, 0]);
+// pos lama yang dulu mentransfer ke reksadana, baru kemudian dihubungkan
+const late: FundBooks = { balances: withTx.balances.map((r) => (r.pid === "old" ? { ...r, amount: 900_000 } : r)), txs: [] };
+const l1 = settle(must(buyFund(late, { id: "l", ts: "", newPid: "rd", product, date: "2026-12-03", from: "old", amount: 200_000, units: 200, note: "" })));
+const l2 = settle(must(holdFund(l1, { pid: "old", newPid: "", product: other, ym: NOW, units: 350, cost: 600_000 })));
+eq("asal dihubungkan belakangan: unit tujuan tetap", [now(l2), now(l2, "old")], [[200, 200_000, 0, 0], [350, 600_000, 0, 0]]);
 
 console.log("— Simpan & versi lama");
 const saved = cleanFinance({ transactions: b.txs, balances: b.balances }) as unknown as { transactions: FundBooks["txs"]; balances: BalanceItem[] };
 const sb = { balances: saved.balances, txs: saved.transactions };
-eq("lolos validasi simpan tanpa kehilangan unit", report(sb).rows[0], report(b).rows[0]);
+eq("lolos validasi simpan tanpa kehilangan unit", flat(report(sb).rows[0]), flat(report(b).rows[0]));
 eq("status syariah ikut tersimpan", saved.balances.find((r) => r.fund)?.sharia, true);
-const strip = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([k]) => !["fund", "sharia", "units", "cost", "nav", "navDate"].includes(k))) as T;
+const strip = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([k]) => !["fund", "sharia", "units", "cost", "nav", "navDate", "unitsIn"].includes(k))) as T;
 const old = { balances: b.balances.map(strip), txs: b.txs.map(strip) };
 eq("versi lama tetap menampilkan nilai yang benar", posOf(old, NOW, "rd")?.amount, 1_545_750);
 eq("unit yang dibuang versi lama dipulihkan", report(settle(restoreFunds(old, fundBackup(b)))).rows[0], report(b).rows[0]);

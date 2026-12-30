@@ -72,6 +72,7 @@ export function cleanFinance(raw: unknown) {
       ...cleanCredit(t.credit),
       ...cleanSplit(t.split),
       ...(dec(t.units) !== undefined ? { units: dec(t.units) } : {}),
+      ...(dec(t.unitsIn) !== undefined ? { unitsIn: dec(t.unitsIn) } : {}),
       ...(typeof t.planTx === "string" && t.planTx ? { planTx: t.planTx.slice(0, 40) } : {}),
     }));
   // pos Wealth: baris definisi/perubahan per bulan (lihat BalanceItem di src/lib/finance.ts); kolom opsional = tidak diubah bulan itu
