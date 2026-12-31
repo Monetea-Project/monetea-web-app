@@ -33,7 +33,7 @@ import { DashGreeting } from "@/components/finance/DashGreeting";
 import { desktop, folderVault, isWeb, vaultApi, type RecentVault, type Vault } from "@/lib/vault-api";
 import { GroupAllButtons, GroupArrow, GroupToggle } from "@/components/finance/RowGroups";
 import { groupRows, useOpenGroups } from "@/lib/finance-groups";
-import { addPurchase, deleteTx as deleteFrom, editDropsAsset, editPurchase, failed, makePayment, noSchedule, purchaseLocked, type CreditError, type Result as BooksResult } from "@/lib/finance-credit";
+import { addPurchase, deleteTx as deleteFrom, editDropsAsset, editPurchase, failed, loanCredit, makePayment, noSchedule, purchaseLocked, type CreditError, type Result as BooksResult } from "@/lib/finance-credit";
 import { MonthlyBars } from "@/components/finance/MonthlyBars";
 import { useSignal } from "@/lib/signal-color";
 import { MarketWidget } from "@/components/finance/MarketWidget";
@@ -56,7 +56,7 @@ import { avgSurplus, planGoals, type Goal } from "@/lib/finance-goals";
 import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
 import { allocateActuals, budgetSuggest, budgetUse, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, formula, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, isReceivable, isTrust, repairTrust, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
-import { creditPlan, customPlan, DEBT_SOURCES, dueDate, expenseOf, expenseParts, hasSchedule, incomeOf, isDebtPay, isPurchase, planPayments, planStatus, splitEven, type CreditCls, type SchedItem } from "@/lib/finance";
+import { creditPlan, customPlan, DEBT_SOURCES, dueDate, evenSchedule, expenseOf, expenseParts, hasSchedule, incomeOf, isDebtPay, isPlanned, isPurchase, planPayments, planStatus, splitEven, type CreditCls, type SchedItem } from "@/lib/finance";
 import { cfBudgetTxs, cfType, debtPaySummary, monthOutlook, type OutlookBill, dueStatus, planDueRows, planPaySplit, type DebtDue, type DueState } from "@/lib/finance";
 import { balanceSheet, configureDebt, debtFlow, isSpend, monthlyChange, monthlyTotals, monthMoves, monthTotal, monthlyWealth, shiftYm, wealthSeries, type BalanceItem, type FinanceTx, type Position } from "@/lib/finance";
 import { buildFinanceExport, EXPORT_TABS, monthRange, toCsvFile, toMarkdownFile, type ExportDoc, type ExportTab } from "@/lib/finance-export";
@@ -463,6 +463,8 @@ function fitRows(rows: SchedRow[], tenor: number, firstDue: string, inst: number
   return Array.from({ length: n }, (_, k) => rows[k] ?? { due: firstDue ? dueDate(firstDue, k) : "", amount: inst > 0 ? String(inst) : even[k] ? String(even[k]) : "" });
 }
 const rowsToSched = (rows: SchedRow[]): SchedItem[] => rows.map((r) => ({ due: r.due, amount: parseRupiah(r.amount) }));
+/** isian jadwal cicilan kosong */
+const NO_PLAN = { installment: "", tenor: "", firstDue: "", custom: false, sched: [] as SchedRow[], amtAuto: false };
 const rowsIncomplete = (rows: SchedRow[]) => rows.some((r) => !r.due || !(parseRupiah(r.amount) > 0));
 /** Tabel jadwal tidak rata: tanggal & jumlah tiap cicilan bisa diubah sendiri-sendiri. */
 function ScheduleRows({ rows, onChange, disabled, cls, labels }: { rows: SchedRow[]; onChange: (r: SchedRow[]) => void; disabled?: boolean; cls: string; labels: { inst: string; date: string; amount: string } }) {
@@ -932,7 +934,7 @@ export default function FinancePage() {
     const o = optsFor(k);
     const keep = (v: string, list: Position[]) => (list.some((p) => p.pid === v) ? v : "");
     const to = keep(form.to, o.to);
-    setForm({ ...form, kind: k, from: keep(form.from, o.from), to, due: k === "lend" ? dueOf(to) : "", planTx: "", principal: "", interest: "", fee: "", already: false });
+    setForm({ ...form, kind: k, from: keep(form.from, o.from), to, due: k === "lend" ? dueOf(to) : "", planTx: "", principal: "", interest: "", fee: "", already: false, ...(k === "borrow" ? { amtAuto: false } : {}) });
   };
   /** isi dropdown pos, DIKELOMPOKKAN per tabel Wealth (Aset Lancar, Investasi, …, Utang & Tunggakan, Paylater) */
   const posOptions = (list: Position[]) =>
@@ -968,9 +970,11 @@ export default function FinancePage() {
   // jadwal cicilan OPSIONAL: kosong semua = tanpa jadwal; diisi sebagian = belum lengkap. TIDAK RATA (custom) = baris sendiri-sendiri.
   const cCustom = form.custom && form.sched.length > 0;
   const cSched = cCustom || !noSchedule(cInstallment, cTenor, form.firstDue);
-  const cPlanIncomplete = cCustom ? rowsIncomplete(form.sched) : cSched && (!(cInstallment > 0) || !(cTenor >= 1) || !form.firstDue);
+  const cPlanIncomplete = cCustom ? rowsIncomplete(form.sched) : cSched && (!(cInstallment > 0) || !(cTenor >= 1) || !form.firstDue || (form.kind === "borrow" && !(Number.isInteger(cTenor) && cTenor <= 600)));
   const cPlan = cCustom
     ? customPlan(cPrincipal, [...rowsToSched(form.sched)].sort((a, b) => a.due.localeCompare(b.due)))
+    : form.kind === "borrow" && cSched && !cPlanIncomplete
+    ? customPlan(cPrincipal, evenSchedule(cInstallment, Math.floor(cTenor), form.firstDue))
     : { ...creditPlan(cPrincipal, cInstallment, cTenor), dues: form.firstDue && cTenor >= 1 ? Array.from({ length: Math.min(600, cTenor) }, (_, k) => dueDate(form.firstDue, k)) : [] };
   /** ubah tenor / tanggal pertama / cicilan → baris jadwal tidak rata ikut menyesuaikan */
   /** Jumlah otomatis = total cicilan bila amtAuto */
@@ -996,7 +1000,18 @@ export default function FinancePage() {
   const trustTarget = form.kind === "trustOut" ? posById.get(form.to) : undefined;
   // ── bayar utang: pokok + bunga + denda; cicilan berikutnya terisi otomatis dari jadwal pembelian ──
   const payTarget = form.kind === "pay" ? posById.get(form.to) : undefined;
-  const plansFor = (pid: string) => all.filter((x) => isPurchase(x) && x.from === pid && hasSchedule(x.credit));
+  /** pinjaman tunai dari pos utang ini (dengan atau tanpa jadwal) */
+  const loansOf = (pid: string) => all.filter((x) => x.type === "transfer" && x.from === pid && liabSet.has(pid));
+  const boughtOn = (pid: string) => all.some((x) => isPurchase(x) && x.from === pid);
+  // yang bisa dipilih saat Bayar utang: semua yang berjadwal + pinjaman tanpa jadwal bila posnya bercampur dengan belanja
+  // (tanpa tautan, pokok pinjaman di pos campuran terhitung pengeluaran dua kali)
+  const plansFor = (pid: string) => {
+    const mixed = boughtOn(pid);
+    const loans = new Set(loansOf(pid).map((x) => x.id));
+    return all.filter((x) => x.from === pid && (isPlanned(x) ? hasSchedule(x.credit) : mixed && loans.has(x.id)));
+  };
+  /** pinjaman yang sudah dicicil: pokok, pemberi pinjaman & jadwal dikunci (sama seperti belanja paylater) */
+  const loanLocked = !!editOrig && editOrig.type === "transfer" && planPayments(editOrig, all).length > 0;
   const payPlans = form.kind === "pay" && form.to ? plansFor(form.to) : [];
   const pPrincipal = parseRupiah(form.principal);
   const pInterest = parseRupiah(form.interest);
@@ -1015,7 +1030,8 @@ export default function FinancePage() {
   };
   const pickPayTarget = (to: string) => {
     const plans = plansFor(to);
-    const planTx = plans.length === 1 ? plans[0].id : "";
+    // pos campuran belanja + pinjaman: jangan menebak, minta pengguna memilih
+    const planTx = plans.length === 1 && (isPurchase(plans[0]) || !boughtOn(to)) ? plans[0].id : "";
     setForm({ ...form, to, planTx, fee: "", ...autofill(to, planTx) });
   };
   const editBack = editOrig && isDebtPay(editOrig) && editOrig.to === form.to ? (editOrig.split ? editOrig.split.principal : editOrig.amount) : 0;
@@ -1042,9 +1058,14 @@ export default function FinancePage() {
     if (bNewLiab && !form.source.trim()) m.push("fin.need.lenderName");
     if (tNewTrust && !form.source.trim()) m.push("fin.need.trustName");
     if (rNew && !form.source.trim()) m.push("fin.need.borrowerName");
-    if (toNeeded && !form.to) m.push(form.kind === "lend" ? "fin.need.borrower" : "fin.need.to");
+    if (toNeeded && !form.to) m.push(form.kind === "lend" ? "fin.need.borrower" : form.kind === "borrow" ? "fin.k.receivedTo" : "fin.need.to");
     if (needBoth && form.from && form.to && form.from === form.to) m.push("fin.need.same");
-    if (!(formAmount > 0)) m.push(form.kind === "pay" ? "fin.need.principal" : "fin.need.amount");
+    if (!(formAmount > 0)) m.push(form.kind === "pay" ? "fin.need.principal" : form.kind === "borrow" ? "fin.k.received" : "fin.need.amount");
+    if (form.kind === "borrow" && cSched) {
+      if (cPlanIncomplete) m.push("fin.need.plan");
+      else if (cPrincipal > 0 && !cPlan.ok) m.push(cPlan.shortfall ? "fin.need.shortLoan" : "fin.need.plan");
+    }
+    if (loanLocked && form.kind !== "borrow") m.push("fin.need.loanKind");
     if (overpay) m.push("fin.need.overpay");
     if (trustOver) m.push("fin.need.trustOver");
     if (recvOver) m.push("fin.need.recvOver");
@@ -1130,11 +1151,12 @@ export default function FinancePage() {
         ? // bayar utang: pokok mengurangi utang; bunga + denda = pengeluaran "Biaya utang"
           makePayment({ id, ts, date, from: from!, to: to!, principal: pPrincipal, interest: pInterest, fee: pFee, planTx: form.planTx || undefined, category, note: base.note, extra: journal })
         : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || lending || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount,
+            ...(form.kind === "borrow" && cSched ? { credit: loanCredit(cPrincipal, cCustom ? 0 : cInstallment, cCustom ? 0 : cTenor, cCustom ? "" : form.firstDue, cCustom ? rowsToSched(form.sched) : undefined) } : {}),
             ...(form.kind === "in" && editOrig?.yieldOf ? { yieldOf: editOrig.yieldOf } : {}),
             // unit reksadana tetap berlaku selama uang dan posnya tidak diubah; selain itu diisi ulang di Investasi
             ...(editOrig && editOrig.from === from && editOrig.to === to && editOrig.amount === amount ? { ...(editOrig.units !== undefined ? { units: editOrig.units } : {}), ...(editOrig.unitsIn !== undefined ? { unitsIn: editOrig.unitsIn } : {}) } : {}) };
     changeRows(() => setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]));
-    setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : toPid, from: fromPid, source: bNewLiab || tNewTrust || rNew ? "" : form.source, ...done });
+    setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : toPid, from: fromPid, source: bNewLiab || tNewTrust || rNew ? "" : form.source, ...(form.kind === "borrow" ? { category: "", ...NO_PLAN } : {}), ...done });
   };
   /** UBAH transaksi biasa (bukan belanja dengan utang): dimuat ke form Buku Kas → aturan & validasi sama dengan mencatat baru */
   const editInForm = (x: FinanceTx) => {
@@ -1145,13 +1167,17 @@ export default function FinancePage() {
       amount: k === "pay" ? "" : String(x.amount), qty: String(x.qty ?? 1), invoice: x.invoice ?? "", platform: x.platform ?? "",
       principal: k === "pay" ? String(sp ? sp.principal : x.amount) : "", interest: k === "pay" && sp?.interest ? String(sp.interest) : "", fee: k === "pay" && sp?.fee ? String(sp.fee) : "",
       due: k === "lend" ? posAt(x.date.slice(0, 7)).find((p) => p.pid === x.to)?.due ?? "" : "",
-      planTx: x.planTx ?? "", source: "", liab: "", installment: "", tenor: "", firstDue: "", custom: false, sched: [], amtAuto: false, cls: "",
+      planTx: x.planTx ?? "", source: "", liab: "", cls: "", ...NO_PLAN,
+      ...(k === "borrow" && x.credit ? {
+        installment: x.credit.installment ? String(x.credit.installment) : "", tenor: x.credit.tenor ? String(x.credit.tenor) : "", firstDue: x.credit.firstDue ?? "",
+        custom: !!x.credit.schedule?.length, sched: (x.credit.schedule ?? []).map((r) => ({ due: r.due, amount: String(r.amount) })),
+      } : {}),
     });
     setNotice("");
     setTab("ledger");
     requestAnimationFrame(() => document.querySelector('[data-shot="ledger-form"]')?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
-  const cancelEdit = () => setForm({ ...form, editing: "", date: "", amount: "", note: "", category: "", qty: "1", invoice: "", platform: "", principal: "", interest: "", fee: "", planTx: "", from: "", to: "", due: "" });
+  const cancelEdit = () => setForm({ ...form, editing: "", date: "", amount: "", note: "", category: "", qty: "1", invoice: "", platform: "", principal: "", interest: "", fee: "", planTx: "", from: "", to: "", due: "", ...NO_PLAN });
   const openTxSheet = (k?: TxKind) => { if (k) setKind(k); txSheetBase.current = all; setTxSheet(true); };
   const closeTxSheet = () => {
     const done = () => { if (form.editing) cancelEdit(); setTxSheet(false); };
@@ -2470,12 +2496,12 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const txUpTo = all.filter((x) => x.date <= `${month}-31`);
     /** SATU kolom "Rincian cicilan" (Sumber · Klasifikasi / Tenor · cicilan ke-x dari n / Jatuh tempo berikutnya) untuk satu pos utang */
     const planCells = (pid: string): string[] => {
-      const ps = txUpTo.filter((x) => isPurchase(x) && x.from === pid);
+      const ps = txUpTo.filter((x) => isPlanned(x) && x.from === pid);
       if (ps.length !== 1) return ps.length > 1 ? [t["fin.w.multi"].replace("{n}", String(ps.length))] : [];
       const c = ps[0].credit!;
       const st = planStatus(ps[0], txUpTo);
       return [
-        [c.source, t[`fin.c.cls.${c.cls}`]].filter(Boolean).join(" · "),
+        (isPurchase(ps[0]) ? [c.source, t[`fin.c.cls.${c.cls}`]] : [t["fin.k.borrow"]]).filter(Boolean).join(" · "),
         c.tenor ? `${t["fin.w.tenor"]} ${c.tenor}${st.tenor ? ` · ${st.paid} / ${st.tenor}` : ""}` : "",
         st.next ? `${t["fin.w.nextDue"]}: ${st.next.due}` : st.tenor ? t["fin.w.settled"] : "",
       ].filter(Boolean);
@@ -3158,7 +3184,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     }
     if (!isDebtPay(x)) return "";
     const sp = x.split ?? { principal: x.amount, interest: 0, fee: 0 };
-    const plan = all.find((y) => isPurchase(y) && planPayments(y, all).some((p) => p.id === x.id));
+    const plan = all.find((y) => isPlanned(y) && planPayments(y, all).some((p) => p.id === x.id));
     const k = plan ? planPayments(plan, all).findIndex((p) => p.id === x.id) + 1 : 0;
     return [
       `${t["fin.p.principal"]} ${fmt.money.format(sp.principal)}`,
@@ -3493,6 +3519,30 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const qtyEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("qty")}>{t["fin.qty"]}</label><input id={fid("qty")} inputMode="decimal" className={fld} value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} /></div>;
     const catEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("cat")}>{t["fin.category"]}</label><Combo id={fid("cat")} {...catCombo(form.kind === "in" ? "in" : form.kind === "out" || form.kind === "unpaid" || form.kind === "credit" ? "out" : "move")} className={fld} value={form.category} onChange={(v) => setForm({ ...form, category: v })} /></div>;
     const noteEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("note")}>{t[form.kind === "credit" ? "fin.c.item" : "fin.otherNote"]}</label><NoteField id={fid("note")} className={fld} past={pastNotes} value={form.note} onChange={(v) => setForm({ ...form, note: v })} /></div>;
+    const borrow = form.kind === "borrow";
+    const dateEl = <div className={`${borrow ? "sm:col-span-3" : row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t[borrow ? "fin.k.receivedOn" : "fin.date"]}</label><DateField id={fid("date")} className={fld} required value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>;
+    /** Cicilan per bulan · Tenor · Tanggal cicilan pertama (+ jadwal tidak rata) — dipakai Belanja paylater & Pinjam uang */
+    const planFields = (
+      <>
+        <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("inst")}>{t["fin.c.installment"]}</label><RupiahInput id={fid("inst")} disabled={borrow && loanLocked} className={fld} value={form.installment} onChange={(v) => patchPlanForm({ installment: v })} /></div>
+        <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("ten")}>{t["fin.c.tenor"]}</label><input id={fid("ten")} disabled={borrow && loanLocked} type="number" min={1} step={1} className={fld} value={form.tenor} onChange={(e) => patchPlanForm({ tenor: e.target.value, ...(borrow ? { firstDue: !e.target.value ? "" : form.firstDue || dueDate(form.date || todayIso, 1) } : {}) })} /></div>
+        <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("fd")}>{t["fin.c.firstDue"]}</label><DateField id={fid("fd")} disabled={borrow && loanLocked} className={fld} value={form.firstDue} onChange={(e) => patchPlanForm({ firstDue: e.target.value })} /></div>
+        {/* JADWAL TIDAK RATA: tiap cicilan punya tanggal & jumlah sendiri (mis. 450.000 lalu 150.000) */}
+        <label className="sm:col-span-6 flex items-start gap-2 text-sm">
+          <input type="checkbox" id={fid("custom")} className="mt-1" checked={form.custom} disabled={!(cTenor >= 1) || (borrow && loanLocked)} onChange={(e) => {
+            const on = e.target.checked;
+            const auto = on && !borrow && !(cPrincipal > 0); // pinjaman: uang diterima diisi sendiri, bukan total cicilan
+            setForm(withAutoAmt({ ...form, custom: on, amtAuto: auto, amount: on || !form.amtAuto ? form.amount : "", sched: on ? fitRows([], cTenor, form.firstDue, cInstallment, cPrincipal) : [] }));
+          }} />
+          <span>{t["fin.c.custom"]}{!(cTenor >= 1) && <span className="text-umber"> — {t["fin.c.customNeedTenor"]}</span>}</span>
+        </label>
+        {cCustom && (
+          <div className="sm:col-span-6">
+            <ScheduleRows disabled={borrow && loanLocked} rows={form.sched} onChange={(sched) => setForm(withAutoAmt({ ...form, sched }))} cls={fld} labels={{ inst: t["fin.dd.inst"], date: t["fin.date"], amount: t["fin.c.instAmount"] }} />
+          </div>
+        )}
+      </>
+    );
     return (
           <section className={compact ? "min-w-0" : "md:rounded-2xl tx-full flex min-w-0 flex-1 flex-col border border-fog bg-chrome p-5 max-md:border-0 max-md:bg-transparent max-md:p-0"} data-shot={compact ? undefined : "ledger-form"} data-shared="form">
             {editOrig && (
@@ -3551,21 +3601,21 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                   </div>
                 </div>
               )}
-              <div className={`${row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t["fin.date"]}</label><DateField id={fid("date")} className={fld} required value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>
+              {!borrow && dateEl}
               {form.kind !== "in" && form.kind !== "credit" && (
-                <div className={row3}>
+                <div className={borrow ? "sm:col-span-3" : row3}>
                   <label className={lbl} htmlFor={fid("from")}>{t[form.kind === "borrow" ? "fin.k.lender" : form.kind === "trustIn" ? "fin.k.trustOwner" : form.kind === "lendBack" ? "fin.k.borrowerFrom" : form.kind === "unpaid" ? "fin.k.unpaidBy" : "fin.from"]}</label>
-                  <Select id={fid("from")} className={`${fld} ${form.from ? "" : EMPTY}`} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, ...(e.target.value === "new" ? { liabGroup: (form.kind === "trustIn" ? "trust" : "debt") as LiabilityGroup } : {}) })}>
+                  <Select id={fid("from")} disabled={borrow && loanLocked} className={`${fld} ${form.from ? "" : EMPTY}`} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, ...(e.target.value === "new" ? { liabGroup: (form.kind === "trustIn" ? "trust" : "debt") as LiabilityGroup } : {}) })}>
                     <option value="">{t["fin.pickPos"]}</option>
                     {posOptions(fromOpts)}
-                    {form.kind === "borrow" && <option value="new">{t["fin.c.newPos"]}</option>}
+                    {form.kind === "borrow" && <option value="new">{t["fin.k.lenderNew"]}</option>}
                     {form.kind === "trustIn" && <option value="new">{t["fin.k.trustNew"]}</option>}
                   </Select>
                 </div>
               )}
               {form.kind !== "out" && form.kind !== "unpaid" && form.kind !== "credit" && !tAlready && (
-                <div className={row3}>
-                  <label className={lbl} htmlFor={fid("to")}>{t[form.kind === "lend" ? "fin.k.borrower" : "fin.to"]}</label>
+                <div className={borrow ? "sm:col-span-3" : row3}>
+                  <label className={lbl} htmlFor={fid("to")}>{t[form.kind === "lend" ? "fin.k.borrower" : borrow ? "fin.k.receivedTo" : "fin.to"]}</label>
                   <Select id={fid("to")} className={`${fld} ${form.to ? "" : EMPTY}`} value={form.to} onChange={(e) => (form.kind === "pay" ? pickPayTarget(e.target.value) : setForm({ ...form, to: e.target.value, ...(form.kind === "lend" && e.target.value !== "new" ? { due: dueOf(e.target.value) } : {}) }))}>
                     <option value="">{t["fin.pickPos"]}</option>
                     {posOptions(toOpts)}
@@ -3580,7 +3630,23 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                   <button type="button" className="text-btn !py-0" onClick={() => { setTxSheet(false); setYm(formYm === thisMonth ? null : formYm); setRowForm({ on: "pos", group: "current" }); void goTab("wealth"); }}>{t["fin.k.addCash"]}</button>
                 </p>
               )}
-              {bNewLiab && newLiabFields()}
+              {bNewLiab && newLiabFields(fld, lbl, fid)}
+              {/* PINJAM UANG: uang diterima (pokok) + tenor × cicilan → total bayar & bunga terhitung sendiri. Tanpa jadwal = kosongkan ketiganya */}
+              {borrow && (
+                <>
+                  {dateEl}
+                  <div className="sm:col-span-3"><label className={lbl} htmlFor={fid("amt")}>{t["fin.k.received"]}</label><RupiahInput id={fid("amt")} disabled={loanLocked} className={fld} value={form.amount} onChange={(v) => setForm({ ...form, amount: v, amtAuto: false })} placeholder="1000000" /></div>
+                  {planFields}
+                  {!cSched && <p className="sm:col-span-6 -mt-1 text-xs text-umber">{t["fin.k.loanNoPlan"]}</p>}
+                  {loanLocked && <p className="sm:col-span-6 -mt-1 text-xs text-umber">{t["fin.k.loanLocked"]}</p>}
+                  {cSched && !cPlanIncomplete && (
+                    <dl data-loan-total className="sm:col-span-6 grid grid-cols-2 gap-3 rounded-lg border border-fog bg-fog/20 px-3 py-2 tabular-nums">
+                      <div><dt className="text-xs text-umber">{t["fin.c.totalPay"]}</dt><dd className="font-semibold">{fmt.money.format(cPlan.totalPay)}</dd></div>
+                      <div><dt className="text-xs text-umber">{t["fin.c.totalInterest"]}</dt><dd className={`font-semibold ${cPrincipal > 0 && cPlan.shortfall ? "text-red-800" : ""}`}>{cPrincipal > 0 ? fmt.money.format(cPlan.totalInterest) : "—"}</dd></div>
+                    </dl>
+                  )}
+                </>
+              )}
               {rNew && <div className="sm:col-span-3"><label className={lbl} htmlFor={fid("nr")}>{t["fin.k.lendName"]}</label><input id={fid("nr")} className={fld} maxLength={40} value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} /></div>}
               {form.kind === "lend" && <div className={rNew ? "sm:col-span-3" : "sm:col-span-6"}><label className={lbl} htmlFor={fid("due")}>{t["fin.k.dueOpt"]}</label><DateField id={fid("due")} className={fld} value={form.due} onChange={(e) => setForm({ ...form, due: e.target.value })} /></div>}
               {recvOver && <p role="alert" className="sm:col-span-6 text-xs font-bold text-red-800">{t[form.kind === "unpaid" ? "fin.k.unpaidOver" : "fin.k.recvOver"].replace("{d}", fmt.money.format(recvLeft!))}</p>}
@@ -3621,23 +3687,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                   <details className="rounded-lg sm:col-span-6 border border-fog">
                     <summary className="cursor-pointer px-2 py-1.5 text-sm text-umber">{t["fin.c.planOpt"]}</summary>
                     <div className="grid gap-3 p-2 sm:grid-cols-6">
-                      <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("inst")}>{t["fin.c.installment"]}</label><RupiahInput id={fid("inst")} className={fld} value={form.installment} onChange={(v) => patchPlanForm({ installment: v })} /></div>
-                      <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("ten")}>{t["fin.c.tenor"]}</label><input id={fid("ten")} type="number" min={1} step={1} className={fld} value={form.tenor} onChange={(e) => patchPlanForm({ tenor: e.target.value })} /></div>
-                      <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("fd")}>{t["fin.c.firstDue"]}</label><DateField id={fid("fd")} className={fld} value={form.firstDue} onChange={(e) => patchPlanForm({ firstDue: e.target.value })} /></div>
-                      {/* JADWAL TIDAK RATA: tiap cicilan punya tanggal & jumlah sendiri (mis. 450.000 lalu 150.000) */}
-                      <label className="sm:col-span-6 flex items-start gap-2 text-sm">
-                        <input type="checkbox" id={fid("custom")} className="mt-1" checked={form.custom} disabled={!(cTenor >= 1)} onChange={(e) => {
-                          const on = e.target.checked;
-                          const auto = on && !(cPrincipal > 0);
-                          setForm(withAutoAmt({ ...form, custom: on, amtAuto: auto, amount: on || !form.amtAuto ? form.amount : "", sched: on ? fitRows([], cTenor, form.firstDue, cInstallment, cPrincipal) : [] }));
-                        }} />
-                        <span>{t["fin.c.custom"]}{!(cTenor >= 1) && <span className="text-umber"> — {t["fin.c.customNeedTenor"]}</span>}</span>
-                      </label>
-                      {cCustom && (
-                        <div className="sm:col-span-6">
-                          <ScheduleRows rows={form.sched} onChange={(sched) => setForm(withAutoAmt({ ...form, sched }))} cls={fld} labels={{ inst: t["fin.dd.inst"], date: t["fin.date"], amount: t["fin.c.instAmount"] }} />
-                        </div>
-                      )}
+                      {planFields}
                       {cPrincipal > 0 && cSched && !cPlanIncomplete && (
                         <div className="rounded-lg sm:col-span-6 border border-fog bg-fog/20 p-2 text-xs tabular-nums">
                           <p>
@@ -3662,8 +3712,9 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                       <label className={lbl} htmlFor={fid("plan")}>{t["fin.p.plan"]}</label>
                       <Select id={fid("plan")} className={`${fld} ${form.planTx ? "" : EMPTY}`} value={form.planTx} onChange={(e) => setForm({ ...form, planTx: e.target.value, ...autofill(form.to, e.target.value) })}>
                         <option value="">{t["fin.p.noPlan"]}</option>
-                        {payPlans.map((p) => <option key={p.id} value={p.id}>{p.date} · {p.note || p.category || p.credit?.source} · {fmt.money.format(p.amount)}</option>)}
+                        {payPlans.map((p) => <option key={p.id} value={p.id}>{p.date} · {isPurchase(p) ? p.note || p.category || p.credit?.source : [t["fin.k.borrow"], p.note].filter(Boolean).join(" · ")} · {fmt.money.format(p.amount)}</option>)}
                       </Select>
+                      {!form.planTx && payPlans.some((p) => !isPurchase(p)) && <p className="mt-1 text-xs text-umber">{t["fin.p.pickLoan"]}</p>}
                     </div>
                   )}
                   {(() => {
@@ -3693,8 +3744,8 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                   {missingPos ? t["fin.k.needPos"] : t["fin.k.overpay"].replace("{d}", fmt.money.format(payTarget!.amount))}
                 </p>
               )}
-              {form.kind === "credit" && cSched && !cPlanIncomplete && cPlan.shortfall && (
-                <p role="alert" className="sm:col-span-6 -mt-2 text-xs font-bold text-red-800">{t["fin.c.errShort"]}</p>
+              {(form.kind === "credit" || (borrow && cPrincipal > 0)) && cSched && !cPlanIncomplete && cPlan.shortfall && (
+                <p role="alert" className="sm:col-span-6 -mt-2 text-xs font-bold text-red-800">{t[borrow ? "fin.k.errShortLoan" : "fin.c.errShort"]}</p>
               )}
               {form.kind === "credit" && cPlanIncomplete && (
                 <p role="alert" className="sm:col-span-6 -mt-2 text-xs font-bold text-red-800">{t["fin.c.needPlanAll"]}</p>
@@ -3707,6 +3758,8 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                   {catEl("sm:col-span-6")}
                   {noteEl("sm:col-span-6")}
                 </>
+              ) : borrow ? (
+                noteEl("sm:col-span-6")
               ) : (
                 // Keterangan satu baris penuh · lalu Kategori · Jumlah · Kuantitas sebaris (panel samping: lihat .form-compact di globals.css)
                 <div className={`sm:col-span-6 grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5rem] ${compact ? "gap-2" : "gap-4"} q-line`}>

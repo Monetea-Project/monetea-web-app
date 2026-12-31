@@ -58,6 +58,12 @@ function scheduleFields(principal: number, installment: number, tenor: number, f
   return { fields: { tenor, installment, firstDue } };
 }
 
+/** Jadwal cicilan sebuah PINJAMAN TUNAI (pokok = uang diterima); undefined = tanpa jadwal atau isian belum lengkap. */
+export function loanCredit(principal: number, installment: number, tenor: number, firstDue: string, schedule?: SchedItem[]): CreditInfo | undefined {
+  const s = scheduleFields(principal, installment, tenor, firstDue, schedule);
+  return "error" in s || !s.fields.tenor ? undefined : { cls: "consumptive", ...s.fields };
+}
+
 /**
  * Catat belanja dengan utang (kas tidak berubah). Pos utang: `liabPid` = pos yang sudah ada (utang di pos itu +pokok), atau
  * pos BARU bernama sumber. Produktif → aset tertaut (nilai +pokok). Jadwal cicilan opsional: kosong semua = tanpa jadwal;
@@ -126,7 +132,7 @@ export function makePayment(i: PaymentInput): FinanceTx {
 }
 
 /**
- * Hapus transaksi. Pembelian dengan utang: ditolak bila sudah ada cicilan dibayar; bila belum, pos utang khusus & aset tertaut
+ * Hapus transaksi. Pembelian dengan utang & pinjaman tunai: ditolak bila sudah ada cicilan dibayar; bila belum, pos utang khusus & aset tertaut
  * ikut dihapus (selama tidak dipakai transaksi lain). Bayar utang & lainnya: dihapus biasa (sisa, cicilan ke-x & jatuh tempo
  * dihitung ulang dari transaksi yang tersisa).
  */
@@ -134,8 +140,8 @@ export function deleteTx(b: Books, id: string): Result {
   const x = b.txs.find((y) => y.id === id);
   if (!x) return { error: "notFound" };
   const rest = b.txs.filter((y) => y.id !== id);
-  if (!isPurchase(x)) return { txs: rest, balances: b.balances };
   if (planPayments(x, b.txs).length) return { error: "delBlocked" };
+  if (!isPurchase(x)) return { txs: rest, balances: b.balances };
   const used = (pid: string) => rest.some((y) => y.from === pid || y.to === pid);
   const drop = new Set<string>();
   if ((x.credit?.ownLiab || x.credit?.madeLiab) && x.from && !used(x.from)) drop.add(x.from);

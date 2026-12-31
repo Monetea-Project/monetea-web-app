@@ -1,6 +1,6 @@
 // Tab Kewajiban (Sistem Kekayaan): proyeksi sisa cicilan per pos utang per bulan + ringkasan bulan berjalan.
 // Fungsi murni; sumber jadwal SAMA dengan tabel Pembayaran Utang di Arus Kas (tagihan manual + cicilan otomatis dari belanja).
-import { dueStatus, isDebtPay, isPurchase, planDueRows, planProgress, shiftYm, type DebtDue, type FinanceTx, type Position } from "./finance";
+import { dueStatus, isDebtPay, isPlanned, planDueRows, planProgress, shiftYm, type DebtDue, type FinanceTx, type Position } from "./finance";
 
 export type DebtLine = {
   pid: string;
@@ -34,7 +34,7 @@ export function debtForecast(o: { positions: Position[]; txs: FinanceTx[]; dues:
     if (p.kind !== "liability" || p.amount <= 0) continue;
     const items: { due: string; left: number }[] = [];
     for (const x of o.txs) {
-      if (!isPurchase(x) || x.from !== p.pid) continue;
+      if (!isPlanned(x) || x.from !== p.pid) continue;
       for (const r of planProgress(x, o.txs) ?? []) if (r.amount > r.paid) items.push({ due: r.due, left: r.amount - r.paid });
     }
     for (const s of manual) if (s.due.pid === p.pid && s.due.amount > s.paid) items.push({ due: s.due.due, left: s.due.amount - s.paid });

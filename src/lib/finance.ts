@@ -70,31 +70,40 @@ export const UNCATEGORIZED = "Belum dikategorikan";
 
 export const isPurchase = (t: FinanceTx) => t.type === "debt" && !!t.credit;
 export const isDebtPay = (t: FinanceTx) => t.type === "debt" && !t.credit;
+/** PINJAM UANG yang punya jadwal cicilan: transfer DARI pos utang KE kas, amount = uang yang diterima (pokok), `credit` = jadwalnya */
+export const isLoan = (t: FinanceTx) => t.type === "transfer" && !!t.credit;
+/** transaksi yang bisa punya jadwal cicilan: belanja dengan utang atau pinjaman tunai */
+export const isPlanned = (t: FinanceTx) => isPurchase(t) || isLoan(t);
 
 // ── CARA HITUNG UTANG (pengaturan vault, bisa dipindah kapan saja; data tidak berubah) ──
 // "pay"  = SAAT BAYAR (bawaan): belanja paylater hanya menambah utang; yang jadi pengeluaran = uang yang dibayar (pokok + bunga + denda).
 //          Pengecualian pokok (tetap BUKAN pengeluaran, karena uangnya tidak dipakai belanja lewat utang):
 //          · cicilan belanja PRODUKTIF (planTx → belanja produktif) — pokoknya jadi aset
-//          · pengembalian PINJAMAN TUNAI: pos utang yang punya Pinjam uang dan tidak punya belanja — uangnya sudah dihitung saat dibelanjakan
+//          · pengembalian PINJAMAN TUNAI — uangnya sudah dihitung saat dibelanjakan: pembayaran yang tertaut ke pinjamannya (planTx),
+//            atau pembayaran tanpa tautan ke pos utang yang punya Pinjam uang tanpa jadwal dan tidak punya belanja
 // "buy"  = SAAT BELANJA (cara lama): pokok belanja konsumtif = pengeluaran di tanggal belanja; bayar utang = bunga + denda saja.
 export type DebtMode = "pay" | "buy";
 export const DEBT_MODES: DebtMode[] = ["pay", "buy"];
 let debtMode: DebtMode = "pay";
 let productivePlans = new Set<string>();
 let loanPids = new Set<string>();
+let loanIds = new Set<string>();
 export const getDebtMode = () => debtMode;
 /** Dipanggil SEBELUM menghitung apa pun (halaman Keuangan tiap render, skrip uji). `liabPids` = semua pos kewajiban. */
 export function configureDebt(mode: DebtMode, txs: FinanceTx[], liabPids: Set<string>) {
   debtMode = mode;
   productivePlans = new Set(txs.filter((t) => isPurchase(t) && t.credit!.cls === "productive").map((t) => t.id));
-  const borrowed = new Set(txs.filter((t) => t.type === "transfer" && t.from && liabPids.has(t.from)).map((t) => t.from!));
+  const loans = txs.filter((t) => t.type === "transfer" && t.from && liabPids.has(t.from));
+  loanIds = new Set(loans.map((t) => t.id));
+  // pinjaman berjadwal dikenali lewat tautan planTx, jadi tidak mengubah arti pembayaran lama ke pos yang sama
+  const borrowed = new Set(loans.filter((t) => !isLoan(t)).map((t) => t.from!));
   const bought = new Set(txs.filter((t) => isPurchase(t) && t.from).map((t) => t.from!));
   loanPids = new Set([...borrowed].filter((p) => !bought.has(p)));
 }
 const payPrincipal = (t: FinanceTx) => (t.split ? t.split.principal : t.amount);
 /** Mode "pay": pokok pembayaran ini dihitung pengeluaran? (lihat pengecualian di atas) */
 const principalIsExpense = (t: FinanceTx) =>
-  !(t.planTx && productivePlans.has(t.planTx)) && !(!t.planTx && t.to && loanPids.has(t.to));
+  !(t.planTx && (productivePlans.has(t.planTx) || loanIds.has(t.planTx))) && !(!t.planTx && t.to && loanPids.has(t.to));
 
 /**
  * SATU-SATUNYA aturan pengeluaran (semua laporan memakai ini → tidak ada hitungan ganda). Mengikuti getDebtMode():
@@ -184,6 +193,10 @@ export function customPlan(principal: number, schedule: SchedItem[]) {
     dues: schedule.map((s) => s.due),
   };
 }
+/** Jadwal rata sebagai baris: dipakai pinjaman tunai supaya tiap tagihan PAS sebesar cicilannya. (Belanja memakai creditPlan, yang
+ *  membulatkan pokok & bunga terpisah: selisih 1–2 rupiah per cicilan. Tidak diubah agar cicilan yang sudah lunas tetap lunas.) */
+export const evenSchedule = (installment: number, tenor: number, firstDue: string): SchedItem[] =>
+  Array.from({ length: Math.min(600, tenor) }, (_, k) => ({ due: dueDate(firstDue, k), amount: installment }));
 /** true = belanja ini punya jadwal cicilan (rata atau tidak rata) */
 export const hasSchedule = (c?: CreditInfo) => !!c && (!!c.schedule?.length || (!!c.tenor && !!c.installment && !!c.firstDue));
 /** SATU-SATUNYA sumber jadwal sebuah belanja: tidak rata (credit.schedule) atau rata (installment × tenor). null = tanpa jadwal. */
@@ -193,6 +206,7 @@ export function planOf(purchase: FinanceTx) {
   if (c.schedule?.length) return customPlan(purchase.amount, c.schedule);
   if (c.tenor && c.installment && c.firstDue) {
     const fd = c.firstDue;
+    if (isLoan(purchase)) return customPlan(purchase.amount, evenSchedule(c.installment, c.tenor, fd));
     return { ...creditPlan(purchase.amount, c.installment, c.tenor), dues: Array.from({ length: c.tenor }, (_, k) => dueDate(fd, k)) };
   }
   return null;
@@ -742,10 +756,12 @@ export type DueState = "paid" | "partial" | "open" | "overdue";
  *  berurutan tanggal (yang paling awal lunas dulu). overdue = belum lunas & lewat `today` (YYYY-MM-DD, kosong = tidak dinilai). */
 export function dueStatus(dues: DebtDue[], txs: FinanceTx[], ym: string, today: string): { due: DebtDue; paid: number; state: DueState }[] {
   const out: { due: DebtDue; paid: number; state: DueState }[] = [];
+  /** pinjaman tunai TANPA jadwal: tagihannya manual, jadi pembayaran yang tertaut ke sana tetap melunasi tagihan manual */
+  const free = new Set(txs.filter((t) => t.type === "transfer" && !hasSchedule(t.credit)).map((t) => t.id));
   for (const pid of new Set(dues.map((d) => d.pid))) {
     // pembayaran yang tertaut ke jadwal cicilan sebuah belanja (planTx) dihitung di planDueRows, bukan di tagihan manual
     let pool = txs
-      .filter((t) => t.type === "debt" && !t.credit && !t.planTx && t.to === pid && t.date <= `${ym}-31`)
+      .filter((t) => t.type === "debt" && !t.credit && (!t.planTx || free.has(t.planTx)) && t.to === pid && t.date <= `${ym}-31`)
       .reduce((s, t) => s + (t.split ? t.split.principal : t.amount), 0);
     for (const d of dues.filter((x) => x.pid === pid).sort((a, b) => a.due.localeCompare(b.due) || a.id.localeCompare(b.id))) {
       const paid = Math.min(pool, d.amount);
@@ -756,13 +772,13 @@ export function dueStatus(dues: DebtDue[], txs: FinanceTx[], ym: string, today: 
   return out;
 }
 
-/** Baris tagihan OTOMATIS dari jadwal cicilan belanja dengan utang: satu baris per cicilan (id "plan:<tx>:<k>", pid = pos utang),
+/** Baris tagihan OTOMATIS dari jadwal cicilan belanja dengan utang & pinjaman tunai: satu baris per cicilan (id "plan:<tx>:<k>", pid = pos utang),
  *  jumlah = cicilan (pokok + bunga). Terbayar = pokok + bunga pembayaran yang tertaut ke belanja itu (planPayments, s.d. akhir
  *  bulan ym), dialokasikan ke cicilan paling awal dulu. Tidak disimpan di berkas — selalu dihitung dari transaksi. */
 export function planDueRows(txs: FinanceTx[], ym: string, today: string): { due: DebtDue; paid: number; state: DueState; planTx: string; k: number; tenor: number }[] {
   const out: { due: DebtDue; paid: number; state: DueState; planTx: string; k: number; tenor: number }[] = [];
   for (const p of txs) {
-    if (!isPurchase(p) || !p.from) continue;
+    if (!isPlanned(p) || !p.from) continue;
     const rows = planProgress(p, txs, `${ym}-31`);
     if (!rows) continue;
     for (const r of rows) {
@@ -805,7 +821,7 @@ export type DebtPaySummary = {
 export function debtPaySummary(dues: DebtDue[], txs: FinanceTx[], ym: string): DebtPaySummary | null {
   if (debtMode !== "pay") return null;
   const manual = dueStatus(dues, txs, ym, "").filter((s) => s.due.due.startsWith(ym) && !loanPids.has(s.due.pid));
-  const plans = planDueRows(txs, ym, "").filter((s) => s.due.due.startsWith(ym) && !productivePlans.has(s.planTx));
+  const plans = planDueRows(txs, ym, "").filter((s) => s.due.due.startsWith(ym) && !productivePlans.has(s.planTx) && !loanIds.has(s.planTx));
   const projected = [...manual, ...plans].reduce((s, x) => s + x.due.amount, 0);
   const billPids = new Set(manual.map((s) => s.due.pid));
   const billPlans = new Set(plans.map((s) => s.planTx));

@@ -10,7 +10,7 @@ export const DEFAULT_IN_CATS = ["Gaji", "Usaha", "Lainnya"];
 export const DEFAULT_OUT_CATS = ["Makan", "Transport", "Tagihan", "Belanja", "Sedekah", "Tabungan", "Lainnya"];
 export const DEFAULT_CATS = [...new Set([...DEFAULT_IN_CATS, ...DEFAULT_OUT_CATS])];
 
-export const txGroup = (t: FinanceTx): WordGroup => (t.type === "in" ? "in" : t.type === "out" || t.credit ? "out" : "move");
+export const txGroup = (t: FinanceTx): WordGroup => (t.type === "in" ? "in" : t.type === "out" || (t.type === "debt" && t.credit) ? "out" : "move");
 
 /** Kelompok pemakaian tiap kata. `of(kata)` = himpunan kelompoknya (kosong = belum dipakai di mana pun). */
 export function wordGroups(data: { txs: FinanceTx[]; budget: BudgetLine[]; balances: BalanceItem[]; dict: SpellEntry[] }) {

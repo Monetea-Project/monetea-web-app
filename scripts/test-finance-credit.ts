@@ -8,7 +8,7 @@ import { cleanFinance } from "../server/finance-clean.ts";
 import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
 import { debtCostYear, debtForecast, monthDebtBills } from "../src/lib/finance-debt.ts";
 import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
-import { addPurchase, deleteTx, editPurchase, failed, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
+import { addPurchase, deleteTx, editPurchase, failed, loanCredit, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
 import { type Position, formula, parseRupiah, allocateActuals, budgetConfirm, budgetPatch, budgetSuggest, budgetUse, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
 
 // Uji 0–12 menguji cara hitung LAMA ("buy" = utang dihitung saat belanja). Cara "pay" (saat bayar) diuji di Uji 13.
@@ -709,6 +709,47 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
   eq("Saran anggaran: tidak ada di bulan baris itu dibuat", got(b, "2026-12"), {});
   eq("Saran anggaran: hilang setelah diikuti", got(budgetPatch(b, "2027-01", "hobi", { qty: 1, price: 1_106_663 }) as typeof b), {});
   eq("Saran anggaran: hilang setelah dikonfirmasi", got(budgetConfirm(b, "2027-01", ["hobi"]) as typeof b), {});
+}
+
+// ── Uji 15 — Pinjaman tunai berjadwal (Pinjam uang + tenor) ──
+console.log("\n# Uji 15 — Pinjaman tunai berjadwal");
+{
+  const kdv: BalanceItem = { id: "kdv", pid: "kdv", ym: "2026-11", kind: "liability", group: "paylater", name: "Kredivo", sub: "", category: "", total: 0, paid: 0 };
+  const liabs = new Set(["kdv"]);
+  const credit = loanCredit(1_000_000, 380_000, 3, "2027-01-31")!;
+  eq("jadwal pinjaman", credit, { cls: "consumptive", tenor: 3, installment: 380_000, firstDue: "2027-01-31" });
+  eq("tanpa jadwal / cicilan kurang dari uang diterima → tanpa credit", [loanCredit(1_000_000, 0, 0, ""), loanCredit(1_000_000, 300_000, 3, "2027-01-31")], [undefined, undefined]);
+  const loan: FinanceTx = { id: "loan", date: "2026-12-31", type: "transfer", from: "kdv", to: "bca", category: "Pinjaman", amount: 1_000_000, note: "", credit };
+  // pos yang sama juga dipakai belanja paylater (pos campuran)
+  let b = must(addPurchase({ ...start(), balances: [...start().balances, kdv] }, { id: "hp", date: "2026-12-01", source: "", cls: "consumptive", category: "Elektronik", note: "HP", principal: 300_000, installment: 110_000, tenor: 3, firstDue: "2027-01-10", assetGroup: "personal", liabPid: "kdv" }, newId));
+  b = { ...b, txs: [...b.txs, loan] };
+  configureDebt("pay", b.txs, liabs);
+  eq("pinjaman: bukan pemasukan & bukan pengeluaran", [incomeOf(loan), expenseOf(loan)], [0, 0]);
+  eq("tagihan: 3 × 380.000, akhir bulan disesuaikan", planDueRows(b.txs, "2027-03", "").filter((r) => r.planTx === "loan").map((r) => [r.due.due, r.due.amount]), [["2027-01-31", 380_000], ["2027-02-28", 380_000], ["2027-03-31", 380_000]]);
+  const nx = planStatus(loan, b.txs).next!;
+  eq("isi otomatis cicilan 1: pokok + bunga = 380.000", [nx.principal, nx.interest], [333_334, 46_666]);
+  const pay = makePayment({ id: "l1", date: "2027-01-31", from: "bca", to: "kdv", principal: nx.principal, interest: nx.interest, fee: 0, planTx: "loan", category: "Kredivo", note: "" });
+  const hp1 = makePayment({ id: "h1", date: "2027-01-10", from: "bca", to: "kdv", principal: 100_000, interest: 10_000, fee: 0, planTx: "hp", category: "Kredivo", note: "" });
+  b = { ...b, txs: [...b.txs, pay, hp1] };
+  configureDebt("pay", b.txs, liabs);
+  eq("pos campuran: bayar pinjaman hanya bunga yang jadi pengeluaran (tidak dobel)", expenseParts(pay), [{ amount: nx.interest, category: "Biaya utang" }]);
+  eq("pos campuran: cicilan belanja tetap pengeluaran", expenseOf(hp1), 110_000);
+  eq("anggaran Pembayaran Utang tidak memuat pokok pinjaman", debtPaySummary([], b.txs, "2027-01")!.projected, 110_000);
+  eq("cicilan maju", planStatus(loan, b.txs).paid, 1);
+  eq("pinjaman yang sudah dicicil tidak bisa dihapus", deleteTx(b, "loan"), { error: "delBlocked" });
+  // pinjaman lama tanpa jadwal: pembayaran tertaut bukan pengeluaran, dan tetap melunasi tagihan manual
+  const old: FinanceTx = { ...loan, id: "old", credit: undefined };
+  const oldPay: FinanceTx = { ...pay, id: "o1", planTx: "old", amount: 200_000, split: undefined };
+  const mix = [...b.txs.filter((t) => t.id !== "loan" && t.id !== "l1"), old, oldPay];
+  configureDebt("pay", mix, liabs);
+  eq("pinjaman tanpa jadwal di pos campuran: pokok bukan pengeluaran", expenseOf(oldPay), 0);
+  eq("… dan tagihan manualnya lunas", dueStatus([{ id: "m", pid: "kdv", due: "2027-01-31", amount: 200_000 }], mix, "2027-01", "")[0].state, "paid");
+  // pinjaman berjadwal tidak mengubah arti pembayaran lama ke pos yang sama
+  const prior: FinanceTx = { id: "p0", date: "2026-12-05", type: "debt", from: "bca", to: "kdv", category: "Kredivo", amount: 50_000, note: "" };
+  configureDebt("pay", [prior, loan], liabs);
+  eq("pembayaran utang lama tetap pengeluaran sesudah meminjam di pos itu", expenseOf(prior), 50_000);
+  const saved = cleanFinance({ transactions: b.txs, balances: b.balances }).transactions as FinanceTx[];
+  eq("simpan–muat: jadwal pinjaman utuh", saved.find((t) => t.id === "loan")!.credit, credit);
 }
 
 // ── hitungan di isian jumlah ──
