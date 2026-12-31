@@ -46,7 +46,7 @@ import { investReport } from "@/lib/finance-invest";
 import { fundBackup, fundBook, fundFailed, fundPids, matchedAfter, opening, restoreFunds, revalueFunds, type FundBackup } from "@/lib/finance-fund";
 import { AssetMix } from "@/components/finance/AssetMix";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
-import { debtCostYear, debtForecast, monthDebtBills, openDues, planInterest } from "@/lib/finance-debt";
+import { debtCostYear, debtForecast, monthDebtBills, planInterest } from "@/lib/finance-debt";
 import { NetWorthView } from "@/components/finance/NetWorthView";
 import { accountLedger, netWorthChange } from "@/lib/finance-networth";
 import { AccountLedger } from "@/components/finance/AccountLedger";
@@ -56,7 +56,7 @@ import { avgSurplus, planGoals, type Goal } from "@/lib/finance-goals";
 import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
 import { allocateActuals, budgetSuggest, budgetUse, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, formula, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, isReceivable, isTrust, repairTrust, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
-import { creditPlan, customPlan, DEBT_SOURCES, dueDate, evenSchedule, expenseOf, expenseParts, hasSchedule, incomeOf, isDebtPay, isPlanned, isPurchase, planPayments, planStatus, splitEven, type CreditCls, type SchedItem } from "@/lib/finance";
+import { creditPlan, customPlan, DEBT_SOURCES, dueDate, evenSchedule, expenseOf, expenseParts, hasSchedule, incomeOf, isDebtPay, isPlanned, isPurchase, planPayments, planProgress, planStatus, splitEven, type CreditCls, type SchedItem } from "@/lib/finance";
 import { cfBudgetTxs, cfType, debtPaySummary, monthOutlook, type OutlookBill, dueStatus, planDueRows, planPaySplit, type DebtDue, type DueState } from "@/lib/finance";
 import { balanceSheet, configureDebt, debtFlow, isSpend, monthlyChange, monthlyTotals, monthMoves, monthTotal, monthlyWealth, shiftYm, wealthSeries, type BalanceItem, type FinanceTx, type Position } from "@/lib/finance";
 import { buildFinanceExport, EXPORT_TABS, monthRange, toCsvFile, toMarkdownFile, type ExportDoc, type ExportTab } from "@/lib/finance-export";
@@ -573,6 +573,7 @@ export default function FinancePage() {
   const saveEditNow = useRef<(sure: boolean) => void>(() => {}); // saveEdit dari render terbaru, dipakai setelah pop-up konfirmasi dijawab
   const [editId, setEditId] = useState<string | null>(null); // pembelian dengan utang yang sedang diedit (panel)
   // pop-up Rencana Pelunasan (tab Kewajiban): draf tenggat manual (DebtDue) untuk satu pos utang; disimpan ke `dues` saat Simpan
+  const [planView, setPlanView] = useState(""); // pid pos utang yang pop-up Rincian cicilannya terbuka
   const [payPlan, setPayPlan] = useState<{ pid: string; label: string; remaining: number; rows: DebtDue[]; inst: number; start: string } | null>(null);
   const [draft, setDraft] = useState({ cls: "" as CreditCls, source: "", category: "", note: "", amount: "", installment: "", tenor: "", firstDue: "", custom: false, sched: [] as SchedRow[], assetGroup: "productive" as AssetGroup });
   const [onlyUnclassified, setOnlyUnclassified] = useState(false); // filter Jurnal: centangnya
@@ -1047,6 +1048,13 @@ export default function FinancePage() {
     // pos campuran belanja + pinjaman: jangan menebak, minta pengguna memilih
     const planTx = plans.length === 1 && (isPurchase(plans[0]) || !boughtOn(to)) ? plans[0].id : "";
     setForm({ ...form, to, planTx, fee: "", ...autofill(to, planTx) });
+  };
+  /** buka formulir Bayar utang yang sudah terisi cicilan berikutnya dari satu belanja/pinjaman */
+  const payInForm = (to: string, planTx: string) => {
+    setForm({ ...form, kind: "pay", editing: "", from: assetsOpt.some((p) => p.pid === form.from && p.group === "current") ? form.from : "", to, planTx, category: "", note: "", amount: "", invoice: "", source: "", due: "", already: false, ...NO_PLAN, fee: "", ...autofill(to, planTx) });
+    setNotice("");
+    setTab("ledger");
+    requestAnimationFrame(() => document.querySelector('[data-shot="ledger-form"]')?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
   const editBack = editOrig && isDebtPay(editOrig) && editOrig.to === form.to ? (editOrig.split ? editOrig.split.principal : editOrig.amount) : 0;
   const overpay = !!payTarget && pPrincipal > payTarget.amount + editBack;
@@ -2508,18 +2516,9 @@ const saveBill = (id: string | undefined, v: RowValues) => {
       );
     };
     const txUpTo = all.filter((x) => x.date <= `${month}-31`);
-    /** SATU kolom "Rincian cicilan" (Sumber · Klasifikasi / Tenor · cicilan ke-x dari n / Jatuh tempo berikutnya) untuk satu pos utang */
-    const planCells = (pid: string): string[] => {
-      const ps = txUpTo.filter((x) => isPlanned(x) && x.from === pid);
-      if (ps.length !== 1) return ps.length > 1 ? [t["fin.w.multi"].replace("{n}", String(ps.length))] : [];
-      const c = ps[0].credit!;
-      const st = planStatus(ps[0], txUpTo);
-      return [
-        (isPurchase(ps[0]) ? [c.source, t[`fin.c.cls.${c.cls}`]] : [t["fin.k.borrow"]]).filter(Boolean).join(" · "),
-        c.tenor ? `${t["fin.w.tenor"]} ${c.tenor}${st.tenor ? ` · ${st.paid} / ${st.tenor}` : ""}` : "",
-        st.next ? `${t["fin.w.nextDue"]}: ${st.next.due}` : st.tenor ? t["fin.w.settled"] : "",
-      ].filter(Boolean);
-    };
+    /** belanja & pinjaman berjadwal satu pos utang (isi pop-up Rincian cicilan) */
+    const plannedOf = (pid: string) => txUpTo.filter((x) => isPlanned(x) && x.from === pid).sort((a, b) => a.date.localeCompare(b.date));
+    const dayLabel = (iso: string) => `${Number(iso.slice(8, 10))} ${fmt.monthShort.format(ymDate(iso.slice(0, 7)))} ${iso.slice(0, 4)}`;
     // ── tab Kewajiban: proyeksi cicilan (lib/finance-debt.ts) dipakai grafik, kolom Progres & Lunas ──
     // dana titipan BUKAN utang: tidak ikut proyeksi cicilan, grafik, dan ringkasan utang (tabelnya tetap tampil)
     const liabRows = LIABILITY_GROUPS.filter((g) => g !== "trust").flatMap((g) => inGroup(g));
@@ -2553,6 +2552,67 @@ const saveBill = (id: string | undefined, v: RowValues) => {
       const interest = planInterest(b.pid, txUpTo), before = planInterest(b.pid, txPrev);
       const rest = interest.total - interest.paid;
       return { interest, total: b.total + interest.total, paid: b.paid + interest.paid, left: b.amount + rest, flow: b.flow + rest - (before.total - before.paid) };
+    };
+    /** Pop-up "Rincian cicilan" satu pos: tiap belanja/pinjaman + jadwalnya (Bayar · Ubah), tenggat manual (Ubah), yang lunas dilipat */
+    const planSheet = () => {
+      const b = liabRows.find((p) => p.pid === planView);
+      if (!b) return null;
+      const close = () => setPlanView("");
+      const leave = () => { close(); setRowOpen(new Set()); }; // HP: kartu pos layar penuh ikut ditutup
+      const line = (key: string, due: string, amount: number, paid: number) => {
+        const done = paid >= amount, late = !done && due < todayIso;
+        return (
+          <li key={key} className="flex items-baseline justify-between gap-3 py-1 tabular-nums">
+            <span className={late ? "text-red-800" : ""}>{dayLabel(due)}{(done || late || paid > 0) && <span className={`ml-2 text-xs ${done ? "text-olive" : late ? "" : "text-umber"}`}>{done ? t["fin.w.settled"] : late ? t["fin.w.late"] : t["fin.dd.partial"]}</span>}</span>
+            <span className={done ? "text-umber" : "font-medium text-ink"}>{fmt.money.format(done ? amount : amount - paid)}</span>
+          </li>
+        );
+      };
+      const items = plannedOf(b.pid).map((x) => { const rows = planProgress(x, txUpTo) ?? []; return { x, rows, done: rows.length > 0 && rows.every((r) => r.paid >= r.amount) }; });
+      const card = ({ x, rows, done }: (typeof items)[number]) => (
+        <section key={x.id} className="border-t border-fog py-3 first:border-t-0">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0">
+              <h4 className="font-semibold text-ink">{x.note || (isPurchase(x) ? x.category : t["fin.k.borrow"])}</h4>
+              <p className="text-xs">{[x.note ? (isPurchase(x) ? x.category : t["fin.k.borrow"]) : "", dayLabel(x.date), `${t["fin.w.settled"]} ${rows.filter((r) => r.paid >= r.amount).length} / ${rows.length}`].filter(Boolean).join(" · ")}</p>
+            </div>
+            <span className="flex shrink-0 gap-3">
+              {!done && <button type="button" className="text-btn !py-0" onClick={() => { leave(); payInForm(b.pid, x.id); }}>{t["fin.dd.pay"]}</button>}
+              <button type="button" className="text-btn !py-0" onClick={() => { leave(); if (isPurchase(x)) openEdit(x); else editInForm(x); }}>{t["fin.pp.edit"]}</button>
+            </span>
+          </div>
+          <ul className="mt-1">{rows.map((r) => line(String(r.k), r.due, r.amount, r.paid))}</ul>
+        </section>
+      );
+      const manual = dueStatus(dues.filter((d) => d.pid === b.pid), txUpTo, "9999-12", "").map((r) => ({ ...r, done: r.paid >= r.due.amount }));
+      const open = items.filter((i) => !i.done), settled = items.filter((i) => i.done);
+      const mOpen = manual.filter((r) => !r.done), mDone = manual.filter((r) => r.done);
+      const nDone = settled.length + mDone.length;
+      const manualEdit = <button type="button" className="text-btn !py-0" onClick={() => { leave(); openPayPlan(b); }}>{t["fin.pp.edit"]}</button>;
+      return (
+        <Sheet wide title={`${t["fin.w.planDetail"]} · ${posLabel(b)}`} onClose={close}>
+          <p className="flex justify-between gap-3 border-b border-fog pb-2"><span>{t["fin.w.remaining"]}</span><strong className={`tabular-nums ${b.amount > 0 ? "text-red-800" : "text-olive"}`}>{b.amount > 0 ? fmt.money.format(owed(b).left) : t["fin.w.settled"]}</strong></p>
+          {open.map(card)}
+          {mOpen.length > 0 && (
+            <section className="border-t border-fog py-3 first:border-t-0">
+              <div className="flex items-start justify-between gap-3"><h4 className="font-semibold text-ink">{t["fin.w.manualDues"]}</h4>{manualEdit}</div>
+              <ul className="mt-1">{mOpen.map((r) => line(r.due.id, r.due.due, r.due.amount, r.paid))}</ul>
+            </section>
+          )}
+          {nDone > 0 && (
+            <details className="border-t border-fog py-3" open={!open.length && !mOpen.length}>
+              <summary className="cursor-pointer select-none text-ink">{t["fin.w.doneDues"].replace("{n}", String(nDone))}</summary>
+              {settled.map(card)}
+              {mDone.length > 0 && (
+                <section className="py-3">
+                  <div className="flex items-start justify-between gap-3"><h4 className="font-semibold text-ink">{t["fin.w.manualDues"]}</h4>{!mOpen.length && manualEdit}</div>
+                  <ul className="mt-1">{mDone.map((r) => line(r.due.id, r.due.due, r.due.amount, r.paid))}</ul>
+                </section>
+              )}
+            </details>
+          )}
+        </Sheet>
+      );
     };
     const liabTable = (g: LiabilityGroup) => {
       const rows = inGroup(g);
@@ -2613,38 +2673,15 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                     <td data-label={t["fin.w.prog"]} className={`px-2 py-1 text-xs max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-1 ${dm}`}>{progressCell(b)}</td>
                     <td data-label={t["fin.w.payoff"]} className={`px-2 py-1 text-xs whitespace-nowrap max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{trust ? "" : payoffCell(b)}</td>
                     <td data-label={t["fin.w.planDetail"]} className={`px-2 py-1 text-xs leading-snug text-umber max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-2 ${dm}`}>
-                      {!trust && planCells(b.pid).map((v, k) => <span key={k} className={`block ${k === 0 ? "text-ink" : ""}`}>{v}</span>)}
-                      {!trust && txUpTo.filter((x) => isPlanned(x) && x.from === b.pid).length > 1 && (() => {
-                        // beberapa pembelian dalam satu pos: tenggat terdekat + jumlahnya
-                        const open = openDues(b.pid, txUpTo, dues);
-                        return (
-                          <>
-                            {open.slice(0, 3).map((d) => (
-                              <span key={d.due} className={`flex justify-between gap-3 whitespace-nowrap tabular-nums ${d.due < todayIso ? "text-red-800" : ""}`} title={d.due < todayIso ? t["fin.w.late"] : undefined}>
-                                <span>{Number(d.due.slice(8, 10))} {monthLabel(d.due.slice(0, 7))}{d.due < todayIso && ` · ${t["fin.w.late"]}`}</span><span>{fmt.money.format(d.left)}</span>
-                              </span>
-                            ))}
-                            {open.length > 3 && <span className="block">{t["fin.w.moreDues"].replace("{n}", String(open.length - 3))}</span>}
-                          </>
-                        );
-                      })()}
-                      {!trust && planCells(b.pid).length === 0 && (() => {
-                        // pos tanpa jadwal belanja kredit: tenggat manual lewat pop-up Rencana Pelunasan
-                        const own = dues.filter((d) => d.pid === b.pid);
-                        if (!own.length && b.amount <= 0) return "—";
+                      {!trust && (() => {
+                        const has = plannedOf(b.pid).length > 0 || dues.some((d) => d.pid === b.pid);
+                        if (!has && b.amount <= 0) return "—";
                         const next = lineOf.get(b.pid)?.nextDue;
-                        // "16 tenggat" + tanggal terdekat di bawahnya … Ubah
-                        const day = (iso: string) => `${Number(iso.slice(8, 10))} ${fmt.monthShort.format(ymDate(iso.slice(0, 7)))} ${iso.slice(0, 4)}`;
+                        const late = has && !!next && next < todayIso;
                         return (
-                          <span className="flex items-baseline justify-between gap-3 whitespace-nowrap">
-                            {own.length > 0 && (
-                              <span title={next ? `${t["fin.w.nextDue"]}: ${next}` : undefined}>
-                                <span className="text-ink">{t["fin.pp.count"].replace("{n}", String(own.length))}</span>
-                                {next && <span className="block">{day(next)}</span>}
-                              </span>
-                            )}
-                            <button type="button" className="text-btn !py-0 text-xs" onClick={() => openPayPlan(b)}>{t[own.length ? "fin.pp.edit" : "fin.pp.btn"]}</button>
-                          </span>
+                          <button type="button" className={`text-btn !py-0 text-left text-xs ${late ? "!text-red-800" : ""}`} title={next ? `${t["fin.w.nextDue"]}: ${dayLabel(next)}${late ? ` (${t["fin.w.late"]})` : ""}` : undefined} onClick={() => (has ? setPlanView(b.pid) : openPayPlan(b))}>
+                            {t[has ? "fin.w.planView" : "fin.pp.btn"]}
+                          </button>
                         );
                       })()}
                     </td>
@@ -2693,6 +2730,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     return (
       <>
         {posForm()}
+        {planSheet()}
         {mine.length === 0 && <p className="mb-4 text-center text-umber">{t["fin.noBalances"]}</p>}
         {/* neraca: Aset − Kewajiban = Kekayaan bersih (garis ganda di atas jumlah akhir, seperti di buku kas) · rasio utang · kas dapat dipakai */}
         <div className="@container border border-fog bg-chrome rounded-2xl" data-shot="w-cards">

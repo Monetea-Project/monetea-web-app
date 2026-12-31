@@ -7,6 +7,20 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.1.3",
+    date: "2026-12-31",
+    items: [
+      {
+        icon: "⇄",
+        title: { en: "Instalment details in a pop-up", id: "Rincian cicilan dalam pop-up" },
+        text: {
+          en: "The debt table is tidier: choose View details to see every purchase, loan and deadline of an account, then edit it or pay the next instalment from there.",
+          id: "Tabel utang lebih ringkas: pilih Lihat rincian untuk melihat semua belanja, pinjaman, dan tenggat satu pos, lalu ubah atau bayar cicilan berikutnya dari sana.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.1.2",
     date: "2026-12-31",
     items: [
