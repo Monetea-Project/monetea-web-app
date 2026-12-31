@@ -46,7 +46,7 @@ import { investReport } from "@/lib/finance-invest";
 import { fundBackup, fundBook, fundFailed, fundPids, matchedAfter, opening, restoreFunds, revalueFunds, type FundBackup } from "@/lib/finance-fund";
 import { AssetMix } from "@/components/finance/AssetMix";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
-import { debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
+import { planInterest, debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
 import { NetWorthView } from "@/components/finance/NetWorthView";
 import { accountLedger, netWorthChange } from "@/lib/finance-networth";
 import { AccountLedger } from "@/components/finance/AccountLedger";
@@ -934,15 +934,17 @@ export default function FinancePage() {
     const o = optsFor(k);
     const keep = (v: string, list: Position[]) => (list.some((p) => p.pid === v) ? v : "");
     const to = keep(form.to, o.to);
-    setForm({ ...form, kind: k, from: keep(form.from, o.from), to, due: k === "lend" ? dueOf(to) : "", planTx: "", principal: "", interest: "", fee: "", already: false, ...(k === "borrow" ? { amtAuto: false } : {}) });
+    setForm({ ...form, kind: k, from: keep(form.from, o.from), to, due: k === "lend" ? dueOf(to) : "", planTx: "", principal: "", interest: "", fee: "", already: false, ...(k !== "credit" && form.amtAuto ? { amtAuto: false, amount: "" } : {}) }); // Jumlah otomatis dari cicilan paylater tidak terbawa ke jenis lain
   };
+  /** bunga terjadwal yang belum dibayar → sisa utang di pilihan pos sama dengan tabel utang */
+  const restInterest = (pid: string) => { const i = planInterest(pid, all.filter((x) => x.date <= `${formYm}-31`)); return i.total - i.paid; };
   /** isi dropdown pos, DIKELOMPOKKAN per tabel Wealth (Aset Lancar, Investasi, …, Utang & Tunggakan, Paylater) */
   const posOptions = (list: Position[]) =>
     GROUP_ORDER.map((g) => {
       const l = list.filter((p) => p.group === g);
       return l.length ? (
         <optgroup key={g} label={t[G_LABEL[g]]}>
-          {l.map((p) => <option key={p.pid} value={p.pid}>{posLabel(p)} · {fmt.money.format(p.amount)}</option>)}
+          {l.map((p) => <option key={p.pid} value={p.pid}>{posLabel(p)} · {fmt.money.format(p.amount + (p.kind === "liability" ? restInterest(p.pid) : 0))}</option>)}
         </optgroup>
       ) : null;
     });
@@ -976,12 +978,17 @@ export default function FinancePage() {
     : form.kind === "borrow" && cSched && !cPlanIncomplete
     ? customPlan(cPrincipal, evenSchedule(cInstallment, Math.floor(cTenor), form.firstDue))
     : { ...creditPlan(cPrincipal, cInstallment, cTenor), dues: form.firstDue && cTenor >= 1 ? Array.from({ length: Math.min(600, cTenor) }, (_, k) => dueDate(form.firstDue, k)) : [] };
+  /** Belanja paylater: Jumlah otomatis = total cicilan (cicilan × tenor, atau jumlah semua baris jadwal tidak rata) bila amtAuto */
+  const withAutoAmt = <F extends typeof form>(f: F): F => {
+    if (!f.amtAuto || f.kind !== "credit") return f;
+    const total = f.custom ? rowsToSched(f.sched).reduce((t0, r) => t0 + (r.amount > 0 ? r.amount : 0), 0) : parseRupiah(f.installment) * Math.max(0, Math.floor(Number(f.tenor) || 0));
+    return { ...f, amount: total > 0 ? String(total) : "" };
+  };
   /** ubah tenor / tanggal pertama / cicilan → baris jadwal tidak rata ikut menyesuaikan */
-  /** Jumlah otomatis = total cicilan bila amtAuto */
-  const withAutoAmt = <F extends typeof form>(f: F): F => (f.amtAuto && f.custom ? { ...f, amount: String(rowsToSched(f.sched).reduce((t0, r) => t0 + (r.amount > 0 ? r.amount : 0), 0) || "") } : f);
   const patchPlanForm = (patch: Partial<typeof form>) => {
     const f = { ...form, ...patch };
-    if (!f.custom) return setForm(f);
+    if (f.kind === "credit" && !f.amount.trim()) f.amtAuto = true; // Jumlah masih kosong → diisi dari cicilan
+    if (!f.custom) return setForm(withAutoAmt(f));
     const reDate = patch.firstDue !== undefined && patch.firstDue !== form.firstDue;
     const rows = reDate ? f.sched.map((r, k) => ({ ...r, due: f.firstDue ? dueDate(f.firstDue, k) : r.due })) : f.sched;
     setForm(withAutoAmt({ ...f, sched: fitRows(rows, Number(f.tenor), f.firstDue, parseRupiah(f.installment), f.amtAuto ? 0 : parseRupiah(f.amount)) }));
@@ -2517,9 +2524,10 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const progressCell = (b: Position) => {
       if (b.total <= 0) return <span className="text-umber">—</span>;
       if (b.amount <= 0) return <span className="text-olive"><LineIcon name="check" /> {t["fin.w.settled"]}</span>;
-      const r = Math.min(1, Math.max(0, b.paid / b.total));
+      const o = owed(b);
+      const r = Math.min(1, Math.max(0, o.paid / o.total));
       return (
-        <span className="flex items-center gap-2" title={`${fmt.money.format(b.paid)} / ${fmt.money.format(b.total)}`}>
+        <span className="flex items-center gap-2" title={`${fmt.money.format(o.paid)} / ${fmt.money.format(o.total)}`}>
           <span className="h-1 flex-1 overflow-hidden rounded-full bg-fog"><span className="block h-full" style={{ width: `${r * 100}%`, background: posColor(b.pid) }} /></span>
           <span className="w-9 text-right tabular-nums text-umber">{Math.round(r * 100)}%</span>
         </span>
@@ -2531,6 +2539,13 @@ const saveBill = (id: string | undefined, v: RowValues) => {
       const l = lineOf.get(b.pid);
       if (!l?.lastYm) return <span className="text-umber" title={t["fin.w.payoffNone"]}>—</span>;
       return <span className={l.estimated ? "italic text-umber" : ""} title={l.estimated ? t["fin.w.payoffEst"] : undefined}>{l.estimated ? "≈ " : ""}{monthLabel(l.lastYm)}</span>;
+    };
+    const txPrev = all.filter((x) => x.date <= `${shiftYm(month, -1)}-31`);
+    /** angka pos utang TERMASUK bunga terjadwal = seluruh uang yang harus dibayar (saldo pos sendiri = pokok) */
+    const owed = (b: Position) => {
+      const interest = planInterest(b.pid, txUpTo), before = planInterest(b.pid, txPrev);
+      const rest = interest.total - interest.paid;
+      return { interest, total: b.total + interest.total, paid: b.paid + interest.paid, left: b.amount + rest, flow: b.flow + rest - (before.total - before.paid) };
     };
     const liabTable = (g: LiabilityGroup) => {
       const rows = inGroup(g);
@@ -2563,31 +2578,31 @@ const saveBill = (id: string | undefined, v: RowValues) => {
               <tbody className="max-md:block">
                 {grouped(rows, `wl:${g}`, 2, 11, (rs) => {
                   const s = (f: (b: Position) => number) => rs.reduce((x, b) => x + f(b), 0);
-                  const rem = s((b) => b.amount);
+                  const rem = s((b) => owed(b).left);
                   return (
                     <>
-                      <td className="px-2 text-right font-bold max-md:hidden">{fmt.money.format(s((b) => b.total))}</td>
-                      <td className="px-2 text-right font-bold max-md:hidden">{fmt.money.format(s((b) => b.paid))}</td>
-                      <td className="px-2 text-right font-bold max-md:hidden">{signed(s((b) => b.flow))}</td>
+                      <td className="px-2 text-right font-bold max-md:hidden">{fmt.money.format(s((b) => owed(b).total))}</td>
+                      <td className="px-2 text-right font-bold max-md:hidden">{fmt.money.format(s((b) => owed(b).paid))}</td>
+                      <td className="px-2 text-right font-bold max-md:hidden">{signed(s((b) => owed(b).flow))}</td>
                       <td className="px-2 text-right font-bold text-red-800 max-md:order-last max-md:border-0 max-md:p-0">{fmt.money.format(rem)}</td>
                       <td colSpan={4} className="max-md:hidden" />
                     </>
                   );
-                }, (b, i, child) => { const mo = rowOpen.has(b.pid); const dm = mo ? "" : "max-md:hidden"; return (
+                }, (b, i, child) => { const o = owed(b); const mo = rowOpen.has(b.pid); const dm = mo ? "" : "max-md:hidden"; return (
                   <Fragment key={b.pid}>
                   <tr data-card data-pos={b.pid} data-child={child || undefined} className={`border-t border-fog align-middle max-md:mb-2 max-md:grid max-md:grid-cols-2 max-md:gap-x-3 max-md:gap-y-1 max-md:border max-md:px-2 max-md:py-1.5 ${mo ? FULL_CARD : ""}`}>
                     {mo && <td className="max-md:col-span-2 max-md:border-0 max-md:p-0 md:hidden"><CardHead title={t[G_LABEL[g]]} label={lang === "id" ? "Kembali" : "Back"} onClose={(el) => toggleRow(b.pid, el)} /></td>}
                     <td className="whitespace-nowrap px-2 py-1 text-umber max-md:hidden">{i}</td>
                     {nameCell(b, child, "max-md:border-0 max-md:p-0")}
-                    <td data-share="end" className={`px-1 max-md:border-0 max-md:p-0 md:hidden ${mo ? "max-md:text-lg max-md:font-bold" : "max-md:self-center"}`}><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 tabular-nums data-[owe]:text-red-800" data-owe={b.amount > 0 || undefined} onClick={(e) => toggleRow(b.pid, e.currentTarget)}><span>{fmt.money.format(b.amount)}</span>{!mo && <Caret open={false} className="text-umber" />}</button></td>
+                    <td data-share="end" className={`px-1 max-md:border-0 max-md:p-0 md:hidden ${mo ? "max-md:text-lg max-md:font-bold" : "max-md:self-center"}`}><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 tabular-nums data-[owe]:text-red-800" data-owe={o.left > 0 || undefined} onClick={(e) => toggleRow(b.pid, e.currentTarget)}><span>{fmt.money.format(o.left)}</span>{!mo && <Caret open={false} className="text-umber" />}</button></td>
                     <td data-label={t["fin.cf.sub"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{mo ? plain(b.sub) : textIn(b.sub, (s) => patchPos(b, { sub: s }))}</td>
-                    <td data-label={t[trust ? "fin.t.received" : "fin.w.totalDebt"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{mo ? plain(fmt.money.format(b.total ?? 0), true) : moneyIn(b.total, (n) => patchPos(b, { total: n - b.totalFlow }))}</td>
-                    <td data-label={t[trust ? "fin.t.used" : "fin.w.paid"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{mo ? plain(fmt.money.format(b.paid ?? 0), true) : moneyIn(b.paid, (n) => patchPos(b, { paid: n - b.paidFlow }))}</td>
-                    <td data-label={t["fin.w.flow"]} className={`px-2 py-1 text-right max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm} ${b.flow < 0 ? "text-olive" : b.flow > 0 ? "text-red-800" : "text-umber"}`}>
-                      {signed(b.flow)}
+                    <td data-label={t[trust ? "fin.t.received" : "fin.w.totalDebt"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{mo ? plain(fmt.money.format(o.total), true) : moneyIn(o.total, (n) => patchPos(b, { total: Math.max(0, n - o.interest.total - b.totalFlow) }))}</td>
+                    <td data-label={t[trust ? "fin.t.used" : "fin.w.paid"]} className={`px-1 max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{mo ? plain(fmt.money.format(o.paid), true) : moneyIn(o.paid, (n) => patchPos(b, { paid: Math.max(0, n - o.interest.paid - b.paidFlow) }))}</td>
+                    <td data-label={t["fin.w.flow"]} className={`px-2 py-1 text-right max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm} ${o.flow < 0 ? "text-olive" : o.flow > 0 ? "text-red-800" : "text-umber"}`}>
+                      {signed(o.flow)}
                       {b.adjust !== 0 && <span className="block text-xs text-umber" title={t["fin.w.adjustNote"]}>{t["fin.w.adjust"]} {signed(b.adjust)}</span>}
                     </td>
-                    <td data-label={t["fin.w.remaining"]} className={`px-2 py-1 text-right font-semibold ${b.amount > 0 ? "text-red-800" : "text-umber"} max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{fmt.money.format(b.amount)}</td>
+                    <td data-label={t["fin.w.remaining"]} className={`px-2 py-1 text-right font-semibold ${o.left > 0 ? "text-red-800" : "text-umber"} max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{fmt.money.format(o.left)}{o.left > b.amount && <span className="block whitespace-nowrap text-xs font-normal text-umber">{t["fin.w.inclInterest"].replace("{x}", fmt.money.format(o.left - b.amount))}</span>}</td>
                     <td data-label={t["fin.w.prog"]} className={`px-2 py-1 text-xs max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-1 ${dm}`}>{progressCell(b)}</td>
                     <td data-label={t["fin.w.payoff"]} className={`px-2 py-1 text-xs whitespace-nowrap max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{trust ? "" : payoffCell(b)}</td>
                     <td data-label={t["fin.w.planDetail"]} className={`px-2 py-1 text-xs leading-snug text-umber max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-2 ${dm}`}>
@@ -2624,15 +2639,16 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                     <button type="button" className="text-btn !py-0 font-normal" onClick={() => setRowForm({ on: "pos", group: g })}>{t["fin.cf.addRow"]}</button>
                     <span className="float-right max-md:hidden">{t["fin.cf.subtotal"]}</span>
                   </td>
-                  <td className="px-2 text-right max-md:hidden">{fmt.money.format(tot((b) => b.total))}</td>
-                  <td className="px-2 text-right max-md:hidden">{fmt.money.format(tot((b) => b.paid))}</td>
-                  <td className="px-2 text-right max-md:hidden">{signed(tot((b) => b.flow))}</td>
-                  <td className="px-2 text-right text-red-800 max-md:border-0 max-md:p-0 max-md:text-xs max-md:font-semibold">{fmt.money.format(tot((b) => b.amount))}</td>
+                  <td className="px-2 text-right max-md:hidden">{fmt.money.format(tot((b) => owed(b).total))}</td>
+                  <td className="px-2 text-right max-md:hidden">{fmt.money.format(tot((b) => owed(b).paid))}</td>
+                  <td className="px-2 text-right max-md:hidden">{signed(tot((b) => owed(b).flow))}</td>
+                  <td className="px-2 text-right text-red-800 max-md:border-0 max-md:p-0 max-md:text-xs max-md:font-semibold">{fmt.money.format(tot((b) => owed(b).left))}</td>
                   <td colSpan={4} className="max-md:hidden" />
                 </tr>
               </tbody>
             </table>
           </ScrollX>
+          {rows.some((b) => owed(b).left > b.amount) && <p className="mt-2 text-xs text-umber">{t["fin.w.interestNote"]}</p>}
         </div>
       );
     };
@@ -3531,8 +3547,8 @@ const saveBill = (id: string | undefined, v: RowValues) => {
         <label className="sm:col-span-6 flex items-start gap-2 text-sm">
           <input type="checkbox" id={fid("custom")} className="mt-1" checked={form.custom} disabled={!(cTenor >= 1) || (borrow && loanLocked)} onChange={(e) => {
             const on = e.target.checked;
-            const auto = on && !borrow && !(cPrincipal > 0); // pinjaman: uang diterima diisi sendiri, bukan total cicilan
-            setForm(withAutoAmt({ ...form, custom: on, amtAuto: auto, amount: on || !form.amtAuto ? form.amount : "", sched: on ? fitRows([], cTenor, form.firstDue, cInstallment, cPrincipal) : [] }));
+            const auto = !borrow && (form.amtAuto || (on && !(cPrincipal > 0))); // pinjaman: uang diterima diisi sendiri, bukan total cicilan
+            setForm(withAutoAmt({ ...form, custom: on, amtAuto: auto, sched: on ? fitRows([], cTenor, form.firstDue, cInstallment, auto ? 0 : cPrincipal) : [] }));
           }} />
           <span>{t["fin.c.custom"]}{!(cTenor >= 1) && <span className="text-umber"> — {t["fin.c.customNeedTenor"]}</span>}</span>
         </label>
@@ -3765,7 +3781,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                 <div className={`sm:col-span-6 grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_5rem] ${compact ? "gap-2" : "gap-4"} q-line`}>
                   {noteEl("q-wide sm:col-span-3")}
                   {catEl("q-full")}
-                  <div><label className={lbl} htmlFor={fid("amt")}>{t["fin.amount"]}{form.kind === "credit" && form.custom && form.amtAuto && <span className="text-olive"> · {t["fin.c.amtAuto"]}</span>}</label><RupiahInput id={fid("amt")} className={fld} value={form.amount} onChange={(v) => { setForm(form.kind === "credit" && form.custom && !v.trim() ? withAutoAmt({ ...form, amtAuto: true }) : { ...form, amount: v, amtAuto: false }); }} placeholder="50000" />{form.kind === "credit" && form.custom && form.amtAuto && <p className="mt-0.5 text-xs text-umber">{t["fin.c.amtAutoHint"]}</p>}</div>
+                  <div onBlur={() => { if (form.kind === "credit" && !form.amount.trim()) setForm(withAutoAmt({ ...form, amtAuto: true })); }}><label className={lbl} htmlFor={fid("amt")}>{t["fin.amount"]}{form.kind === "credit" && form.amtAuto && cPrincipal > 0 && <span className="text-olive"> · {t["fin.c.amtAuto"]}</span>}</label><RupiahInput id={fid("amt")} className={fld} value={form.amount} onChange={(v) => setForm({ ...form, amount: v, amtAuto: false })} placeholder="50000" />{form.kind === "credit" && form.amtAuto && cPrincipal > 0 && <p className="mt-0.5 text-xs text-umber">{t["fin.c.amtAutoHint"]}</p>}</div>
                   {qtyEl("")}
                 </div>
               )}

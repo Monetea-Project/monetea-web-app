@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanFinance } from "../server/finance-clean.ts";
 import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
-import { debtCostYear, debtForecast, monthDebtBills } from "../src/lib/finance-debt.ts";
+import { debtCostYear, debtForecast, monthDebtBills, planInterest } from "../src/lib/finance-debt.ts";
 import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, loanCredit, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
 import { type Position, formula, parseRupiah, allocateActuals, budgetConfirm, budgetPatch, budgetSuggest, budgetUse, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
@@ -748,6 +748,15 @@ console.log("\n# Uji 15 — Pinjaman tunai berjadwal");
   const prior: FinanceTx = { id: "p0", date: "2026-12-05", type: "debt", from: "bca", to: "kdv", category: "Kredivo", amount: 50_000, note: "" };
   configureDebt("pay", [prior, loan], liabs);
   eq("pembayaran utang lama tetap pengeluaran sesudah meminjam di pos itu", expenseOf(prior), 50_000);
+  // tabel utang: total termasuk bunga (KrediFazz 470.000 → 3 × 179.670 = 539.010)
+  const kf: FinanceTx = { ...loan, id: "kf", amount: 470_000, credit: loanCredit(470_000, 179_670, 3, "2027-01-31") };
+  eq("bunga terjadwal: 69.010, belum dibayar", planInterest("kdv", [kf]), { total: 69_010, paid: 0 });
+  const k1 = planStatus(kf, [kf]).next!;
+  const kp = makePayment({ id: "k1", date: "2027-01-31", from: "bca", to: "kdv", principal: k1.principal, interest: k1.interest, fee: 0, planTx: "kf", category: "", note: "" });
+  eq("sesudah 1 cicilan: sisa = 2 × 179.670", 470_000 - k1.principal + 69_010 - planInterest("kdv", [kf, kp]).paid, 359_340);
+  const early = makePayment({ id: "k2", date: "2027-02-01", from: "bca", to: "kdv", principal: 470_000 - k1.principal, interest: 0, fee: 0, planTx: "kf", category: "", note: "" });
+  eq("dilunasi lebih cepat: sisa bunga tidak ditagih", planInterest("kdv", [kf, kp, early]), { total: k1.interest, paid: k1.interest });
+  eq("pos tanpa jadwal: tanpa bunga", planInterest("kdv", [old]), { total: 0, paid: 0 });
   const saved = cleanFinance({ transactions: b.txs, balances: b.balances }).transactions as FinanceTx[];
   eq("simpan–muat: jadwal pinjaman utuh", saved.find((t) => t.id === "loan")!.credit, credit);
 }

@@ -1,6 +1,6 @@
 // Tab Kewajiban (Sistem Kekayaan): proyeksi sisa cicilan per pos utang per bulan + ringkasan bulan berjalan.
 // Fungsi murni; sumber jadwal SAMA dengan tabel Pembayaran Utang di Arus Kas (tagihan manual + cicilan otomatis dari belanja).
-import { dueStatus, isDebtPay, isPlanned, planDueRows, planProgress, shiftYm, type DebtDue, type FinanceTx, type Position } from "./finance";
+import { dueStatus, isDebtPay, isPlanned, planDueRows, planOf, planPayments, planProgress, shiftYm, type DebtDue, type FinanceTx, type Position } from "./finance";
 
 export type DebtLine = {
   pid: string;
@@ -71,6 +71,26 @@ export function debtForecast(o: { positions: Position[]; txs: FinanceTx[]; dues:
     lines.push({ pid: p.pid, values, lastYm: rest > 0 ? null : lastYm, nextDue: null, estimated: true });
   }
   return { months, lines };
+}
+
+/**
+ * BUNGA TERJADWAL satu pos utang (pinjaman & belanja bercicilan) menurut `txs` yang diberikan: `total` dan yang sudah dibayar.
+ * Dipakai supaya tabel utang menampilkan seluruh uang yang harus dibayar; saldo pos (kekayaan bersih) tetap pokok saja, karena bunga
+ * baru menjadi pengeluaran saat dibayar. Pokok sudah lunas (mis. dilunasi lebih cepat) → bunga yang tersisa tidak ditagih lagi.
+ */
+export function planInterest(pid: string, txs: FinanceTx[]): { total: number; paid: number } {
+  let total = 0, paid = 0;
+  for (const x of txs) {
+    if (!isPlanned(x) || x.from !== pid) continue;
+    const plan = planOf(x);
+    if (!plan?.ok) continue;
+    const pays = planPayments(x, txs);
+    const principal = pays.reduce((s, t) => s + (t.split ? t.split.principal : t.amount), 0);
+    const interest = pays.reduce((s, t) => s + (t.split?.interest ?? 0), 0);
+    paid += interest;
+    total += principal >= x.amount ? interest : Math.max(interest, plan.totalInterest);
+  }
+  return { total, paid };
 }
 
 /** Tagihan utang yang jatuh tempo di bulan `ym` (tagihan manual + cicilan otomatis, sama dengan Arus Kas): jumlah & terbayar. */

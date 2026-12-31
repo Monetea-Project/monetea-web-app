@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.1.1",
+    date: "2026-12-31",
+    items: [
+      {
+        icon: "⇄",
+        title: { en: "Debt totals include interest", id: "Total utang sudah termasuk bunga" },
+        text: {
+          en: "The debt table and the account list now show everything you have to pay, not just the money you received. Net worth still counts the principal only, because interest becomes an expense when you pay it.",
+          id: "Tabel utang dan daftar pos utang kini menampilkan seluruh uang yang harus dibayar, bukan cuma uang yang diterima. Kekayaan bersih tetap menghitung pokoknya saja, karena bunga baru jadi pengeluaran saat dibayar.",
+        },
+      },
+      {
+        icon: "⇄",
+        title: { en: "Paylater amount fills itself in", id: "Jumlah belanja paylater terisi sendiri" },
+        text: {
+          en: "Fill in the monthly instalment and the tenor, and Amount follows. If the item price is different, type it in Amount and the difference is recorded as interest.",
+          id: "Isi cicilan per bulan dan tenor, lalu Jumlah mengikuti. Kalau harga barangnya berbeda, ketik di Jumlah dan selisihnya tercatat sebagai bunga.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.1.0",
     date: "2026-12-31",
     items: [
