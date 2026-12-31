@@ -1,6 +1,6 @@
 {
   "name": "finance-app",
-  "version": "3.1.3",
+  "version": "3.1.4",
   "private": true,
   "type": "module",
   "scripts": {
@@ -21,6 +21,7 @@
     "e2e:web": "node scripts/e2e-web.mjs",
     "test:finance": "rolldown scripts/test-finance-credit.ts -p node -f esm -o node_modules/.cache/test-finance-credit.mjs && node node_modules/.cache/test-finance-credit.mjs",
     "test:fund": "rolldown scripts/test-fund.ts -p node -f esm -o node_modules/.cache/test-fund.mjs && node node_modules/.cache/test-fund.mjs",
+    "test:goals": "rolldown scripts/test-goals.ts -p node -f esm -o node_modules/.cache/test-goals.mjs && node node_modules/.cache/test-goals.mjs",
     "build:electron": "node scripts/build-electron.mjs",
     "app": "npm run build && npm run build:electron && electron .",
     "dist": "npm run build && npm run build:electron && electron-builder --win --publish never",

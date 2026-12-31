@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.1.4",
+    date: "2026-12-31",
+    items: [
+      {
+        icon: "◎",
+        title: { en: "Choose where a goal's money comes from", id: "Pilih sumber dana tujuan" },
+        text: {
+          en: "A goal no longer has to wait for leftover cash: edit it, pick Choose assets, and tick any of your assets. The same money is never counted for two goals. Update Monetea on all your devices, because older versions drop this choice when they save.",
+          id: "Tujuan tidak perlu lagi menunggu sisa kas: ubah tujuannya, pilih Pilih aset, lalu centang aset mana pun. Uang yang sama tidak dihitung untuk dua tujuan. Perbarui Monetea di semua perangkat, karena versi lama menghapus pilihan ini saat menyimpan.",
+        },
+      },
+      {
+        icon: "◎",
+        title: { en: "Tidier goal charts", id: "Grafik tujuan lebih rapi" },
+        text: {
+          en: "Goal names no longer overlap in the savings projection, the axes use round numbers, and the average surplus is written out.",
+          id: "Nama tujuan di proyeksi tabungan tidak lagi bertumpuk, angka sumbunya bulat, dan rata-rata surplus ditulis angkanya.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.1.3",
     date: "2026-12-31",
     items: [

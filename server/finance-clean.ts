@@ -165,6 +165,8 @@ export function cleanFinance(raw: unknown) {
       ...(typeof g.target === "string" && /^\d{4}-\d{2}$/.test(g.target) ? { target: g.target } : {}),
       ...(typeof g.doneAt === "string" && day.test(g.doneAt) ? { doneAt: g.doneAt } : {}),
       createdAt: typeof g.createdAt === "string" && day.test(g.createdAt) ? g.createdAt : "",
+      // sumber dana: pid pos aset pilihan
+      ...((ids) => (ids.length ? { sources: ids } : {}))(Array.isArray(g.sources) ? [...new Set(g.sources.filter((s): s is string => typeof s === "string" && !!s).map((s) => s.slice(0, 40)))].slice(0, 50) : []),
     }));
   return { transactions, balances, budget, spelling, dues, goals };
 }

@@ -13,7 +13,7 @@ import { RupiahInput } from "./RupiahInput";
 import { GoalsCharts } from "@/components/finance/GoalsCharts";
 import { InfoNote } from "@/components/finance/InfoNote";
 import { useLang } from "@/components/i18n/lang-context";
-import { moveGoal, planGoals, type Goal, type GoalRow, type GoalStatus } from "@/lib/finance-goals";
+import { FUND_GROUPS, moveGoal, planGoals, type Goal, type GoalFunds, type GoalRow, type GoalStatus } from "@/lib/finance-goals";
 
 // Tab TUJUAN KEUANGAN: ringkasan kas bebas & surplus → tab Semua/Berjalan/Tercapai → toolbar (cari, filter status,
 // ikutkan investasi) → tabel tujuan (prioritas, progres alokasi bertitik, status, target, tenggat, estimasi, perlu/bln).
@@ -32,11 +32,12 @@ type Props = {
   onChange: (goals: Goal[]) => void;
   /** kas dapat dipakai (Aset Lancar), tagihan & sisa anggaran bulan berjalan, investasi dapat dipakai */
   cash: { usable: number; bills: number; budget: number; inv: number };
+  /** semua pos aset yang bisa dipilih sebagai sumber dana */
+  funds: GoalFunds;
   surplus: { avg: number; months: string[]; values: number[] };
   /** ikutkan Investasi ke kas bebas (state di FinancePage supaya panel kanan ikut berubah) */
   useInv: boolean;
   onUseInv: (v: boolean) => void;
-  phone: boolean;
 };
 
 type TabId = "all" | "run" | "done";
@@ -44,9 +45,9 @@ const STATUSES: GoalStatus[] = ["covered", "ontrack", "off", "open", "done"];
 const S_LABEL: Record<GoalStatus, DictKey> = { covered: "fin.g.s.covered", ontrack: "fin.g.s.ontrack", off: "fin.g.s.off", open: "fin.g.s.open", done: "fin.g.s.done" };
 const S_DOT: Record<GoalStatus, string> = { covered: "bg-olive", ontrack: "bg-brass", off: "bg-red-800", open: "bg-umber", done: "bg-ink" };
 
-const blankForm = { name: "", note: "", amount: "", target: "" };
+const blankForm = { name: "", note: "", amount: "", target: "", sources: [] as string[] };
 
-export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goals, onChange, cash, surplus, useInv, onUseInv, phone }: Props) {
+export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goals, onChange, cash, funds, surplus, useInv, onUseInv }: Props) {
   const { lang } = useLang();
   const [tab, setTab] = useState<TabId>("all");
   const [q, setQ] = useState("");
@@ -56,6 +57,9 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
   const [editing, setEditing] = useState<string | null>(null); // "new" | id tujuan | null
   const [form, setForm] = useState(blankForm);
   const [formErr, setFormErr] = useState(false);
+  const [srcOpen, setSrcOpen] = useState<string[]>(["current"]); // golongan aset yang terbuka di pilihan sumber dana
+  const [srcZero, setSrcZero] = useState<string[]>([]); // golongan yang pos kosongnya ditampilkan
+  const [pick, setPick] = useState(false); // false = sisa kas, true = pilih aset sendiri
   const menuRef = useRef<HTMLDivElement>(null);
 
   // klik di luar menutup menu status & menu baris
@@ -77,7 +81,11 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
   useEffect(() => { latest.current = { goals, onChange }; });
 
   const kas = cash.usable - cash.bills - cash.budget + (useInv ? cash.inv : 0);
-  const rows = planGoals(goals, kas, surplus.avg, thisMonth);
+  const rows = planGoals(goals, kas, surplus.avg, thisMonth, funds);
+  const fundName = new Map(funds.list.map((f) => [f.pid, f.name]));
+  const fromPicked = rows.filter((r) => r.status !== "done" && r.goal.sources?.length).reduce((s, r) => s + r.alloc, 0);
+  /** "BCA, Brangkas" · pos yang sudah ditutup disebut apa adanya · tanpa pilihan = sisa kas */
+  const sourceText = (g: Goal) => (g.sources?.length ? g.sources.map((p) => fundName.get(p) ?? t["fin.g.src.gone"]).join(", ") : t["fin.g.src.auto"]);
   const active = rows.filter((r) => r.status !== "done");
   const done = rows.filter((r) => r.status === "done");
   const totalTarget = active.reduce((s, r) => s + r.goal.amount, 0);
@@ -93,8 +101,8 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
   const nOn = STATUSES.filter((s) => show[s]).length;
 
   // ── form tambah / ubah ──
-  const openNew = () => { setEditing("new"); setForm(blankForm); setFormErr(false); };
-  const openEdit = (g: Goal) => { setEditing(g.id); setForm({ name: g.name, note: g.note ?? "", amount: String(g.amount), target: g.target ?? "" }); setFormErr(false); setRowMenu(null); };
+  const openNew = () => { setEditing("new"); setForm(blankForm); setPick(false); setSrcZero([]); setSrcOpen(["current"]); setFormErr(false); };
+  const openEdit = (g: Goal) => { setEditing(g.id); setForm({ name: g.name, note: g.note ?? "", amount: String(g.amount), target: g.target ?? "", sources: (g.sources ?? []).filter((p) => fundName.has(p)) }); setPick(!!g.sources?.some((p) => fundName.has(p))); setSrcZero([]); setSrcOpen(["current", ...funds.list.filter((f) => g.sources?.includes(f.pid)).map((f) => f.group)]); setFormErr(false); setRowMenu(null); };
   const closeForm = () => { setEditing(null); setFormErr(false); };
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -103,7 +111,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
     if (!name || !(amount > 0)) { setFormErr(true); return; }
     const note = form.note.trim().slice(0, 120);
     const target = /^\d{4}-\d{2}$/.test(form.target) ? form.target : undefined;
-    const patch = { name, amount, ...(note ? { note } : { note: undefined }), target };
+    const patch = { name, amount, ...(note ? { note } : { note: undefined }), target, sources: pick && form.sources.length ? form.sources : undefined };
     changeRows(() => {
     if (editing === "new") onChange([...goals, { id: crypto.randomUUID().slice(0, 12), createdAt: todayIso, ...patch }]);
     else onChange(goals.map((g) => (g.id === editing ? { ...g, ...patch } : g)));
@@ -121,6 +129,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
   const tool = "inline-flex h-9 items-center gap-2 rounded-lg border border-fog bg-paper px-3 text-sm text-ink hover:bg-hover";
   const iconBtn = "inline-flex size-7 items-center justify-center rounded-md border border-fog bg-paper text-ink hover:bg-hover disabled:cursor-default disabled:opacity-30";
   const fieldCls = "w-full rounded-md border border-fog bg-paper px-2 py-1.5 text-sm";
+  const srcCls = (on: boolean) => `inline-flex min-h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${on ? "border-brass bg-hover" : "border-fog bg-paper hover:bg-hover"}`;
   const surplusRange = surplus.months.length ? `${monthLabel(surplus.months[0])} – ${monthLabel(surplus.months.at(-1)!)}` : "";
 
   return (
@@ -165,7 +174,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
             <div className="min-w-0 p-4">
               <p className="text-xs text-umber">{t["fin.g.total"]}</p>
               <p className="text-lg font-medium tabular-nums"><Roll>{money(totalTarget)}</Roll></p>
-              <p className="mt-1 text-xs leading-relaxed text-umber">{t["fin.g.allocated"].replace("{x}", money(totalAlloc)).replace("{p}", String(totalPct))}</p>
+              <p className="mt-1 text-xs leading-relaxed text-umber">{t["fin.g.allocated"].replace("{x}", money(totalAlloc)).replace("{p}", String(totalPct))}{fromPicked > 0 && <span className="block">{t["fin.g.src.sum"].replace("{x}", money(fromPicked))}</span>}</p>
             </div>
             <div className="min-w-0 p-4">
               <p className="text-xs text-umber">{t["fin.g.coveredNow"]}</p>
@@ -178,7 +187,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 
       {/* grafik: timeline (utama) · proyeksi tabungan · riwayat surplus */}
       <h2 className={h2}>{t["fin.g.sec.charts"]}</h2>
-      <GoalsCharts money={money} monthLabel={monthLabel} thisMonth={thisMonth} rows={active} kas={kas} surplus={surplus} phone={phone} />
+      <GoalsCharts money={money} monthLabel={monthLabel} thisMonth={thisMonth} rows={active} kas={kas} surplus={surplus} />
 
       {/* daftar tujuan: tab · toolbar · form · tabel */}
       <h2 className={h2}>{t["fin.g.sec.list"]}</h2>
@@ -246,6 +255,67 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
             <label className="block"><span className="mb-1 block text-xs text-umber">{t["fin.g.f.target"]}</span>
               <DateField type="month" className={fieldCls} value={form.target} min={editing === "new" ? thisMonth : undefined} onChange={(e) => setForm({ ...form, target: e.target.value })} /></label>
           </div>
+          <fieldset className="mt-4">
+            <legend className="mb-1 text-xs text-umber">{t["fin.g.src"]}</legend>
+            <div className="flex flex-wrap gap-2">
+              {[false, true].map((v) => (
+                <label key={String(v)} className={srcCls(pick === v)}>
+                  <input type="radio" name="goal-source" checked={pick === v} onChange={() => setPick(v)} />
+                  {t[v ? "fin.g.src.pick" : "fin.g.src.auto"]}
+                </label>
+              ))}
+            </div>
+            {pick && (
+              <div className="mt-2 divide-y divide-fog rounded-[13px] border border-fog bg-paper px-1">
+                {FUND_GROUPS.map((group) => {
+                  const list = funds.list.filter((f) => f.group === group);
+                  if (!list.length) return null;
+                  const open = srcOpen.includes(group), n = list.filter((f) => form.sources.includes(f.pid)).length;
+                  // pos kosong dilipat, kecuali yang sudah dipilih atau bila semuanya kosong
+                  const filled = list.filter((f) => f.amount > 0 || form.sources.includes(f.pid));
+                  const shown = !filled.length || srcZero.includes(group) ? list : filled;
+                  return (
+                    <div key={group} className="py-1">
+                      <button type="button" aria-expanded={open} className="flex w-full items-start gap-2 rounded-lg px-2 py-2 text-left hover:bg-hover" onClick={() => setSrcOpen(open ? srcOpen.filter((x) => x !== group) : [...srcOpen, group])}>
+                        <span className={`inline-flex h-5 shrink-0 items-center text-xs text-umber transition-transform duration-150 motion-reduce:transition-none ${open ? "" : "-rotate-90"}`}><LineIcon name="down" /></span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-sm font-semibold">{t[`fin.w.g.${group}`]}</span>
+                          <span className={`block text-xs leading-relaxed text-umber ${open ? "" : "max-md:hidden"}`}>{t[`fin.g.src.d.${group}`]}</span>
+                        </span>
+                        <span className="shrink-0 text-right">
+                          <span className="block text-sm tabular-nums">{money(list.reduce((sum, f) => sum + f.amount, 0))}</span>
+                          {n > 0 && <span className="block text-xs font-semibold text-link">{t["fin.g.src.n"].replace("{n}", String(n))}</span>}
+                        </span>
+                      </button>
+                      {open && (
+                        <div className="pb-1 md:pl-6">
+                          <div className="grid gap-x-4 gap-y-0.5 md:grid-cols-[repeat(auto-fill,minmax(17rem,1fr))]">
+                            {shown.map((f) => {
+                              const on = form.sources.includes(f.pid);
+                              return (
+                                <label key={f.pid} className={`flex min-h-10 cursor-pointer items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm ${on ? "bg-hover" : "hover:bg-hover"}`}>
+                                  <input type="checkbox" className="shrink-0" checked={on} onChange={() => setForm({ ...form, sources: on ? form.sources.filter((p) => p !== f.pid) : [...form.sources, f.pid] })} />
+                                  <span className="min-w-0 flex-1 truncate" title={f.name}>{f.name}</span>
+                                  <span className="shrink-0 tabular-nums text-umber">{money(f.amount)}</span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                          {shown.length < list.length && (
+                            <button type="button" className="text-btn ml-2 text-xs" onClick={() => setSrcZero([...srcZero, group])}>{t["fin.g.src.zero"].replace("{n}", String(list.length - shown.length))}</button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+            {pick && form.sources.length > 0 && (
+              <p className="mt-2 text-sm font-semibold tabular-nums">{t["fin.g.src.total"].replace("{n}", String(form.sources.length)).replace("{x}", money(funds.list.filter((f) => form.sources.includes(f.pid)).reduce((sum, f) => sum + f.amount, 0)))}</p>
+            )}
+            <p className="mt-1.5 text-xs leading-relaxed text-umber">{t[!pick ? "fin.g.src.hintAuto" : form.sources.length ? "fin.g.src.hintPick" : "fin.g.src.none"]}</p>
+          </fieldset>
           {formErr && <p role="alert" className="mt-2 text-xs text-red-800">{t["fin.g.f.invalid"]}</p>}
           <div className="mt-3 flex gap-2">
             <button type="submit" className="btn btn-brass">{t["fin.g.f.save"]}</button>
@@ -260,7 +330,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
           <thead className="max-md:hidden">
             <tr className="bg-chrome text-left text-xs text-umber">
               <th scope="col" className="w-24 px-3 py-2.5 font-semibold">{t["fin.g.col.priority"]}</th>
-              <th scope="col" className="px-3 font-semibold">{t["fin.g.col.goal"]}</th>
+              <th scope="col" className="min-w-[13rem] px-3 font-semibold">{t["fin.g.col.goal"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.progress"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.status"]}</th>
               <th scope="col" className="px-3 font-semibold">{t["fin.g.col.deadline"]}</th>
@@ -275,6 +345,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
                 key={r.goal.id}
                 r={r}
                 t={t}
+                source={sourceText(r.goal)}
                 money={money}
                 monthLabel={monthLabel}
                 surplus={surplus.avg}
@@ -322,7 +393,7 @@ export function GoalsView({ t, money, monthLabel, asOf, thisMonth, todayIso, goa
 }
 
 function Row(p: {
-  r: GoalRow; t: Record<DictKey, string>; money: (n: number) => string; monthLabel: (ym: string) => string; surplus: number;
+  r: GoalRow; source: string; t: Record<DictKey, string>; money: (n: number) => string; monthLabel: (ym: string) => string; surplus: number;
   isFirst: boolean; isLast: boolean; iconBtn: string; menuOpen: boolean;
   onMenu: () => void; onMove: (d: -1 | 1) => void; onEdit: () => void; onDone: () => void; onDelete: () => void;
 }) {
@@ -369,6 +440,7 @@ function Row(p: {
       <td className="px-3 max-md:block max-md:border-0 max-md:px-0 max-md:pr-10 max-md:pt-1">
         <p className="text-sm font-semibold text-ink">{g.name}</p>
         {g.note && <p className="text-xs text-umber">{g.note}</p>}
+        {!isDone && <button type="button" className="text-btn !block max-w-[18rem] truncate !py-0 text-left text-xs" title={`${t["fin.g.src"]}: ${p.source}`} onClick={p.onEdit}>{t["fin.g.src.from"]} {p.source}</button>}
       </td>
       <td className="px-3 max-md:block max-md:border-0 max-md:px-0 max-md:py-2">
         <p className="flex items-baseline justify-between gap-3 whitespace-nowrap">

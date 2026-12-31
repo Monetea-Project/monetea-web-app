@@ -1,9 +1,10 @@
 // ── TUJUAN KEUANGAN (tab Goals) ──
 // Pengguna mencatat tujuan (mau beli apa, berapa, tenggat opsional). Urutan array = PRIORITAS.
 // KAS BEBAS (kas dapat dipakai di Aset Lancar − tagihan bulan ini − sisa anggaran Pengeluaran, + Investasi bila diikutkan)
+// atau, bila tujuan memilih SUMBER DANA sendiri (`sources`), langsung dari saldo pos itu tanpa menunggu kas bebas. Kas bebas
 // dialokasikan BERURUTAN: tujuan #1 diisi sampai penuh, sisanya turun ke #2, dst. Kekurangan kumulatif ditutup dari
 // rata-rata SURPLUS bulanan (pemasukan − pengeluaran) → perkiraan bulan tercapai & tabungan yang perlu per bulan.
-import { monthTotal, shiftYm, type FinanceTx } from "@/lib/finance";
+import { monthTotal, shiftYm, type AssetGroup, type FinanceTx } from "@/lib/finance";
 
 export type Goal = {
   id: string;
@@ -15,7 +16,16 @@ export type Goal = {
   /** tanggal ditandai tercapai "YYYY-MM-DD" → keluar dari alokasi */
   doneAt?: string;
   createdAt: string;
+  /** sumber dana: pid pos aset pilihan (golongan apa pun); kosong = kas bebas (otomatis) */
+  sources?: string[];
 };
+
+/** golongan aset sebagai sumber dana, dari yang paling siap dipakai sampai yang harus dijual dulu */
+export const FUND_GROUPS = ["current", "investment", "receivable", "noncurrent", "productive", "personal"] as const satisfies readonly AssetGroup[];
+/** pos aset yang bisa dipilih sebagai sumber dana. `amount` = saldo dapat dipakai / nilai tercatat; `cash` = Aset Lancar; `kas` = pos ini ikut membentuk kas bebas */
+export type GoalFund = { pid: string; name: string; group: AssetGroup; amount: number; cash: boolean; kas: boolean };
+/** `cashMax` = batas total dari pos kas (saldo dapat dipakai − uang titipan orang lain) */
+export type GoalFunds = { list: GoalFund[]; cashMax: number };
 
 export type GoalStatus = "covered" | "ontrack" | "off" | "open" | "done";
 
@@ -24,6 +34,8 @@ export type GoalRow = {
   /** prioritas 1-based (0 = sudah tercapai) */
   rank: number;
   alloc: number;
+  /** bagian `alloc` yang berasal dari uang pembentuk kas bebas */
+  kasAlloc: number;
   short: number;
   /** 0–100 */
   pct: number;
@@ -57,14 +69,36 @@ export function avgSurplus(txs: FinanceTx[], thisMonth: string, n = 6): { avg: n
   return { avg: Math.round(sum / months.length), months, values };
 }
 
-/** Alokasi berurutan + proyeksi. `kas` boleh negatif (dianggap 0). */
-export function planGoals(goals: Goal[], kas: number, surplus: number, thisMonth: string): GoalRow[] {
-  let rem = Math.max(0, kas);
+/**
+ * Alokasi berurutan + proyeksi. `kas` boleh negatif (dianggap 0).
+ * Tujuan dengan sumber dana pilihan diisi LEBIH DULU (menurut prioritas) dari saldo pos itu; yang diambil dari pos pembentuk
+ * kas bebas mengurangi kas bebas, jadi uang yang sama tidak dihitung dua kali. Sisanya dibagi ke tujuan tanpa sumber pilihan.
+ */
+export function planGoals(goals: Goal[], kas: number, surplus: number, thisMonth: string, funds?: GoalFunds): GoalRow[] {
   let cumShort = 0;
   const active = goals.filter((g) => !g.doneAt);
+  const left = new Map((funds?.list ?? []).map((f) => [f.pid, { ...f }]));
+  let cashLeft = Math.max(0, funds?.cashMax ?? 0);
+  const picked = new Map<string, { alloc: number; kasAlloc: number }>();
+  for (const g of active) {
+    if (!g.sources?.length) continue;
+    const got = { alloc: 0, kasAlloc: 0 };
+    for (const pid of g.sources) {
+      const f = left.get(pid);
+      if (!f) continue; // pos sudah ditutup
+      const take = Math.max(0, Math.min(f.amount, g.amount - got.alloc, f.cash ? cashLeft : Infinity));
+      f.amount -= take;
+      if (f.cash) cashLeft -= take;
+      got.alloc += take;
+      if (f.kas) got.kasAlloc += take;
+    }
+    picked.set(g.id, got);
+  }
+  let rem = Math.max(0, kas - [...picked.values()].reduce((s, p) => s + p.kasAlloc, 0));
   const rows: GoalRow[] = active.map((goal, i) => {
-    const alloc = Math.min(rem, goal.amount);
-    rem -= alloc;
+    const own = picked.get(goal.id);
+    const alloc = own ? own.alloc : Math.min(rem, goal.amount);
+    if (!own) rem -= alloc;
     const short = goal.amount - alloc;
     cumShort += short;
     const pct = goal.amount > 0 ? Math.min(100, Math.floor((alloc / goal.amount) * 100)) : 100;
@@ -83,12 +117,12 @@ export function planGoals(goals: Goal[], kas: number, surplus: number, thisMonth
         if (eta) late = ymDiff(goal.target, eta);
       }
     }
-    return { goal, rank: i + 1, alloc, short, pct, status, eta, need, late };
+    return { goal, rank: i + 1, alloc, kasAlloc: own ? own.kasAlloc : alloc, short, pct, status, eta, need, late };
   });
   const done: GoalRow[] = goals
     .filter((g) => g.doneAt)
     .sort((a, b) => (b.doneAt ?? "").localeCompare(a.doneAt ?? ""))
-    .map((goal) => ({ goal, rank: 0, alloc: goal.amount, short: 0, pct: 100, status: "done", eta: goal.doneAt!.slice(0, 7), late: 0 }));
+    .map((goal) => ({ goal, rank: 0, alloc: goal.amount, kasAlloc: 0, short: 0, pct: 100, status: "done", eta: goal.doneAt!.slice(0, 7), late: 0 }));
   return [...rows, ...done];
 }
 

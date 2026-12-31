@@ -52,7 +52,7 @@ import { accountLedger, netWorthChange } from "@/lib/finance-networth";
 import { AccountLedger } from "@/components/finance/AccountLedger";
 import { InvoiceField } from "@/components/finance/InvoiceField";
 import { invoiceHref, isInvoiceFile } from "@/lib/invoice";
-import { avgSurplus, planGoals, type Goal } from "@/lib/finance-goals";
+import { avgSurplus, planGoals, type Goal, type GoalFunds } from "@/lib/finance-goals";
 import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
 import { allocateActuals, budgetSuggest, budgetUse, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, formula, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, isReceivable, isTrust, repairTrust, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
@@ -1240,7 +1240,8 @@ export default function FinancePage() {
         const kas = cash.usable - cash.bills - cash.budget + (goalsInv ? cash.inv : 0);
         const surplus = avgSurplus(all, thisMonth).avg;
         const asOf = new Intl.DateTimeFormat(locL, { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" }).format(Date.parse(`${todayIso}T00:00:00Z`));
-        return { rows: planGoals(goals, kas, surplus, thisMonth), kas, surplus, asOf };
+        const funds = goalFunds(cash.usable), name = new Map(funds.list.map((f) => [f.pid, f.name]));
+        return { rows: planGoals(goals, kas, surplus, thisMonth, funds), kas, surplus, asOf, sourceOf: (g: Goal) => (g.sources?.length ? g.sources.map((p) => name.get(p) ?? tt["fin.g.src.gone"]).join(", ") : tt["fin.g.src.auto"]) };
       })() : undefined,
     });
     const periodLabel = from === to ? mName.format(ymDate(from)) : `${mName.format(ymDate(from))} – ${mName.format(ymDate(to))}`;
@@ -2963,6 +2964,12 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     // uang titipan (mis. uang sekolah) bukan tabungan Anda: dikurangkan dari kas bebas Tujuan
     return { usable: usableIn("current") - o.trustHeld, bills: o.billsLeft, budget: o.budgetLeft, inv: usableIn("investment") };
   };
+  /** pos yang bisa dipilih sebagai sumber dana tujuan: semua golongan aset bulan berjalan (kas = saldo di atas saldo minimum) */
+  const goalFunds = (cashMax: number): GoalFunds => ({
+    cashMax,
+    list: posAt(thisMonth).filter((p) => p.kind === "asset")
+      .map((p) => ({ pid: p.pid, name: posLabel(p) || "—", group: p.group as AssetGroup, amount: usableOf(p), cash: p.group === "current", kas: p.group === "current" || goalsInv })),
+  });
   const goalsView = () => {
     if (!todayIso) return null;
     return (
@@ -2976,10 +2983,10 @@ const saveBill = (id: string | undefined, v: RowValues) => {
         goals={goals}
         onChange={setGoals}
         cash={goalCash(todayIso)}
+        funds={goalFunds(goalCash(todayIso).usable)}
         surplus={avgSurplus(all, thisMonth)}
         useInv={goalsInv}
         onUseInv={setGoalsInv}
-        phone={narrow}
       />
     );
   };
@@ -3535,7 +3542,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     // tujuan #1: kas bebas sama dengan tab Tujuan (ikutkan Investasi mengikuti pilihan di tab itu)
     const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
     const kas = usableIn("current") - o.trustHeld - o.billsLeft - o.budgetLeft + (goalsInv ? usableIn("investment") : 0);
-    const goal = planGoals(goals, kas, avgSurplus(all, thisMonth).avg, thisMonth).find((r) => r.status !== "done") ?? null;
+    const goal = planGoals(goals, kas, avgSurplus(all, thisMonth).avg, thisMonth, goalFunds(usableIn("current") - o.trustHeld)).find((r) => r.status !== "done") ?? null;
     return {
       day: Number(todayIso.slice(8, 10)),
       daysInMonth: o.daysInMonth,
@@ -3672,8 +3679,8 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                   <span className={lbl}>{t[TAB_OF[form.kind] === "transfer" ? "fin.m.transferAction" : "fin.m.debtAction"]}{iconOnly && <>: <b className="font-semibold text-ink">{t[CHOICE_LABEL[form.kind as TxChoice]]}</b></>}</span>
                   <div role="radiogroup" className={`grid gap-0.5 rounded-lg p-0.5 ${txChoices.length === 3 ? "grid-cols-3" : "grid-cols-6"} border border-fog`}>
                     {txChoices.map((k) => (
-                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} aria-label={t[CHOICE_LABEL[k]]} title={iconOnly ? t[CHOICE_LABEL[k]] : undefined} onClick={(e) => { if (form.kind !== k) shiftFields(e.currentTarget.closest("[data-shared]"), () => setKind(k)); }} className={`grid place-items-center rounded-md px-1 ${iconOnly && !compact ? "py-2.5" : "py-1.5"} text-sm leading-tight ${form.kind === k ? "relative isolate font-medium" : `transition-colors duration-150 hover:bg-hover ${iconOnly ? "text-umber hover:text-ink" : ""}`}`}>
-                        {form.kind === k && <TabMark group={`tx-kind-${compact}`} tone="rounded-md bg-fog" />}
+                      <button key={k} type="button" role="radio" aria-checked={form.kind === k} aria-label={t[CHOICE_LABEL[k]]} title={iconOnly ? t[CHOICE_LABEL[k]] : undefined} onClick={(e) => { if (form.kind !== k) shiftFields(e.currentTarget.closest("[data-shared]"), () => setKind(k)); }} className={`grid place-items-center rounded-md px-1 ${iconOnly && !compact ? "py-2.5" : "py-1.5"} text-sm leading-tight ${form.kind === k ? "relative isolate font-medium text-on-brass" : `transition-colors duration-150 hover:bg-hover ${iconOnly ? "text-umber hover:text-ink" : ""}`}`}>
+                        {form.kind === k && <TabMark group={`tx-kind-${compact}`} tone="rounded-md bg-brass" />}
                         {iconOnly ? <TxKindIcon kind={k} /> : t[CHOICE_LABEL[k]]}
                       </button>
                     ))}

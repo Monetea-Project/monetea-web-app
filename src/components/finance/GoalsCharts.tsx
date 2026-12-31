@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useCallback, useState, type CSSProperties, type ReactNode } from "react";
 import { useLang } from "@/components/i18n/lang-context";
 import { InfoNote } from "@/components/finance/InfoNote";
 import { shiftYm } from "@/lib/finance";
@@ -21,7 +21,6 @@ type Props = {
   rows: GoalRow[];
   kas: number;
   surplus: { avg: number; months: string[]; values: number[] };
-  phone: boolean;
 };
 
 /** Batas cakrawala grafik (bulan dari sekarang); perkiraan yang lebih jauh digambar menembus tepi kanan. */
@@ -45,7 +44,29 @@ function useL() {
   };
 }
 
-function ChartCard({ title, sub, children, className = "" }: { title: string; sub: string; children: ReactNode; className?: string }) {
+/** Lebar wadah dalam piksel: grafik digambar 1:1, jadi tulisannya tetap 12px di kartu sempit maupun lebar. */
+function useWidth(initial: number) {
+  const [w, setW] = useState(initial);
+  const ref = useCallback((el: HTMLDivElement | null) => {
+    if (!el) return;
+    const ro = new ResizeObserver(([e]) => { if (e.contentRect.width > 0) setW(Math.round(e.contentRect.width)); });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
+
+/** Angka sumbu bulat (kelipatan 1/2/5) yang mencakup lo…hi dan selalu melewati nol. */
+function niceTicks(lo: number, hi: number, n = 6) {
+  const raw = (hi - lo) / n || 1;
+  const p = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 5, 10].map((m) => m * p).find((x) => x >= raw * 0.999)!;
+  const out: number[] = [];
+  for (let i = Math.floor(lo / step); i <= Math.ceil(hi / step); i++) out.push(i * step);
+  return out;
+}
+
+function ChartCard({ title, sub, note, children, className = "" }: { title: string; sub: string; note?: string | false; children: ReactNode; className?: string }) {
   return (
     <figure className={`min-w-0 border border-fog p-4 rounded-2xl ${className}`}>
       <figcaption className="mb-3">
@@ -53,11 +74,12 @@ function ChartCard({ title, sub, children, className = "" }: { title: string; su
         <p className="mt-0.5 text-xs leading-relaxed text-umber">{sub}</p>
       </figcaption>
       {children}
+      {note && <p className="mt-2 text-xs leading-relaxed text-red-800">{note}</p>}
     </figure>
   );
 }
 
-export function GoalsCharts({ money, monthLabel, thisMonth, rows, kas, surplus, phone }: Props) {
+export function GoalsCharts({ money, monthLabel, thisMonth, rows, kas, surplus }: Props) {
   const { L } = useL();
 
   // cakrawala bersama grafik 1 & 2: sampai perkiraan/tenggat terjauh (+1 bulan ruang), min 6, maks 60 bulan
@@ -80,18 +102,19 @@ export function GoalsCharts({ money, monthLabel, thisMonth, rows, kas, surplus, 
         <ChartCard
           title={L({ en: "Savings projection", id: "Proyeksi tabungan" })}
           sub={L({
-            en: "Free cash plus the average surplus each month. A goal is reached where the line meets its dashed line.",
-            id: "Kas bebas ditambah rata-rata surplus tiap bulan. Tujuan tercapai saat garis bertemu garis putus-putusnya.",
+            en: "Money you have now plus the average surplus each month. A goal is reached where the line meets its dashed line.",
+            id: "Dana yang ada sekarang ditambah rata-rata surplus tiap bulan. Tujuan tercapai saat garis bertemu garis putus-putusnya.",
           })}
+          note={surplus.avg <= 0 && rows.length > 0 && L({ en: "The average surplus is zero or negative, so savings don't grow yet.", id: "Rata-rata surplus masih nol atau minus, jadi tabungan belum bertambah." })}
         >
-          <Projection rows={rows} kas={kas} avg={surplus.avg} thisMonth={thisMonth} horizon={horizon} money={money} monthLabel={monthLabel} phone={phone} />
+          <Projection rows={rows} kas={kas} avg={surplus.avg} thisMonth={thisMonth} horizon={horizon} money={money} monthLabel={monthLabel} />
         </ChartCard>
         <ChartCard
           title={L({ en: "Surplus history", id: "Riwayat surplus" })}
           sub={L({
-            en: "Income − expenses per month. The dashed line is the average.",
-            id: "Pemasukan − pengeluaran per bulan. Garis putus-putus = rata-rata.",
-          })}
+            en: "Income − expenses per month. The dashed line is the average",
+            id: "Pemasukan − pengeluaran per bulan. Garis putus-putus = rata-rata",
+          }) + (surplus.values.length ? `: ${surplus.avg < 0 ? "−" : ""}${money(Math.abs(Math.round(surplus.avg)))}.` : ".")}
         >
           <SurplusBars surplus={surplus} money={money} monthLabel={monthLabel} />
         </ChartCard>
@@ -197,7 +220,7 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
           const stopped = end == null;
           const kind: EcgKind = stopped ? "flat" : r.status === "off" ? "irregular" : "normal";
           const state = covered
-            ? L({ en: "Covered by free cash now", id: "Sudah tertutupi kas bebas sekarang" })
+            ? L({ en: "Covered by what you have now", id: "Sudah tertutupi dana yang ada sekarang" })
             : stopped
               ? L({ en: "Stopped — average surplus is zero or negative, so it can't be estimated", id: "Berhenti — rata-rata surplus nol atau minus, belum bisa diperkirakan" })
               : lead
@@ -249,26 +272,33 @@ function Timeline({ rows, thisMonth, horizon, monthLabel }: { rows: GoalRow[]; t
   );
 }
 
-function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel, phone }: { rows: GoalRow[]; kas: number; avg: number; thisMonth: string; horizon: number; money: (n: number) => string; monthLabel: (ym: string) => string; phone: boolean }) {
+function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel }: { rows: GoalRow[]; kas: number; avg: number; thisMonth: string; horizon: number; money: (n: number) => string; monthLabel: (ym: string) => string }) {
   const { L, compact } = useL();
-  // HP: kanvas lebih sempit supaya tulisan tidak mengecil; tepi kanan cukup nomor tujuan
-  const W = phone ? 340 : 560, H = 260, PAD_L = 52, PAD_R = phone ? 32 : 124, PAD_T = 14, PAD_B = 28;
-  const start = Math.max(0, kas);
+  const [ref, W] = useWidth(560);
+  // kartu sempit: tepi kanan cukup nomor tujuan
+  const slim = W < 440, GAP = 16, LEAD = 14;
+  const PAD_L = 52, PAD_R = slim ? 44 : Math.min(210, Math.round(W * 0.3)), PAD_T = 14, PAD_B = 28;
+  const H = Math.max(260, PAD_T + PAD_B + GAP * (rows.length - 1));
+  const maxChars = Math.floor((PAD_R - LEAD - 26) / 6.2);
+  // semua uang yang sudah ada untuk tujuan: teralokasi (termasuk dari sumber dana pilihan) + sisa kas bebas
+  const start = rows.reduce((s, r) => s + r.alloc, 0) + Math.max(0, kas - rows.reduce((s, r) => s + r.kasAlloc, 0));
   const save = (k: number) => start + Math.max(0, avg) * k;
   // garis target kumulatif: #1, #1+#2, …
-  let cum = 0;
-  const levels = rows.map((r) => ({ r, v: (cum += r.goal.amount) }));
+  let cum = 0, lack = 0;
+  const levels = rows.map((r) => { cum += r.goal.amount; lack += r.short; return { r, v: r.short > 0 ? start + lack : cum }; });
   // skala minimum 1 jt supaya sumbu tetap rapi saat kas & tujuan masih nol
-  const top = Math.max(save(horizon), cum, 1_000_000) * 1.08;
+  const yTicks = niceTicks(0, Math.max(save(horizon), levels.at(-1)?.v ?? 0, cum, 1_000_000) * 1.02);
+  const top = yTicks.at(-1)!;
   const xOf = (k: number) => PAD_L + ((W - PAD_L - PAD_R) * k) / horizon;
   const yOf = (v: number) => PAD_T + (H - PAD_T - PAD_B) * (1 - v / top);
-  const ticks = axisTicks(horizon, phone ? 3 : 4);
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((f) => top * f);
-  // nama tujuan dari atas ke bawah, berjarak minimal 14 supaya tidak bertumpuk
+  const ticks = axisTicks(horizon, slim ? 2 : 4);
+  // nama tujuan: yang berdekatan digeser ke ATAS (tidak pernah masuk ke baris bulan), lalu dijaga tidak lewat tepi atas
   const labelY: number[] = [];
-  for (let i = levels.length - 1; i >= 0; i--) labelY[i] = Math.max(yOf(levels[i].v) + 4, (labelY[i + 1] ?? -Infinity) + 14);
+  levels.forEach(({ v }, i) => { labelY[i] = Math.min(yOf(v), (labelY[i - 1] ?? Infinity) - GAP); });
+  for (let i = levels.length - 1; i >= 0; i--) labelY[i] = Math.max(labelY[i], (labelY[i + 1] ?? PAD_T - GAP) + GAP);
 
   return (
+    <div ref={ref}>
     <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={L({ en: "Savings projection", id: "Proyeksi tabungan" })}>
       {yTicks.map((v, i) => (
         <g key={i}>
@@ -288,7 +318,12 @@ function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel, pho
         return (
           <g key={r.goal.id} className={tone}>
             <line x1={PAD_L} x2={W - PAD_R} y1={yOf(v)} y2={yOf(v)} stroke="currentColor" strokeOpacity={0.7} strokeDasharray="5 5" />
-            <text x={W - PAD_R + 8} y={labelY[i]} fontSize={12} fontWeight={500} fill="currentColor">#{r.rank}{phone ? "" : ` ${r.goal.name.length > 17 ? `${r.goal.name.slice(0, 16)}…` : r.goal.name}`}</text>
+            {/* garis penghubung dari garis target ke namanya */}
+            <path d={`M${W - PAD_R} ${yOf(v)}L${W - PAD_R + LEAD - 2} ${labelY[i]}`} fill="none" stroke="currentColor" strokeOpacity={0.45} />
+            <text x={W - PAD_R + LEAD + 2} y={labelY[i] + 4} fontSize={12} fontWeight={500} fill="currentColor">
+              <title>{`#${r.rank} ${r.goal.name}: ${money(v)}`}</title>
+              #{r.rank}{slim ? "" : ` ${r.goal.name.length > maxChars ? `${r.goal.name.slice(0, maxChars - 1).trimEnd()}…` : r.goal.name}`}
+            </text>
             {k != null && k <= horizon && (
               <circle cx={xOf(k)} cy={yOf(Math.min(v, save(k)))} r={4.5} className="fill-paper" stroke="currentColor" strokeWidth={2.5}>
                 <title>{`#${r.rank} ${r.goal.name}: ${money(v)} · ${k === 0 ? L({ en: "now", id: "sekarang" }) : `± ${monthLabel(r.eta!)}`}`}</title>
@@ -299,30 +334,26 @@ function Projection({ rows, kas, avg, thisMonth, horizon, money, monthLabel, pho
       })}
       <line x1={xOf(0)} x2={xOf(horizon)} y1={yOf(save(0))} y2={yOf(save(horizon))} className="text-ink" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" />
       <circle cx={xOf(0)} cy={yOf(save(0))} r={3.5} className="fill-ink" />
-      {avg <= 0 && (
-        <text x={(PAD_L + W) / 2} y={PAD_T + 14} textAnchor="middle" fontSize={12} className="fill-red-800">
-          {L({ en: "Average surplus ≤ 0 — savings don't grow", id: "Rata-rata surplus ≤ 0 — tabungan tidak bertambah" })}
-        </text>
-      )}
       {!rows.length && (
-        <text x={(PAD_L + W) / 2} y={PAD_T + (avg <= 0 ? 34 : 14)} textAnchor="middle" fontSize={12} fill="currentColor" opacity={0.6}>
+        <text x={(PAD_L + W) / 2} y={PAD_T + 14} textAnchor="middle" fontSize={12} fill="currentColor" opacity={0.6}>
           {L({ en: "No goals yet — add one to see when it's reached", id: "Belum ada tujuan — tambahkan untuk melihat kapan tercapai" })}
         </text>
       )}
     </svg>
+    </div>
   );
 }
 
 function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; months: string[]; values: number[] }; money: (n: number) => string; monthLabel: (ym: string) => string }) {
   const { L, compact } = useL();
-  const W = 340, H = 244, PAD_L = 52, PAD_R = 4, PAD_T = 14, PAD_B = 28;
+  const [ref, W] = useWidth(340);
+  const H = 260, PAD_L = 52, PAD_R = 4, PAD_T = 14, PAD_B = 28;
   const vals = surplus.values;
-  const hi = Math.max(0, ...vals, surplus.avg) * 1.1 || 1;
-  const lo = Math.min(0, ...vals, surplus.avg) * 1.1;
+  const yTicks = niceTicks(Math.min(0, ...vals, surplus.avg), Math.max(0, ...vals, surplus.avg), 5);
+  const lo = yTicks[0], hi = yTicks.at(-1)!;
   const yOf = (v: number) => PAD_T + (H - PAD_T - PAD_B) * ((hi - v) / (hi - lo));
   const slot = (W - PAD_L - PAD_R) / vals.length;
   const bw = Math.min(slot * 0.6, 48);
-  const yTicks = [lo, lo + (hi - lo) / 2, hi].filter((v, i, a) => a.indexOf(v) === i);
 
   if (!vals.length) {
     return (
@@ -333,6 +364,7 @@ function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; m
   }
 
   return (
+    <div ref={ref}>
     <svg viewBox={`0 0 ${W} ${H}`} className="block h-auto w-full" role="img" aria-label={L({ en: "Monthly surplus history", id: "Riwayat surplus bulanan" })}>
       {yTicks.map((v, i) => (
         <g key={i}>
@@ -356,5 +388,6 @@ function SurplusBars({ surplus, money, monthLabel }: { surplus: { avg: number; m
       })}
       <line x1={PAD_L} x2={W - PAD_R} y1={yOf(surplus.avg)} y2={yOf(surplus.avg)} className="text-ink" stroke="currentColor" strokeWidth={1.5} strokeDasharray="6 5" />
     </svg>
+    </div>
   );
 }

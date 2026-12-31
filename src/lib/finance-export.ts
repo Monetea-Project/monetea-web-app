@@ -8,7 +8,7 @@ import { allocateActuals, budgetAt, cfBudgetTxs, debtPaySummary, CF_SECTIONS, ex
 import type { DICT, Lang } from "./i18n";
 import { categoryBreakdown } from "./finance-categories";
 import { accountLedger, netWorthChange } from "./finance-networth";
-import type { GoalRow } from "./finance-goals";
+import type { Goal, GoalRow } from "./finance-goals";
 import { fundBook, fundPids, kindOf } from "./finance-fund";
 import { investReport } from "./finance-invest";
 import { invoiceFileName, isInvoiceFile } from "./invoice";
@@ -51,7 +51,7 @@ export type ExportInput = {
   groupLabel: (g: BalanceGroup) => string;
   sectionLabel: (s: CfSection) => string;
   /** tab Tujuan Keuangan: rencana alokasi saat ini (bukan per periode) */
-  goals?: { rows: GoalRow[]; kas: number; surplus: number; asOf: string };
+  goals?: { rows: GoalRow[]; kas: number; surplus: number; asOf: string; sourceOf: (g: Goal) => string };
 };
 
 /** Daftar bulan dari `from` s.d. `to` (inklusif). */
@@ -396,13 +396,13 @@ export function buildFinanceExport(x: ExportInput): ExportSheet[] {
         subtitle: t["fin.x.goalsNote"].replace("{d}", g.asOf).replace("{k}", x.money(g.kas)).replace("{s}", x.money(g.surplus)),
         columns: [
           col(t["fin.g.col.priority"], "number"), col(t["fin.g.col.goal"]), col(t["fin.g.f.note"]), col(t["fin.g.col.target"], "money"), col(t["fin.x.allocated"], "money"),
-          col(t["fin.g.col.progress"], "share"), col(t["fin.g.col.status"]), col(t["fin.g.col.deadline"]), col(t["fin.g.col.eta"]), col(t["fin.g.col.need"], "money"),
+          col(t["fin.g.col.progress"], "share"), col(t["fin.g.col.status"]), col(t["fin.g.col.deadline"]), col(t["fin.g.col.eta"]), col(t["fin.g.col.need"], "money"), col(t["fin.g.src"]),
         ],
         rows: g.rows.map((r) => [
           r.rank || null, r.goal.name, r.goal.note ?? "", r.goal.amount, r.alloc, r.pct / 100, st(r),
-          r.goal.target ? x.monthName(r.goal.target) : "", r.status === "done" ? (r.goal.doneAt ?? "") : r.eta ? x.monthName(r.eta) : "", r.need ?? null,
+          r.goal.target ? x.monthName(r.goal.target) : "", r.status === "done" ? (r.goal.doneAt ?? "") : r.eta ? x.monthName(r.eta) : "", r.need ?? null, r.status === "done" ? "" : g.sourceOf(r.goal),
         ]),
-        total: [null, t["fin.total"], null, g.rows.filter((r) => r.status !== "done").reduce((s, r) => s + r.goal.amount, 0), g.rows.reduce((s, r) => s + r.alloc, 0), null, null, null, null, null],
+        total: [null, t["fin.total"], null, g.rows.filter((r) => r.status !== "done").reduce((s, r) => s + r.goal.amount, 0), g.rows.reduce((s, r) => s + r.alloc, 0), null, null, null, null, null, null],
       });
     }
 
