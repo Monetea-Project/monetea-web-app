@@ -7,6 +7,44 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.1.0",
+    date: "2026-12-31",
+    items: [
+      {
+        icon: "⇄",
+        title: { en: "Loans with instalments", id: "Pinjam uang dengan cicilan" },
+        text: {
+          en: "Fill in the money received, the monthly instalment and the tenor. The total and interest are worked out for you, each instalment appears in Debt payments, and Pay debt is filled in when you pick the loan.",
+          id: "Isi uang yang diterima, cicilan per bulan, dan tenor. Total bayar dan bunganya terhitung sendiri, tiap cicilan muncul di Pembayaran Utang, dan Bayar utang terisi saat pinjamannya dipilih.",
+        },
+      },
+      {
+        icon: "⇄",
+        title: { en: "Loan repayments no longer counted twice", id: "Bayar pinjaman tidak lagi terhitung dua kali" },
+        text: {
+          en: "If one account holds both paylater purchases and a cash loan, choose which one you are paying. The loan principal is then not counted as an expense again.",
+          id: "Kalau satu pos dipakai untuk belanja paylater dan pinjaman tunai, pilih mana yang dibayar. Pokok pinjamannya tidak dihitung pengeluaran lagi.",
+        },
+      },
+      {
+        icon: "◆",
+        title: { en: "Add investments in detail", id: "Catat investasi lebih rinci" },
+        text: {
+          en: "Mutual funds are recorded in units with automatic prices and a sharia filter, gold in grams, and shares per share. You can also edit units and switch from one fund to another.",
+          id: "Reksadana dicatat per unit dengan harga otomatis dan filter syariah, emas per gram, dan saham per lembar. Unit bisa diubah, dan reksadana bisa dipindah ke produk lain.",
+        },
+      },
+      {
+        icon: "◆",
+        title: { en: "Investment income and returns", id: "Hasil investasi" },
+        text: {
+          en: "Record dividends, coupons and profit sharing, set maturity dates with a 30-day reminder, and see the yearly return of each investment. The Investments tab can also be exported.",
+          id: "Catat dividen, kupon, dan bagi hasil, atur jatuh tempo dengan pengingat 30 hari, dan lihat hasil per tahun tiap investasi. Tab Investasi juga bisa diekspor.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.0.5",
     date: "2026-12-30",
     items: [
