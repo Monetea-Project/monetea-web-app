@@ -138,7 +138,9 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
           { en: "Pick Wealth transfer, then Between accounts.", id: "Pilih Transfer Kekayaan, lalu Antar pos." },
           { en: "From = where the money leaves, To = where it goes (e.g. BCA → E-mas, bank → wallet for a cash withdrawal, bank → e-wallet top-up).", id: "Dari = asal uang, Ke = tujuannya (mis. BCA → E-mas, bank → dompet untuk tarik tunai, bank → e-wallet untuk top up)." },
         ],
-        points: [{ en: "Both balances move in Wealth System; income and expense reports stay the same.", id: "Kedua saldo bergeser di Sistem Kekayaan; laporan pemasukan dan pengeluaran tidak berubah." }],
+        points: [{ en: "Both balances move in Wealth System; income and expense reports stay the same.", id: "Kedua saldo bergeser di Sistem Kekayaan; laporan pemasukan dan pengeluaran tidak berubah." },
+          { en: "Saving up for a budget row? Pick it under For a budget row. The row then shows Set aside, and Funds ready once it covers the budget. Actual only rises when you spend from that account with the same Category (and the Sub-item in the note), so nothing is counted twice.", id: "Menyimpan uang untuk satu baris anggaran? Pilih barisnya di Untuk anggaran. Baris itu menampilkan Disisihkan, dan Dana siap bila sudah menutup anggarannya. Aktual baru naik saat Anda belanja dari pos itu dengan Kategori yang sama (dan Sub-item di catatan), jadi tidak terhitung dua kali." },
+          { en: "Money set aside stays reserved in Safe to spend and carries over to the next month. To cancel, transfer it out of that account and pick Take back from savings.", id: "Uang yang disisihkan tetap dicadangkan di Sisa Aman dan terbawa ke bulan berikutnya. Untuk membatalkan, transfer keluar dari pos itu lalu pilih Ambil kembali dari simpanan." }],
       },
       {
         id: "tx-trust",
@@ -182,6 +184,7 @@ const SECTIONS: { group: Bi; items: Section[] }[] = [
         id: "cf-actual",
         title: { en: "Actual and Variance", id: "Aktual dan Selisih" },
         points: [
+          { en: "Paid from (optional): choose the account that pays for an expense row in its Edit form, or Set account for a whole group. It is only a plan, so Actual does not change. It fills in From when you record the expense, suggests the row when you transfer into that account, and Needed per account shows how much each one is short.", id: "Dibiayai dari (opsional): pilih pos yang membayar satu baris pengeluaran di form Edit, atau Atur pos untuk satu grup sekaligus. Ini hanya rencana, jadi Aktual tidak berubah. Dari terisi sendiri saat Anda mencatat belanjanya, barisnya ditawarkan saat Anda transfer ke pos itu, dan Kebutuhan per Pos menunjukkan kekurangan tiap pos." },
           { en: "Actual is never typed. It is computed from that month's General Journal transactions: Category = Item, and the Sub-item is searched in the note.", id: "Aktual tidak diketik. Dihitung dari transaksi Jurnal Umum bulan itu: Kategori = Item, dan Sub-item dicari di catatan." },
           { en: "Variance = Actual − Projected. Expense with positive Variance = over budget (red). Income with positive Variance = above target (good).", id: "Selisih = Aktual − Anggaran. Pengeluaran dengan Selisih positif = melebihi anggaran (merah). Pemasukan dengan Selisih positif = melampaui target (baik)." },
           { en: "Transactions whose Category matches no budget Item appear as Unbudgeted, itemised per Category in the summary (largest first) — handy for adding budget rows.", id: "Transaksi yang Kategorinya tidak cocok dengan Item anggaran mana pun tampil sebagai Tidak teranggarkan, dirinci per Kategori di ringkasan (terbesar dulu) — bahan untuk menambah baris anggaran." },

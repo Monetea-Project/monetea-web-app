@@ -2,6 +2,7 @@ import {
   allocateActuals, budgetAt, cfBudgetTxs, cfType, isCashGroup, isPurchase, isReceivable, isTrust, monthOutlook, shiftYm, wealthSeries,
   type BalanceItem, type BudgetLine, type DebtDue, type FinanceTx, type OutlookBill, type Position, type SpellEntry,
 } from "./finance";
+import { setAside } from "./finance-aside";
 
 /**
  * SARAN UNTUKMU — tips yang dibaca dari keadaan keuangan BULAN BERJALAN (bukan AI: aturan tetap + angka dari data, jalan offline).
@@ -68,7 +69,7 @@ export function buildTips(x: TipInput): Tip[] {
   const ym = today.slice(0, 7);
   const lines = budgetAt(x.budget, ym).lines;
   const { actual, unbudgeted, unbudgetedBy } = allocateActuals(lines, cfBudgetTxs(txs), ym, x.dict);
-  const o = monthOutlook({ ym, today, txs, dues: x.dues, lines, actual, positions: x.positions });
+  const o = monthOutlook({ ym, today, txs, dues: x.dues, lines, actual, positions: x.positions, aside: setAside(x.budget, txs, ym, x.positions, x.dict) });
   const tips: Tip[] = [];
   const seeBills: Pick<Tip, "action" | "actionLabel"> = { action: { tab: "cashflow", shot: "cf-summary" }, actionLabel: L("See bills", "Lihat tagihan") };
   const days = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);

@@ -9,7 +9,8 @@ import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
 import { debtCostYear, debtForecast, monthDebtBills, openDues, planInterest } from "../src/lib/finance-debt.ts";
 import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, loanCredit, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
-import { type Position, formula, parseRupiah, allocateActuals, budgetConfirm, budgetPatch, budgetSuggest, budgetUse, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
+import { posNeeds, setAside } from "../src/lib/finance-aside";
+import { type Position, formula, parseRupiah, allocateActuals, budgetAt, budgetConfirm, budgetPatch, budgetRemove, budgetSuggest, budgetUse, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
 
 // Uji 0–12 menguji cara hitung LAMA ("buy" = utang dihitung saat belanja). Cara "pay" (saat bayar) diuji di Uji 13.
 configureDebt("buy", [], new Set());
@@ -765,6 +766,65 @@ console.log("\n# Uji 15 — Pinjaman tunai berjadwal");
   eq("pos tanpa jadwal: tanpa bunga", planInterest("kdv", [old]), { total: 0, paid: 0 });
   const saved = cleanFinance({ transactions: b.txs, balances: b.balances }).transactions as FinanceTx[];
   eq("simpan–muat: jadwal pinjaman utuh", saved.find((t) => t.id === "loan")!.credit, credit);
+}
+
+// ── DISISIHKAN: transfer bertanda baris anggaran ──
+{
+  configureDebt("pay", [], new Set());
+  const bal = [
+    { id: "m", pid: "main", ym: "2027-01", kind: "asset", group: "current", name: "BCA", amount: 1_000_000 },
+    { id: "s", pid: "self", ym: "2027-01", kind: "asset", group: "current", name: "Self-care", amount: 0 },
+    { id: "d", pid: "depo", ym: "2027-01", kind: "asset", group: "noncurrent", name: "Luar kas", amount: 0 },
+  ] as BalanceItem[];
+  const bud = [
+    { id: "SK", ym: "2027-01", section: "variable", item: "Self-care", sub: "Skin-care", qty: 1, price: 90_000 },
+    { id: "HR", ym: "2027-01", section: "variable", item: "Self-care", sub: "Hair-care", qty: 1, price: 90_000 },
+  ] as BudgetLine[];
+  let n = 0;
+  const mv = (date: string, from: string, to: string, amount: number, aside?: FinanceTx["aside"]): FinanceTx => ({ id: "a" + ++n, date, type: "transfer", from, to, category: "Transfer", amount, note: "", ...(aside ? { aside } : {}) });
+  const buy = (date: string, from: string, amount: number, note = "Skin-care"): FinanceTx => ({ id: "a" + ++n, date, type: "out", from, category: "Self-care", amount, note });
+  const at = (txs: FinanceTx[], ym = "2027-01", budget = bud) => {
+    const positions = wealthSeries(bal, txs, ym, ym).get(ym)!;
+    const lines = budgetAt(budget, ym).lines;
+    const { actual } = allocateActuals(lines, txs, ym, []);
+    const aside = setAside(budget, txs, ym, positions, []);
+    const o = monthOutlook({ ym, today: ym + "-10", txs, dues: [], lines, actual, positions, aside });
+    return { a: actual.get("SK") ?? 0, held: aside.get("SK")?.held ?? 0, saved: aside.get("SK")?.fromSaved ?? 0, safe: o.safe, o };
+  };
+  const pick = (r: ReturnType<typeof at>) => [r.a, r.held, r.saved, r.safe];
+  const put = mv("2027-01-02", "main", "self", 90_000, { line: "SK" });
+  eq("Disisihkan: awal bulan", pick(at([])), [0, 0, 0, 820_000]);
+  eq("Disisihkan: transfer bertanda bukan Aktual, Sisa Aman tetap", pick(at([put])), [0, 90_000, 0, 820_000]);
+  eq("Disisihkan: transfer biasa tetap netral", pick(at([mv("2027-01-02", "main", "self", 90_000)])), [0, 0, 0, 820_000]);
+  eq("Disisihkan: belanja dari pos itu tidak dobel", pick(at([put, buy("2027-01-03", "self", 60_000)])), [60_000, 30_000, 0, 820_000]);
+  eq("Disisihkan: hari yang sama, belanja tercatat lebih dulu", pick(at([buy("2027-01-02", "self", 60_000), put])), [60_000, 30_000, 0, 820_000]);
+  eq("Disisihkan: belanja dari pos lain tidak mengurangi", pick(at([put, buy("2027-01-03", "main", 60_000)])).slice(0, 2), [60_000, 90_000]);
+  eq("Disisihkan: belanja baris lain dari pos itu dibatasi saldo", at([put, buy("2027-01-03", "self", 50_000, "Hair-care")]).held, 40_000);
+  eq("Disisihkan: diambil kembali", pick(at([put, mv("2027-01-04", "self", "main", 90_000, { line: "SK", back: true })])), [0, 0, 0, 820_000]);
+  eq("Disisihkan: uangnya dipindah tanpa tanda → tidak dihitung lagi", pick(at([put, mv("2027-01-04", "self", "main", 90_000)])), [0, 0, 0, 820_000]);
+  eq("Disisihkan: di luar kas tidak dipotong dua kali", pick(at([mv("2027-01-02", "main", "depo", 90_000, { line: "SK" })])), [0, 90_000, 0, 820_000]);
+  eq("Disisihkan: melebihi anggaran → semuanya dicadangkan", pick(at([mv("2027-01-02", "main", "self", 200_000, { line: "SK" })])), [0, 200_000, 0, 710_000]);
+  eq("Bulan depan: terbawa, belanjanya ditandai dari simpanan", pick(at([put, buy("2027-02-03", "self", 60_000)], "2027-02")), [60_000, 30_000, 60_000, 820_000]);
+  const gone = at([put], "2027-02", budgetRemove(bud, "2027-02", "SK"));
+  eq("Baris dihapus: uangnya tetap dicadangkan", [gone.held, gone.safe], [90_000, 820_000]);
+  const r = at([put]).o;
+  eq("Rincian anggaran = total", [r.budgetItems.reduce((s, b) => s + b.left, 0), r.covered.every((c) => c.covered === c.left)], [r.budgetLeft, true]);
+  const back = mv("2027-01-04", "self", "main", 1, { line: "SK", back: true });
+  // pos yang membiayai baris: kebutuhan per pos
+  const fund = bud.map((l) => ({ ...l, pos: "self" }));
+  const needs = (txs: FinanceTx[], b: BudgetLine[], ym = "2027-01") => {
+    const positions = wealthSeries(bal, txs, ym, ym).get(ym)!, lines = budgetAt(b, ym).lines;
+    return posNeeds(lines, allocateActuals(lines, txs, ym, []).actual, setAside(b, txs, ym, positions, []), positions).map((n) => [n.pid, n.need, n.balance, n.short]);
+  };
+  eq("Pos anggaran: Aktual, Disisihkan, Sisa Aman tidak berubah", pick(at([put, buy("2027-01-03", "main", 60_000)], "2027-01", fund)), pick(at([put, buy("2027-01-03", "main", 60_000)])));
+  eq("Kebutuhan per pos: tanpa pos = kosong", needs([], bud), []);
+  eq("Kebutuhan per pos: dijumlahkan lalu dibandingkan satu saldo", needs([put], fund), [["self", 180_000, 90_000, 90_000]]);
+  eq("Kebutuhan per pos: turun sesudah belanja", needs([put, buy("2027-01-03", "self", 60_000)], fund), [["self", 120_000, 30_000, 90_000]]);
+  eq("Kebutuhan per pos: sisihan di pos lain tidak perlu ditransfer lagi", needs([mv("2027-01-02", "main", "depo", 90_000, { line: "SK" })], fund), [["self", 90_000, 0, 90_000]]);
+  eq("Kebutuhan per pos: sisihan baris lain ikut memakai saldo", needs([put], [bud[0], { ...bud[1], pos: "self" }]), [["self", 180_000, 90_000, 90_000]]);
+  eq("Pos anggaran terbawa ke bulan depan, bisa dikosongkan", [budgetAt(fund, "2027-02").lines.map((l) => l.pos), budgetAt(budgetPatch(fund, "2027-02", "SK", { pos: undefined }), "2027-03").lines.map((l) => l.pos ?? null)], [["self", "self"], [null, "self"]]);
+  eq("simpan–muat: pos anggaran utuh", (cleanFinance({ budget: fund }).budget as BudgetLine[]).map((l) => l.pos), ["self", "self"]);
+  eq("simpan–muat: tanda disisihkan utuh", (cleanFinance({ transactions: [put, back] }).transactions as FinanceTx[]).map((t) => t.aside), [{ line: "SK" }, { line: "SK", back: true }]);
 }
 
 // ── hitungan di isian jumlah ──

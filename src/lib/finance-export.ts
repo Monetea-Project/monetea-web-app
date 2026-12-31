@@ -5,6 +5,7 @@
 //   PDF  → server/finance-export.ts (pdfkit; laporan formal A4 tegak: daftar isi, bab per tab, tabel bernomor).
 // Angka dikirim MENTAH (Rupiah bulat, persen = pecahan, tanggal = "YYYY-MM-DD"); format tampilan diurus tiap format.
 import { allocateActuals, budgetAt, cfBudgetTxs, debtPaySummary, CF_SECTIONS, expenseOf, expenseParts, incomeOf, isCashGroup, isDebtPay, isPurchase, monthTotal, shiftYm, usableOf, wealthSeries, type BalanceGroup, type BalanceItem, type BudgetLine, type CfSection, type DebtDue, type FinanceTx, type SpellEntry } from "./finance";
+import { setAside } from "./finance-aside";
 import type { DICT, Lang } from "./i18n";
 import { categoryBreakdown } from "./finance-categories";
 import { accountLedger, netWorthChange } from "./finance-networth";
@@ -155,6 +156,7 @@ export function buildFinanceExport(x: ExportInput): ExportSheet[] {
         const eff = budgetAt(x.budget, m).lines;
         const lines = eff.sort((a, b) => CF_SECTIONS.indexOf(a.section) - CF_SECTIONS.indexOf(b.section));
         const { actual, unbudgeted, unbudgetedBy } = allocateActuals(eff, cfBudgetTxs(txs), m, x.dict);
+        const aside = setAside(x.budget, txs, m, series.get(m) ?? [], x.dict);
         // mode "pay": Pembayaran Utang (anggaran = tagihan bulan itu, aktual = semua Bayar utang) ikut dijumlahkan ke Pengeluaran
         const debt = debtPaySummary(x.dues ?? [], txs, m);
         const tot = { in: { p: 0, a: unbudgeted.in }, out: { p: debt?.projected ?? 0, a: unbudgeted.out + (debt?.actual ?? 0) } };
@@ -167,16 +169,16 @@ export function buildFinanceExport(x: ExportInput): ExportSheet[] {
           const k = l.section === "active" || l.section === "other" ? "in" : "out";
           tot[k].p += T;
           tot[k].a += a;
-          rows.push([x.monthName(m), x.sectionLabel(l.section), n, l.item, l.sub, l.due ?? null, l.qty, l.price, T, a, a - T]);
+          rows.push([x.monthName(m), x.sectionLabel(l.section), n, l.item, l.sub, l.due ?? null, l.qty, l.price, T, a, a - T, aside.get(l.id)?.held || null, l.pos ? pidLabel(l.pos) : null]);
         }
         if (debt && (debt.projected > 0 || debt.actual > 0)) {
           // sub-baris saja (tanpa baris total) supaya kolom Aktual tidak terhitung dua kali bila dijumlahkan
-          if (debt.projected > 0 || debt.scheduled > 0) rows.push([x.monthName(m), t["fin.cf.expenses"], null, t["fin.dd.title"], t["fin.cf.debtSched"], null, null, null, debt.projected, debt.scheduled, debt.scheduled - debt.projected]);
-          for (const u of debt.unscheduled) rows.push([x.monthName(m), t["fin.cf.expenses"], null, t["fin.dd.title"], t["fin.cf.debtOff"].replace("{n}", pidLabel(u.pid)), null, null, null, null, u.amount, null]);
+          if (debt.projected > 0 || debt.scheduled > 0) rows.push([x.monthName(m), t["fin.cf.expenses"], null, t["fin.dd.title"], t["fin.cf.debtSched"], null, null, null, debt.projected, debt.scheduled, debt.scheduled - debt.projected, null, null]);
+          for (const u of debt.unscheduled) rows.push([x.monthName(m), t["fin.cf.expenses"], null, t["fin.dd.title"], t["fin.cf.debtOff"].replace("{n}", pidLabel(u.pid)), null, null, null, null, u.amount, null, null, null]);
         }
         for (const k of ["in", "out"] as const) {
           // tidak teranggarkan: satu baris per Kategori (Sub-item = Kategori), terbesar dulu
-          for (const u of unbudgetedBy[k]) rows.push([x.monthName(m), t[k === "in" ? "fin.cf.incomes" : "fin.cf.expenses"], null, t["fin.cf.unbudgeted"], u.category, null, null, null, null, u.amount, null]);
+          for (const u of unbudgetedBy[k]) rows.push([x.monthName(m), t[k === "in" ? "fin.cf.incomes" : "fin.cf.expenses"], null, t["fin.cf.unbudgeted"], u.category, null, null, null, null, u.amount, null, null, null]);
         }
         summary.push([x.monthName(m), tot.in.p, tot.in.a, tot.in.a - tot.in.p, tot.out.p, tot.out.a, tot.out.a - tot.out.p, tot.in.a - tot.out.a]);
       }
@@ -186,7 +188,7 @@ export function buildFinanceExport(x: ExportInput): ExportSheet[] {
         subtitle: t["fin.cf.note"],
         columns: [
           mcol(), col(t["fin.x.section"]), col(t["fin.cf.no"], "number"), col(t["fin.cf.item"]), col(t["fin.cf.sub"]), col(t["fin.date"], "date"),
-          col("Q", "number"), col("P", "money"), col(`T (${t["fin.cf.projected"]})`, "money"), col(t["fin.cf.actual"], "money"), col(t["fin.variance"], "money"),
+          col("Q", "number"), col("P", "money"), col(`T (${t["fin.cf.projected"]})`, "money"), col(t["fin.cf.actual"], "money"), col(t["fin.variance"], "money"), col(t["fin.as.held"], "money"), col(t["fin.pf.label"]),
         ],
         rows,
       });

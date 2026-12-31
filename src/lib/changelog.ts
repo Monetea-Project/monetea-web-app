@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.2.0",
+    date: "2026-12-31",
+    items: [
+      {
+        icon: "⇄",
+        title: { en: "Set money aside for a budget row", id: "Sisihkan uang untuk anggaran" },
+        text: {
+          en: "When you transfer between accounts, pick the budget row it is for. The row shows Set aside and Funds ready, while Actual only rises when you spend it, so nothing is counted twice. Update Monetea on all your devices, because older versions drop this mark when they save.",
+          id: "Saat transfer antar pos, pilih baris anggaran yang dituju. Barisnya menampilkan Disisihkan dan Dana siap, sedangkan Aktual baru naik saat uangnya dibelanjakan, jadi tidak terhitung dua kali. Perbarui Monetea di semua perangkat, karena versi lama menghapus tanda ini saat menyimpan.",
+        },
+      },
+      {
+        icon: "⇄",
+        title: { en: "Choose which account pays", id: "Pilih pos yang membiayai" },
+        text: {
+          en: "Give each expense row an account in its Edit form, or a whole group at once. From fills itself in when you record the expense, and Needed per account shows how much each one is short.",
+          id: "Tentukan pos untuk tiap baris pengeluaran di form Edit, atau satu grup sekaligus. Dari terisi sendiri saat mencatat belanja, dan Kebutuhan per Pos menunjukkan kekurangan tiap pos.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.1.4",
     date: "2026-12-31",
     items: [

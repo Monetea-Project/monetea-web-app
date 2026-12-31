@@ -75,6 +75,10 @@ export function cleanFinance(raw: unknown) {
       ...(dec(t.unitsIn) !== undefined ? { unitsIn: dec(t.unitsIn) } : {}),
       ...(typeof t.yieldOf === "string" && t.yieldOf && t.type === "in" ? { yieldOf: t.yieldOf.slice(0, 40) } : {}),
       ...(typeof t.planTx === "string" && t.planTx ? { planTx: t.planTx.slice(0, 40) } : {}),
+      ...(() => {
+        const a = t.aside as Record<string, unknown> | undefined;
+        return t.type === "transfer" && a && typeof a === "object" && typeof a.line === "string" && a.line ? { aside: { line: a.line.slice(0, 40), ...(a.back === true ? { back: true as const } : {}) } } : {};
+      })(),
     }));
   // pos Wealth: baris definisi/perubahan per bulan (lihat BalanceItem di src/lib/finance.ts); kolom opsional = tidak diubah bulan itu
   const rawBal = Array.isArray((raw as { balances?: unknown })?.balances) ? ((raw as { balances: unknown[] }).balances) : [];
@@ -128,6 +132,7 @@ export function cleanFinance(raw: unknown) {
       ...(typeof b.due === "string" && day.test(b.due) ? { due: b.due } : {}),
       qty: typeof b.qty === "number" && Number.isFinite(b.qty) && b.qty >= 0 ? Math.min(1e6, b.qty) : 1,
       price: typeof b.price === "number" && Number.isFinite(b.price) && b.price >= 0 ? Math.min(1e13, Math.round(b.price)) : 0,
+      ...(typeof b.pos === "string" && b.pos ? { pos: b.pos.slice(0, 40) } : {}),
       ...(typeof b.key === "string" && b.key ? { key: b.key.slice(0, 40) } : {}),
       ...(b.removed === true ? { removed: true } : {}),
       ...(b.removed === true && b.ack === true ? { ack: true } : {}),

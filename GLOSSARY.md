@@ -23,3 +23,7 @@ _Avoid_: Web, website, versi web
 **Waitlist**:
 Daftar email orang yang minta dikabari saat versi Android siap diuji atau dirilis.
 _Avoid_: Newsletter, pendaftaran akun
+
+**Disisihkan**:
+Uang yang sudah dipindahkan ke satu pos untuk satu baris anggaran tetapi belum dibelanjakan. Bukan pengeluaran, jadi tidak masuk Aktual.
+_Avoid_: Aktual, terpakai, tabungan

@@ -57,6 +57,7 @@ import { useLang } from "@/components/i18n/lang-context";
 import { adminApi } from "@/lib/admin-api";
 import { allocateActuals, budgetSuggest, budgetUse, applySpelling, budgetAt, budgetConfirm, budgetGhost, budgetPatch, budgetRemove, looseKey, makeSpeller, spellingUses, normalizeTxs, formula, parseDecimal, parseRupiah, ASSET_GROUPS, groupOf, isCashGroup, isReceivable, isTrust, repairTrust, LIABILITY_GROUPS, usableOf, type AssetGroup, type BalanceGroup, type BudgetLine, type CfSection, type LiabilityGroup, type SpellEntry, type SpellField, type SpellUse } from "@/lib/finance";
 import { creditPlan, customPlan, DEBT_SOURCES, dueDate, evenSchedule, expenseOf, expenseParts, hasSchedule, incomeOf, isDebtPay, isPlanned, isPurchase, planPayments, planProgress, planStatus, splitEven, type CreditCls, type SchedItem } from "@/lib/finance";
+import { posNeeds, setAside } from "@/lib/finance-aside";
 import { cfBudgetTxs, cfType, debtPaySummary, monthOutlook, type OutlookBill, dueStatus, planDueRows, planPaySplit, type DebtDue, type DueState } from "@/lib/finance";
 import { balanceSheet, configureDebt, debtFlow, isSpend, monthlyChange, monthlyTotals, monthMoves, monthTotal, monthlyWealth, shiftYm, wealthSeries, type BalanceItem, type FinanceTx, type Position } from "@/lib/finance";
 import { buildFinanceExport, EXPORT_TABS, monthRange, toCsvFile, toMarkdownFile, type ExportDoc, type ExportTab } from "@/lib/finance-export";
@@ -593,7 +594,7 @@ export default function FinancePage() {
   const [tipsOpen, setTipsOpen] = useState(() => { try { return localStorage.getItem("finance-tips-open") === "1"; } catch { return false; } });
   const [hiddenTips, setHiddenTips] = useState<string[]>(() => { try { const v = JSON.parse(localStorage.getItem("finance-tips-hidden") ?? "[]"); return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []; } catch { return []; } });
   // formulir Tambah/Edit yang terbuka: `id` ada = edit, kosong = baris baru untuk bagian/golongan itu
-  const [rowForm, setRowForm] = useState<{ on: "line"; section: CfSection; id?: string } | { on: "pos"; group: BalanceGroup; id?: string } | { on: "bill"; id?: string; pid?: string } | null>(null);
+  const [rowForm, setRowForm] = useState<{ on: "line"; section: CfSection; id?: string } | { on: "linePos"; keys: string[]; label: string } | { on: "pos"; group: BalanceGroup; id?: string } | { on: "bill"; id?: string; pid?: string } | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
   const [rename, setRename] = useState<string | null>(null); // isian "Ganti nama vault"
   const [renameErr, setRenameErr] = useState("");
@@ -615,6 +616,10 @@ export default function FinancePage() {
     already: false,
     // pinjamkan: tanggal janji bayar
     due: "",
+    // transfer antar-pos: "+<baris anggaran>" = disisihkan untuknya · "-<baris>" = diambil kembali · "" = transfer biasa
+    aside: "",
+    // terisi otomatis dari pos anggaran: Untuk anggaran (transfer) · Dari (belanja; fromBase = pilihan sendiri yang terakhir)
+    asideAuto: false, fromAuto: false, fromBase: "",
   });
 
   // vault aktif (tanpa vault → kembali ke halaman utama)
@@ -874,7 +879,7 @@ export default function FinancePage() {
   for (const b of [...balances].sort((a, c) => a.ym.localeCompare(c.ym))) if (b.name !== undefined || b.sub !== undefined) pidName.set(b.pid, posLabel({ name: b.name ?? "", sub: b.sub }));
   /** nama tagihan (OutlookBill) untuk panel Arus Kas & Saran untukmu: pos utang (+ belanjanya bila cicilan otomatis) atau Item · Sub-item anggaran */
   const billName = (b: OutlookBill, m: string) => {
-    if (b.lineId) { const l = budgetAt(budget, m).lines.find((x) => x.id === b.lineId); return l ? [l.item, l.sub].filter(Boolean).join(" · ") || "—" : "—"; }
+    if (b.lineId) { const l = budgetAt(budget, m).lines.find((x) => x.id === b.lineId) ?? budget.filter((x) => (x.key ?? x.id) === b.lineId).at(-1); return l ? [l.item, l.sub].filter(Boolean).join(" · ") || "—" : "—"; }
     const p = posAt(m).find((x) => x.pid === b.pid);
     const plan = b.planTx ? all.find((x) => x.id === b.planTx) : undefined;
     return (p ? posLabel(p) : pidName.get(b.pid ?? "") ?? "?") + (plan ? ` · ${plan.note || plan.category}` : "");
@@ -921,6 +926,34 @@ export default function FinancePage() {
     };
   };
   const { from: fromOpts, to: toOpts } = optsFor(form.kind);
+  // ── DISISIHKAN (finance-aside.ts): baris anggaran yang bisa dituju transfer ini, dan sisihan di pos asal yang bisa diambil kembali
+  const asideName = (key: string) => billName({ key, date: "", left: 0, lineId: key }, formYm);
+  const asideTo = form.kind === "transfer" ? budgetAt(budget, formYm).lines.filter((l) => cfType(l.section) === "out" && (l.item.trim() || l.sub.trim())).map((l) => l.id) : [];
+  if (editOrig?.aside && !editOrig.aside.back && form.kind === "transfer" && !asideTo.includes(editOrig.aside.line)) asideTo.push(editOrig.aside.line);
+  const asideBack = form.kind === "transfer" && form.from
+    ? [...setAside(budget, editOrig ? all.filter((x) => x.id !== editOrig.id) : all, formYm, editOrig ? wealthSeries(balances, all.filter((x) => x.id !== editOrig.id), formYm, formYm).get(formYm) ?? [] : formPos, spelling)].flatMap(([key, a]) => (a.by.get(form.from) ? [{ key, amount: a.by.get(form.from)! }] : []))
+    : [];
+  /** baris yang dibiayai pos tujuan: ditawarkan paling atas */
+  const asideMine = form.to ? budgetAt(budget, formYm).lines.filter((l) => l.pos === form.to && asideTo.includes(l.id)).map((l) => l.id) : [];
+  /** pilihan yang masih berlaku (bulan atau pos asal bisa berganti sesudah dipilih) */
+  const asidePick = (form.aside[0] === "+" && asideTo.includes(form.aside.slice(1))) || (form.aside[0] === "-" && asideBack.some((b) => b.key === form.aside.slice(1))) ? form.aside : "";
+  /** Belanja: Dari mengikuti pos yang membiayai baris anggarannya, sampai dipilih sendiri. Pencocokan barisnya sama dengan Aktual. */
+  const withFrom = (f: typeof form): typeof form => {
+    if (f.kind !== "out" || f.editing || (f.from && !f.fromAuto)) return f;
+    const cash = optsFor("out").from, ok = (pid?: string) => (pid && cash.some((p) => p.pid === pid) ? pid : "");
+    const lines = budgetAt(budget, formYm).lines;
+    const category = speller.canon(f.category);
+    const hit = category ? allocateActuals(lines, [{ id: "x", date: `${formYm}-01`, type: "out", category, amount: 1, note: f.note }], formYm, spelling).hits[0] : undefined;
+    const same = category ? new Set(lines.filter((l) => cfType(l.section) === "out" && speller.key(l.item) === speller.key(category)).map((l) => l.pos ?? "")) : new Set<string>();
+    const pid = hit ? lines.find((l) => l.id === hit.lineId)?.pos : same.size === 1 ? [...same][0] : undefined;
+    return { ...f, from: ok(pid) || ok(f.fromBase), fromAuto: true };
+  };
+  /** Transfer: pos tujuan yang membiayai tepat satu baris → barisnya langsung terpilih (kecuali sedang mengambil sisihan) */
+  const withAside = (f: typeof form): typeof form => {
+    if (f.kind !== "transfer" || f.editing || (f.aside && !f.asideAuto) || asideBack.length > 0) return f;
+    const mine = budgetAt(budget, formYm).lines.filter((l) => l.pos && l.pos === f.to && asideTo.includes(l.id));
+    return mine.length === 1 ? { ...f, aside: `+${mine[0].id}`, asideAuto: true } : { ...f, aside: "", asideAuto: false };
+  };
   const txChoices = TAB_CHOICES[TAB_OF[form.kind]];
   /** uang MASUK ke kas dari pos kewajiban (pinjam uang / terima titipan) → kolom jurnal memakai pos tujuan */
   const loanIn = form.kind === "borrow" || form.kind === "trustIn" || form.kind === "lendBack";
@@ -935,7 +968,7 @@ export default function FinancePage() {
     const o = optsFor(k);
     const keep = (v: string, list: Position[]) => (list.some((p) => p.pid === v) ? v : "");
     const to = keep(form.to, o.to);
-    setForm({ ...form, kind: k, from: keep(form.from, o.from), to, due: k === "lend" ? dueOf(to) : "", planTx: "", principal: "", interest: "", fee: "", already: false, ...(k !== "credit" && form.amtAuto ? { amtAuto: false, amount: "" } : {}) }); // Jumlah otomatis dari cicilan paylater tidak terbawa ke jenis lain
+    setForm({ ...form, kind: k, from: keep(form.from, o.from), to, due: k === "lend" ? dueOf(to) : "", aside: "", asideAuto: false, planTx: "", principal: "", interest: "", fee: "", already: false, ...(k !== "credit" && form.amtAuto ? { amtAuto: false, amount: "" } : {}) }); // Jumlah otomatis dari cicilan paylater tidak terbawa ke jenis lain
   };
   /** bunga terjadwal yang belum dibayar → sisa utang di pilihan pos sama dengan tabel utang */
   const restInterest = (pid: string) => { const i = planInterest(pid, all.filter((x) => x.date <= `${formYm}-31`)); return i.total - i.paid; };
@@ -1174,11 +1207,12 @@ export default function FinancePage() {
           makePayment({ id, ts, date, from: from!, to: to!, principal: pPrincipal, interest: pInterest, fee: pFee, planTx: form.planTx || undefined, category, note: base.note, extra: journal })
         : { ...base, ...journal, type: form.kind === "in" ? "in" : form.kind === "transfer" || form.kind === "borrow" || lending || form.kind === "trustIn" || form.kind === "trustOut" ? "transfer" : "out", from, to, category, amount,
             ...(form.kind === "borrow" && cSched ? { credit: loanCredit(cPrincipal, cCustom ? 0 : cInstallment, cCustom ? 0 : cTenor, cCustom ? "" : form.firstDue, cCustom ? rowsToSched(form.sched) : undefined) } : {}),
+            ...(asidePick ? { aside: { line: asidePick.slice(1), ...(asidePick[0] === "-" ? { back: true as const } : {}) }, note: base.note || t[asidePick[0] === "-" ? "fin.as.noteBack" : "fin.as.noteFor"].replace("{x}", asideName(asidePick.slice(1))) } : {}),
             ...(form.kind === "in" && editOrig?.yieldOf ? { yieldOf: editOrig.yieldOf } : {}),
             // unit reksadana tetap berlaku selama uang dan posnya tidak diubah; selain itu diisi ulang di Investasi
             ...(editOrig && editOrig.from === from && editOrig.to === to && editOrig.amount === amount ? { ...(editOrig.units !== undefined ? { units: editOrig.units } : {}), ...(editOrig.unitsIn !== undefined ? { unitsIn: editOrig.unitsIn } : {}) } : {}) };
     changeRows(() => setTxs(editOrig ? all.map((x) => (x.id === editOrig.id ? tx : x)) : [...all, tx]));
-    setForm({ ...form, amount: "", note: "", qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : toPid, from: fromPid, source: bNewLiab || tNewTrust || rNew ? "" : form.source, ...(form.kind === "borrow" ? { category: "", ...NO_PLAN } : {}), ...done });
+    setForm({ ...form, amount: "", note: "", aside: "", asideAuto: false, fromAuto: true, fromBase: form.fromAuto ? form.fromBase : fromPid, qty: "1", invoice: "", principal: "", interest: "", fee: "", planTx: "", to: form.kind === "pay" ? "" : toPid, from: fromPid, source: bNewLiab || tNewTrust || rNew ? "" : form.source, ...(form.kind === "borrow" ? { category: "", ...NO_PLAN } : {}), ...done });
   };
   /** UBAH transaksi biasa (bukan belanja dengan utang): dimuat ke form Buku Kas → aturan & validasi sama dengan mencatat baru */
   const editInForm = (x: FinanceTx) => {
@@ -1189,6 +1223,7 @@ export default function FinancePage() {
       amount: k === "pay" ? "" : String(x.amount), qty: String(x.qty ?? 1), invoice: x.invoice ?? "", platform: x.platform ?? "",
       principal: k === "pay" ? String(sp ? sp.principal : x.amount) : "", interest: k === "pay" && sp?.interest ? String(sp.interest) : "", fee: k === "pay" && sp?.fee ? String(sp.fee) : "",
       due: k === "lend" ? posAt(x.date.slice(0, 7)).find((p) => p.pid === x.to)?.due ?? "" : "",
+      aside: x.aside ? `${x.aside.back ? "-" : "+"}${x.aside.line}` : "",
       planTx: x.planTx ?? "", source: "", liab: "", cls: "", ...NO_PLAN,
       ...(k === "borrow" && x.credit ? {
         installment: x.credit.installment ? String(x.credit.installment) : "", tenor: x.credit.tenor ? String(x.credit.tenor) : "", firstDue: x.credit.firstDue ?? "",
@@ -1199,7 +1234,7 @@ export default function FinancePage() {
     setTab("ledger");
     requestAnimationFrame(() => document.querySelector('[data-shot="ledger-form"]')?.scrollIntoView({ behavior: "smooth", block: "start" }));
   };
-  const cancelEdit = () => setForm({ ...form, editing: "", date: "", amount: "", note: "", category: "", qty: "1", invoice: "", platform: "", principal: "", interest: "", fee: "", planTx: "", from: "", to: "", due: "", ...NO_PLAN });
+  const cancelEdit = () => setForm({ ...form, editing: "", date: "", amount: "", note: "", category: "", qty: "1", invoice: "", platform: "", principal: "", interest: "", fee: "", planTx: "", from: "", to: "", due: "", aside: "", asideAuto: false, fromAuto: false, fromBase: "", ...NO_PLAN });
   const openTxSheet = (k?: TxKind) => { if (k) setKind(k); txSheetBase.current = all; setTxSheet(true); };
   const closeTxSheet = () => {
     const done = () => { if (form.editing) cancelEdit(); setTxSheet(false); };
@@ -1664,8 +1699,19 @@ const saveBill = (id: string | undefined, v: RowValues) => {
   const plain = (v: string, right = false) => <span className={`block px-1 py-0.5 ${right ? "text-right" : ""}`}>{v || "—"}</span>;
   const cashflowView = () => {
     const { lines, ghosts } = budgetAt(budget, month);
-    const { actual, unbudgeted, unbudgetedBy } = allocateActuals(lines, cfBudgetTxs(all), month, spelling);
+    const { actual, unbudgeted, unbudgetedBy, hits } = allocateActuals(lines, cfBudgetTxs(all), month, spelling);
     const suggest = budgetSuggest(budget, cfBudgetTxs(all), month, spelling);
+    const aside = setAside(budget, all, month, posAt(month), spelling);
+    const needs = posNeeds(lines.filter((l) => cfType(l.section) === "out"), actual, aside, posAt(month));
+    /** per baris: belanja bulan ini menurut pos yang membayarnya */
+    const paidFrom = new Map<string, Map<string, number>>();
+    const payer = new Map(all.map((x) => [x.id, x.from]));
+    for (const h of hits) {
+      const pid = payer.get(h.txId);
+      if (!pid) continue;
+      const m = paidFrom.get(h.lineId) ?? new Map<string, number>();
+      paidFrom.set(h.lineId, m.set(pid, (m.get(pid) ?? 0) + h.amount));
+    }
     // mode "pay": baris Pembayaran Utang (anggaran = tagihan bulan ini, aktual = semua Bayar utang) — ikut dijumlahkan ke Pengeluaran
     const debtRow = debtPaySummary(dues, all, month);
     const showDebt = !!debtRow && (debtRow.projected > 0 || debtRow.actual > 0);
@@ -1691,7 +1737,29 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const status = (v: number, type: "in" | "out") =>
       type === "in" ? t[v >= 0 ? "fin.surplus" : "fin.deficit"] : t[v > 0 ? "fin.cf.overBudget" : "fin.cf.withinBudget"];
     const setLine = (key: string, patch: Partial<BudgetLine>) => setBudget(budgetPatch(budget, month, key, patch));
+    /** pos yang bisa membiayai anggaran = pos kas (yang bisa dipakai belanja) + pilihan lama yang sudah tidak ada di sana */
+    const posPick = (now: (string | undefined)[]) => {
+      const cash = posAt(month).filter((p) => p.kind === "asset" && p.group === "current");
+      return [{ value: "-", label: t["fin.pf.none"] }, ...cash.map((p) => ({ value: p.pid, label: posLabel(p) })),
+        ...[...new Set(now)].flatMap((pid) => (pid && !cash.some((p) => p.pid === pid) ? [{ value: pid, label: pidName.get(pid) ?? "?" }] : []))];
+    };
     const lineForm = () => {
+      if (rowForm?.on === "linePos") {
+        const { keys, label } = rowForm;
+        const now = lines.filter((l) => keys.includes(l.id)).map((l) => l.pos);
+        const mixed = new Set(now).size > 1;
+        return (
+          <RowForm
+            key={keys.join()}
+            title={label}
+            fields={[{ key: "pos", label: t["fin.pf.all"].replace("{n}", String(keys.length)), type: "pick", options: [...(mixed ? [{ value: "", label: t["fin.pf.mixed"] }] : []), ...posPick(now)] }]}
+            init={{ pos: mixed ? "" : now[0] ?? "-" }}
+            onSave={(v) => { setRowForm(null); changeRows(() => setBudget(keys.reduce((b, k) => budgetPatch(b, month, k, { pos: v.pos === "-" ? undefined : String(v.pos) }), budget))); }}
+            onClose={() => setRowForm(null)}
+            lang={lang} t={t} format={(n) => fmt.money.format(n)}
+          />
+        );
+      }
       if (rowForm?.on !== "line") return null;
       const l = lines.find((x) => x.id === rowForm.id), sc = rowForm.section;
       if (rowForm.id && !l) return null;
@@ -1705,14 +1773,16 @@ const saveBill = (id: string | undefined, v: RowValues) => {
             { key: "due", label: t["fin.date"], type: "date", half: true },
             { key: "qty", label: t["fin.cf.qty"], type: "qty", half: true },
             { key: "price", label: t["fin.cf.price"], type: "money", half: true },
+            ...(cfType(sc) === "out" ? [{ key: "pos", label: t["fin.pf.label"], type: "pick" as const, options: posPick([l?.pos]) }] : []),
           ]}
-          init={{ item: l?.item ?? "", sub: l?.sub ?? "", due: l?.due ?? "", qty: l?.qty ?? 1, price: l?.price ?? 0 }}
+          init={{ pos: l?.pos ?? "-", item: l?.item ?? "", sub: l?.sub ?? "", due: l?.due ?? "", qty: l?.qty ?? 1, price: l?.price ?? 0 }}
           total={(v) => Number(v.qty) * Number(v.price)}
           onSave={(v) => {
             const patch: Partial<BudgetLine> = { ...v };
             if (patch.item != null) patch.item = speller.canon(patch.item);
             if (patch.sub != null) patch.sub = speller.canon(patch.sub);
             if (patch.due === "") patch.due = undefined;
+            if (patch.pos === "-") patch.pos = undefined;
             setRowForm(null);
             const id = crypto.randomUUID().slice(0, 12);
             changeRows(() => (l ? setLine(l.id, patch) : setBudget([...budget, { id, key: id, ym: month, section: sc, item: "", sub: "", qty: 1, price: 0, ...patch }])));
@@ -1736,6 +1806,9 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     /** satu baris anggaran yang bisa diedit; `child` = anggota grup Item sama (diberi lekuk) */
     const lineRow = (l: (typeof lines)[number], n: number, child: boolean, type: "in" | "out") => {
       const a = actual.get(l.id) ?? 0;
+      const held = aside.get(l.id)?.held ?? 0, fromSaved = aside.get(l.id)?.fromSaved ?? 0;
+      const elsewhere = l.pos ? [...(paidFrom.get(l.id) ?? [])].filter(([pid]) => pid !== l.pos) : [];
+      const ready = held > 0 && a + held >= T(l);
       const last = suggest.get(l.id);
       const mo = rowOpen.has(l.id);
       const dm = mo ? "" : "max-md:hidden";
@@ -1748,13 +1821,13 @@ const saveBill = (id: string | undefined, v: RowValues) => {
           <td className="relative whitespace-nowrap py-1 pl-3.5 pr-1 text-umber max-md:hidden">{l.from && carriedDot(l.from, "absolute left-1 top-1/2 -translate-y-1/2")}{n}</td>
           <td data-share data-label={t["fin.cf.item"]} className={`px-1 ${child ? "pl-5 max-md:pl-0" : ""} ${mTd} max-md:col-span-4 ${mo ? "" : "max-md:before:hidden"}`}>{mo ? plain(l.item) : <Combo {...catCombo(cfType(l.section))} className={cell} value={l.item} onChange={(v) => setLine(l.id, { item: v })} onBlur={(v) => speller.canon(v) !== l.item && setLine(l.id, { item: speller.canon(v) })} />}</td>
           <td data-share="end" className={`px-1 max-md:col-span-2 max-md:border-0 max-md:p-0 md:hidden ${mo ? "max-md:self-end" : ""}`}><button type="button" aria-expanded={mo} className="flex w-full items-center justify-end gap-1.5 whitespace-nowrap text-sm tabular-nums" onClick={(e) => toggleRow(l.id, e.currentTarget)}>{l.from && !mo && carriedDot(l.from, "absolute left-px top-1/2 -translate-y-1/2")}<span>{fmt.money.format(T(l))}</span>{!mo && <Caret open={false} className="text-umber" />}</button></td>
-          <td data-label={t["fin.cf.sub"]} className={`px-1 ${mTd} ${dm} max-md:col-span-3`}>{mo ? plain(l.sub) : <Combo {...subCombo()} className={cell} value={l.sub} onChange={(v) => setLine(l.id, { sub: v })} onBlur={(v) => speller.canon(v) !== l.sub && setLine(l.id, { sub: speller.canon(v) })} />}</td>
+          <td data-label={t["fin.cf.sub"]} className={`px-1 ${mTd} ${dm} max-md:col-span-3`}>{mo ? plain(l.sub) : <Combo {...subCombo()} className={cell} value={l.sub} onChange={(v) => setLine(l.id, { sub: v })} onBlur={(v) => speller.canon(v) !== l.sub && setLine(l.id, { sub: speller.canon(v) })} />}{l.pos && <span data-line-pos className="block px-1 text-xs text-umber">{t["fin.pf.from"].replace("{x}", pidName.get(l.pos) ?? "?")}</span>}</td>
           <td data-label={t["fin.date"]} className={`px-1 ${mTd} ${dm} max-md:col-span-3`}>{mo ? plain(dmyOf(l.due)) : <DateField className={`${cell} ${l.due ? "" : "text-umber"}`} value={l.due ?? ""} onChange={(e) => setLine(l.id, { due: e.target.value || undefined })} />}</td>
           <td data-label={t["fin.cf.qty"]} className={`px-1 ${mTd} ${dm} max-md:col-span-1`}>{mo ? plain(String(l.qty).replace(".", ","), true) : <DecimalInput className={cell + " text-right"} value={l.qty} onChange={(x) => setLine(l.id, { qty: x })} />}</td>
           <td data-label={t["fin.cf.price"]} className={`px-1 ${mTd} ${dm} max-md:col-span-2`}>{mo ? plain(fmt.money.format(l.price), true) : <MoneyInput className={cell + " text-right tabular-nums"} value={l.price} onChange={(x) => setLine(l.id, { price: x })} format={(n) => fmt.money.format(n)} />}</td>
           <td data-label={t["fin.total"]} className={`px-2 text-right ${mTd} ${dm} max-md:col-span-3 max-md:items-end`}>{tm(T(l))}</td>
-          <td data-label={t["fin.cf.actual"]} className={`px-2 text-right ${mTd} ${dm} max-md:col-span-3 max-md:items-start`}>{tm(a)}</td>
-          <td data-label={t["fin.variance"]} className={`px-2 text-right ${vTone(a - T(l), type)} ${mTd} ${dm} max-md:col-span-3 max-md:items-end`}><span className="whitespace-nowrap">{tm(a - T(l))}</span></td>
+          <td data-label={t["fin.cf.actual"]} className={`px-2 text-right ${mTd} ${dm} max-md:col-span-3 max-md:items-start`}>{tm(a)}{held > 0 && <span data-aside className="block text-xs text-umber">{t["fin.as.held"]} <span className="whitespace-nowrap tabular-nums">{tm(held)}</span></span>}{fromSaved > 0 && <span data-from-saved className="block text-xs text-umber">{t["fin.as.saved"].replace("{x}", tm(fromSaved))}</span>}{elsewhere.map(([pid, n]) => <span key={pid} data-elsewhere className="block text-xs text-umber">{t["fin.pf.paid"].replace("{a}", tm(n)).replace("{x}", pidName.get(pid) ?? "?")}</span>)}</td>
+          <td data-label={t["fin.variance"]} className={`px-2 text-right ${/* lewat anggaran hanya karena dibayar dari simpanan = bukan boros */ a > T(l) && fromSaved > 0 && a - fromSaved <= T(l) ? "text-umber" : vTone(a - T(l), type)} ${mTd} ${dm} max-md:col-span-3 max-md:items-end`}><span className="whitespace-nowrap">{tm(a - T(l))}</span>{ready && <span data-ready className="block text-xs text-olive">{t["fin.as.ready"]}</span>}</td>
           <td className={`row-actions whitespace-nowrap px-1 text-right max-md:col-span-6 max-md:border-0 max-md:p-0 max-md:pt-2 ${mo ? "max-md:flex max-md:items-center max-md:gap-2" : dm}`}>{l.from && (
             <button type="button" className="confirm-btn mr-1" data-done={confirming.includes(l.id) || undefined} disabled={confirming.includes(l.id)} aria-label={t["fin.cf.confirmOne"]} title={t["fin.cf.confirmOne"].replace("{m}", l.from)} onClick={() => confirmKeys([l.id])}><LineIcon name={confirming.includes(l.id) ? "check" : "refresh"} stroke={2} /></button>
           )}<RowActions t={t} onEdit={() => setRowForm({ on: "line", section: l.section, id: l.id })} onDelete={() => void askDelLine(l)} /></td>
@@ -1777,7 +1850,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
       );
     };
     // ── panel kanan ringkasan: Tagihan Terdekat & Sisa Aman Dibelanjakan (hitungan di monthOutlook, sama dengan Saran untukmu) ──
-    const outlook = monthOutlook({ ym: month, today: todayIso, txs: all, dues, lines, actual, positions: posAt(month) });
+    const outlook = monthOutlook({ ym: month, today: todayIso, txs: all, dues, lines, actual, positions: posAt(month), aside });
     const { isNow, safe, billsLeft, budgetLeft, daysLeft } = outlook;
     const cashNow = outlook.cash;
     const M = (x: number) => fmt.money.format(x);
@@ -1805,7 +1878,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     ) : none;
     const tipBudget = outlook.budgetItems.length ? (
       <>
-        {outlook.budgetItems.map((b) => <DetailRow key={b.lineId} label={lineName(b.lineId)} value={M(b.left)} note={t["fin.safe.tipBudgetRow"].replace("{a}", M(b.budget)).replace("{b}", M(b.used))} />)}
+        {outlook.budgetItems.map((b) => <DetailRow key={b.lineId} label={lineName(b.lineId)} value={M(b.left)} note={[t["fin.safe.tipBudgetRow"].replace("{a}", M(b.budget)).replace("{b}", M(b.used)), aside.get(b.lineId)?.held ? `${t["fin.as.held"].toLowerCase()} ${M(aside.get(b.lineId)!.held)}` : ""].filter(Boolean).join(" · ")} />)}
         <DetailRow strong label={t["fin.total"]} value={M(budgetLeft)} />
       </>
     ) : none;
@@ -2094,6 +2167,21 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                 )}
                 {isNow && oblig.length > 0 && <p className="mt-2 text-xs text-umber">{t["fin.oblig.note"]}</p>}
               </div>
+              {/* KEBUTUHAN PER POS: sisa anggaran yang dibiayai tiap pos vs saldonya (posNeeds) */}
+              {needs.length > 0 && (
+                <div data-pos-needs className="border border-fog p-4 rounded-2xl">
+                  <p className={panelHead}>{t["fin.pf.title"]}</p>
+                  <ul className="space-y-2">
+                    {needs.map((n) => (
+                      <li key={n.pid}>
+                        <p className="flex items-baseline justify-between gap-3"><span className="min-w-0 truncate" title={pidName.get(n.pid)}>{pidName.get(n.pid) ?? "?"}</span><span className="shrink-0">{M(n.need)}</span></p>
+                        <p className="flex items-baseline justify-between gap-3 text-xs"><span className="text-umber">{t["fin.pf.balance"].replace("{x}", M(n.balance))}</span><span className={`shrink-0 ${n.short > 0 ? "text-red-800" : "text-olive"}`}>{n.short > 0 ? t["fin.pf.short"].replace("{x}", M(n.short)) : t["fin.pf.enough"]}</span></p>
+                      </li>
+                    ))}
+                  </ul>
+                  <p className="mt-2 text-xs text-umber">{t["fin.pf.note"]}</p>
+                </div>
+              )}
             </aside>
           </div>
           {/* RASIO BULAN INI: kesimpulan tabel — tabungan, cicilan utang, kecepatan belanja (strip penuh di bawah tabel & panel) */}
@@ -2181,6 +2269,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                                 const open = grp.isOpen(gk(gr.key));
                                 const gp = gr.rows.reduce((x, l) => x + T(l), 0);
                                 const ga = gr.rows.reduce((x, l) => x + (actual.get(l.id) ?? 0), 0);
+                                const gh = gr.rows.reduce((x, l) => x + (aside.get(l.id)?.held ?? 0), 0);
                                 return [
                                   <tr key={gk(gr.key)} className={`border-t border-fog bg-fog/20 max-md:mb-1 max-md:flex max-md:flex-wrap max-md:items-center max-md:gap-x-3 max-md:border max-md:px-2 max-md:py-1`}>
                                     <td className="px-2 py-1 max-md:hidden"><GroupArrow open={open} onToggle={() => grp.toggle(gk(gr.key))} /></td>
@@ -2188,9 +2277,9 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                                     <td colSpan={2} className="max-md:hidden" />
                                     <td className="px-2 text-right font-semibold max-md:border-0 max-md:p-0">{fmt.money.format(gp)}</td>
                                     <td className="order-last hidden max-md:-ml-1.5 max-md:block max-md:border-0 max-md:p-0"><GroupArrow open={open} onToggle={() => grp.toggle(gk(gr.key))} /></td>
-                                    <td className="px-2 text-right font-semibold max-md:hidden">{fmt.money.format(ga)}</td>
+                                    <td className="px-2 text-right font-semibold max-md:hidden">{fmt.money.format(ga)}{gh > 0 && <span className="block text-xs font-normal text-umber">{t["fin.as.held"]} <span className="whitespace-nowrap tabular-nums">{tm(gh)}</span></span>}</td>
                                     <td className={`px-2 text-right font-semibold max-md:hidden ${vTone(ga - gp, g.type)}`}>{tm(ga - gp)}</td>
-                                    <td className="max-md:hidden" />
+                                    <td className="whitespace-nowrap px-2 text-right max-md:border-0 max-md:p-0">{g.type === "out" && <button type="button" data-group-pos className="text-btn !py-0 text-xs" aria-label={`${t["fin.pf.label"]}: ${gr.label}`} onClick={() => setRowForm({ on: "linePos", keys: gr.rows.map((l) => l.id), label: gr.label })}>{t["fin.pf.set"]}</button>}</td>
                                   </tr>,
                                   ...(open ? gr.rows.map((l) => lineRow(l, idx.get(l.id)!, true, g.type)) : []),
                                 ];
@@ -2959,10 +3048,10 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const pos = posAt(thisMonth);
     const lines = budgetAt(budget, thisMonth).lines;
     const { actual } = allocateActuals(lines, cfBudgetTxs(all), thisMonth, spelling);
-    const o = monthOutlook({ ym: thisMonth, today, txs: all, dues, lines, actual, positions: pos });
+    const o = monthOutlook({ ym: thisMonth, today, txs: all, dues, lines, actual, positions: pos, aside: setAside(budget, all, thisMonth, pos, spelling) });
     const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
     // uang titipan (mis. uang sekolah) bukan tabungan Anda: dikurangkan dari kas bebas Tujuan
-    return { usable: usableIn("current") - o.trustHeld, bills: o.billsLeft, budget: o.budgetLeft, inv: usableIn("investment") };
+    return { usable: usableIn("current") - o.trustHeld, bills: o.billsLeft, budget: goalsInv ? o.budgetLeft : o.budgetLeftCurrent, inv: usableIn("investment") };
   };
   /** pos yang bisa dipilih sebagai sumber dana tujuan: semua golongan aset bulan berjalan (kas = saldo di atas saldo minimum) */
   const goalFunds = (cashMax: number): GoalFunds => ({
@@ -3522,7 +3611,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const pos = posAt(thisMonth);
     const lines = budgetAt(budget, thisMonth).lines;
     const { actual } = allocateActuals(lines, cfBudgetTxs(all), thisMonth, spelling);
-    const o = monthOutlook({ ym: thisMonth, today: todayIso, txs: all, dues, lines, actual, positions: pos });
+    const o = monthOutlook({ ym: thisMonth, today: todayIso, txs: all, dues, lines, actual, positions: pos, aside: setAside(budget, all, thisMonth, pos, spelling) });
     const outLines = lines.filter((l) => cfType(l.section) === "out");
     const T = (l: BudgetLine) => l.qty * l.price;
     // kategori = Item anggaran (dijumlah bila Item sama di beberapa baris/Sub-item)
@@ -3541,7 +3630,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const bills = o.bills.filter((b) => b.date <= d7).map((b) => ({ key: b.key, name: billName(b, thisMonth), date: b.date, left: b.left }));
     // tujuan #1: kas bebas sama dengan tab Tujuan (ikutkan Investasi mengikuti pilihan di tab itu)
     const usableIn = (g: AssetGroup) => pos.filter((p) => p.kind === "asset" && p.group === g).reduce((s, p) => s + usableOf(p), 0);
-    const kas = usableIn("current") - o.trustHeld - o.billsLeft - o.budgetLeft + (goalsInv ? usableIn("investment") : 0);
+    const kas = usableIn("current") - o.trustHeld - o.billsLeft - (goalsInv ? o.budgetLeft : o.budgetLeftCurrent) + (goalsInv ? usableIn("investment") : 0);
     const goal = planGoals(goals, kas, avgSurplus(all, thisMonth).avg, thisMonth, goalFunds(usableIn("current") - o.trustHeld)).find((r) => r.status !== "done") ?? null;
     return {
       day: Number(todayIso.slice(8, 10)),
@@ -3599,8 +3688,8 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     // peringatan "Pilih pos" baru tampil setelah form mulai diisi (bukan saat masih kosong)
     const touched = !!(form.amount.trim() || form.category.trim() || form.note.trim());
     const qtyEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("qty")}>{t["fin.qty"]}</label><input id={fid("qty")} inputMode="decimal" className={fld} value={form.qty} onChange={(e) => setForm({ ...form, qty: e.target.value })} /></div>;
-    const catEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("cat")}>{t["fin.category"]}</label><Combo id={fid("cat")} {...catCombo(form.kind === "in" ? "in" : form.kind === "out" || form.kind === "unpaid" || form.kind === "credit" ? "out" : "move")} className={fld} value={form.category} onChange={(v) => setForm({ ...form, category: v })} /></div>;
-    const noteEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("note")}>{t[form.kind === "credit" ? "fin.c.item" : "fin.otherNote"]}</label><NoteField id={fid("note")} className={fld} past={pastNotes} value={form.note} onChange={(v) => setForm({ ...form, note: v })} /></div>;
+    const catEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("cat")}>{t["fin.category"]}</label><Combo id={fid("cat")} {...catCombo(form.kind === "in" ? "in" : form.kind === "out" || form.kind === "unpaid" || form.kind === "credit" ? "out" : "move")} className={fld} value={form.category} onChange={(v) => setForm(withFrom({ ...form, category: v }))} /></div>;
+    const noteEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("note")}>{t[form.kind === "credit" ? "fin.c.item" : "fin.otherNote"]}</label><NoteField id={fid("note")} className={fld} past={pastNotes} value={form.note} onChange={(v) => setForm(withFrom({ ...form, note: v }))} /></div>;
     const borrow = form.kind === "borrow";
     const dateEl = <div className={`${borrow ? "sm:col-span-3" : row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t[borrow ? "fin.k.receivedOn" : "fin.date"]}</label><DateField id={fid("date")} className={fld} required value={form.date || todayIso} onChange={(e) => setForm(withDate(form, e.target.value))} /></div>;
     /** Cicilan per bulan · Tenor · Tanggal cicilan pertama (+ jadwal tidak rata) — dipakai Belanja paylater & Pinjam uang */
@@ -3691,7 +3780,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
               {form.kind !== "in" && form.kind !== "credit" && (
                 <div className={borrow ? "sm:col-span-3" : row3}>
                   <label className={lbl} htmlFor={fid("from")}>{t[form.kind === "borrow" ? "fin.k.lender" : form.kind === "trustIn" ? "fin.k.trustOwner" : form.kind === "lendBack" ? "fin.k.borrowerFrom" : form.kind === "unpaid" ? "fin.k.unpaidBy" : "fin.from"]}</label>
-                  <Select id={fid("from")} disabled={borrow && loanLocked} className={`${fld} ${form.from ? "" : EMPTY}`} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, ...(e.target.value === "new" ? { liabGroup: (form.kind === "trustIn" ? "trust" : "debt") as LiabilityGroup } : {}) })}>
+                  <Select id={fid("from")} disabled={borrow && loanLocked} className={`${fld} ${form.from ? "" : EMPTY}`} value={form.from} onChange={(e) => setForm({ ...form, from: e.target.value, fromAuto: false, ...(e.target.value === "new" ? { liabGroup: (form.kind === "trustIn" ? "trust" : "debt") as LiabilityGroup } : {}) })}>
                     <option value="">{t["fin.pickPos"]}</option>
                     {posOptions(fromOpts)}
                     {form.kind === "borrow" && <option value="new">{t["fin.k.lenderNew"]}</option>}
@@ -3702,11 +3791,23 @@ const saveBill = (id: string | undefined, v: RowValues) => {
               {form.kind !== "out" && form.kind !== "unpaid" && form.kind !== "credit" && !tAlready && (
                 <div className={borrow ? "sm:col-span-3" : row3}>
                   <label className={lbl} htmlFor={fid("to")}>{t[form.kind === "lend" ? "fin.k.borrower" : borrow ? "fin.k.receivedTo" : "fin.to"]}</label>
-                  <Select id={fid("to")} className={`${fld} ${form.to ? "" : EMPTY}`} value={form.to} onChange={(e) => (form.kind === "pay" ? pickPayTarget(e.target.value) : setForm({ ...form, to: e.target.value, ...(form.kind === "lend" && e.target.value !== "new" ? { due: dueOf(e.target.value) } : {}) }))}>
+                  <Select id={fid("to")} className={`${fld} ${form.to ? "" : EMPTY}`} value={form.to} onChange={(e) => (form.kind === "pay" ? pickPayTarget(e.target.value) : setForm(withAside({ ...form, to: e.target.value, ...(form.kind === "lend" && e.target.value !== "new" ? { due: dueOf(e.target.value) } : {}) })))}>
                     <option value="">{t["fin.pickPos"]}</option>
                     {posOptions(toOpts)}
                     {form.kind === "lend" && <option value="new">{t["fin.k.lendNew"]}</option>}
                   </Select>
+                </div>
+              )}
+              {form.kind === "transfer" && (asideTo.length > 0 || asideBack.length > 0) && (
+                <div className="sm:col-span-6">
+                  <label className={lbl} htmlFor={fid("aside")}>{t["fin.as.label"]}</label>
+                  <Select id={fid("aside")} className={`${fld} ${asidePick ? "" : EMPTY}`} value={asidePick} onChange={(e) => setForm({ ...form, aside: e.target.value, asideAuto: false })}>
+                    <option value="">{t["fin.as.none"]}</option>
+                    {asideMine.length > 0 && <optgroup label={t["fin.pf.groupMine"]}>{asideMine.map((k) => <option key={k} value={`+${k}`}>{asideName(k)}</option>)}</optgroup>}
+                    {asideTo.length > asideMine.length && <optgroup label={t["fin.as.groupFor"]}>{asideTo.filter((k) => !asideMine.includes(k)).map((k) => <option key={k} value={`+${k}`}>{asideName(k)}</option>)}</optgroup>}
+                    {asideBack.length > 0 && <optgroup label={t["fin.as.groupBack"]}>{asideBack.map((b) => <option key={b.key} value={`-${b.key}`}>{asideName(b.key)} · {fmt.money.format(b.amount)}</option>)}</optgroup>}
+                  </Select>
+                  {asidePick && <p className="mt-1 text-xs text-umber">{t[asidePick[0] === "-" ? "fin.as.hintBack" : "fin.as.hintFor"]}</p>}
                 </div>
               )}
               {/* belum ada Aset Lancar di bulan itu: ajak membuatnya, bukan menawarkan pos lain */}

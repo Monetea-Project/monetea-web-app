@@ -1,4 +1,5 @@
 // Helper murni untuk statistik keuangan (tanpa data; data pribadi hanya dibaca dari API dev).
+import type { Aside } from "./finance-aside";
 /**
  * Satu transaksi (dicatat di tab Buku Kas/Ledger). Kolom opsional mengikuti FORMAT JURNAL pemilik (tab Jurnal Transaksi):
  * Timestamp · Tanggal · Kuantitas · Jumlah · Kategori · Keterangan Lainnya (note) · Jenis (type) · Rekening Transaksi (account) ·
@@ -39,6 +40,9 @@ export type FinanceTx = {
   yieldOf?: string;
   /** BAYAR UTANG: id transaksi pembelian yang dicicil (untuk "cicilan ke-x" & jatuh tempo berikutnya). */
   planTx?: string;
+  /** DISISIHKAN (hanya transfer antar-pos): untuk baris anggaran `line` (key rantai). `back` = diambil kembali dari pos asal.
+   *  Tetap bukan pengeluaran; lihat finance-aside.ts. */
+  aside?: { line: string; back?: true };
 };
 
 /** konsumtif = pokok dihitung pengeluaran saat belanja · produktif = pokok jadi aset tertaut (bukan pengeluaran) ·
@@ -607,7 +611,7 @@ export function shiftYm(ym: string, n: number): string {
 export const CF_SECTIONS = ["active", "other", "fixed", "variable", "discretionary"] as const;
 export type CfSection = (typeof CF_SECTIONS)[number];
 export const cfType = (s: CfSection): "in" | "out" => (s === "active" || s === "other" ? "in" : "out");
-export type BudgetLine = { id: string; ym: string; section: CfSection; item: string; sub: string; due?: string; qty: number; price: number; key?: string; removed?: boolean; ack?: boolean };
+export type BudgetLine = { id: string; ym: string; section: CfSection; item: string; sub: string; due?: string; qty: number; price: number; /** pos (pid) yang membiayai baris ini: rencana saja, tidak mengubah Aktual */ pos?: string; key?: string; removed?: boolean; ack?: boolean };
 
 // ── ANGGARAN BERANTAI (projected otomatis tiap bulan) ──
 // `budget` tersimpan JARANG: baris di bulan M hanya ada bila diubah/ditambah/dihapus di bulan itu. Baris yang sama di bulan-bulan
@@ -691,6 +695,8 @@ export function budgetGhost(budget: BudgetLine[], ym: string, ghost: BudgetLine,
  */
 export function allocateActuals(lines: BudgetLine[], txs: FinanceTx[], ym: string, dict: SpellEntry[] = []) {
   const actual = new Map<string, number>();
+  /** transaksi → baris yang cocok (dipakai setAside) */
+  const hits: { txId: string; lineId: string; amount: number }[] = [];
   const unbudgeted = { in: 0, out: 0 };
   /** rincian "tidak teranggarkan" per Kategori (digabung menurut Kamus Ejaan; label = ejaan baku), urut terbesar dulu */
   const unByKey = { in: new Map<string, { category: string; amount: number }>(), out: new Map<string, { category: string; amount: number }>() };
@@ -710,8 +716,10 @@ export function allocateActuals(lines: BudgetLine[], txs: FinanceTx[], ym: strin
       // Baris tanpa jatuh tempo (mis. "Lainnya · Hibah") TIDAK — kategori serba-guna jangan tersedot.
       const lone = cands.length === 1 && cands[0].due ? cands[0] : null;
       const line = bySub ?? cands.find((l) => !l.sub.trim()) ?? lone;
-      if (line) actual.set(line.id, (actual.get(line.id) ?? 0) + amount);
-      else {
+      if (line) {
+        actual.set(line.id, (actual.get(line.id) ?? 0) + amount);
+        hits.push({ txId: t.id, lineId: line.id, amount });
+      } else {
         unbudgeted[type] += amount;
         const label = sp.canon(category) || UNCATEGORIZED;
         const k = sp.key(label);
@@ -722,7 +730,7 @@ export function allocateActuals(lines: BudgetLine[], txs: FinanceTx[], ym: strin
   }
   const sorted = (m: Map<string, { category: string; amount: number }>) => [...m.values()].sort((a, b) => b.amount - a.amount || a.category.localeCompare(b.category));
   const unbudgetedBy = { in: sorted(unByKey.in), out: sorted(unByKey.out) };
-  return { actual, unbudgeted, unbudgetedBy };
+  return { actual, unbudgeted, unbudgetedBy, hits };
 }
 
 /** Saran angka anggaran bulan `ym` = aktual bulan sebelumnya, hanya untuk baris terbawa yang belum dikonfirmasi dan yang angkanya memang berbeda. */
@@ -851,10 +859,12 @@ export type OutlookBill = { key: string; date: string; left: number; pid?: strin
  *                 uang orang lain yang ada di kas Anda). Bisa minus bila titipan sudah terpakai untuk keperluan pribadi.
  *  · billsLeft  = sisa tagihan utang bulan itu · budgetLeft = sisa anggaran Pengeluaran yang belum terpakai
  *  · safe       = cash − billsLeft − budgetLeft (Sisa Aman Dibelanjakan) · daysLeft = sisa hari termasuk hari ini (0 bila bukan bulan berjalan)
+ *  · uang yang DISISIHKAN (`aside`, finance-aside.ts) tetap dicadangkan: yang masih di kas ikut budgetLeft sampai dibelanjakan;
+ *    yang sudah di luar kas (mis. Aset Lancar → pos lain, atau di bawah saldo minimum) tidak dipotong dari kas untuk kedua kalinya
  * `actual` = hasil allocateActuals untuk `lines`; `positions` = posisi Wealth bulan itu.
  */
-export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; dues: DebtDue[]; lines: BudgetLine[]; actual: Map<string, number>; positions: Position[] }) {
-  const { ym, today, txs, dues, lines, actual, positions } = o;
+export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; dues: DebtDue[]; lines: BudgetLine[]; actual: Map<string, number>; positions: Position[]; aside?: Aside }) {
+  const { ym, today, txs, dues, lines, actual, positions, aside } = o;
   const T = (l: BudgetLine) => l.qty * l.price;
   const rows = [...dueStatus(dues, txs, ym, today), ...planDueRows(txs, ym, today)].filter((s) => s.due.due.startsWith(ym));
   const outLines = lines.filter((l) => cfType(l.section) === "out");
@@ -873,7 +883,6 @@ export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; d
   const trustHeld = trustItems.reduce((s, p) => s + p.amount, 0);
   const cash = cashOwn - trustHeld;
   const billsLeft = rows.reduce((s, x) => s + Math.max(0, x.due.amount - x.paid), 0);
-  const budgetLeft = outLines.reduce((s, l) => s + Math.max(0, T(l) - (actual.get(l.id) ?? 0)), 0);
   const isNow = !!today && today.startsWith(ym);
   const [y, m] = ym.split("-").map(Number);
   const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate();
@@ -893,22 +902,40 @@ export function monthOutlook(o: { ym: string; today: string; txs: FinanceTx[]; d
       return { ...b, covered: c };
     });
   /** per baris anggaran Pengeluaran yang masih bersisa */
-  const budgetItems = outLines
-    .map((l) => ({ lineId: l.id, due: l.due, budget: T(l), used: actual.get(l.id) ?? 0, left: Math.max(0, T(l) - (actual.get(l.id) ?? 0)) }))
-    .filter((b) => b.left > 0);
+  const outIds = new Set(outLines.map((l) => l.id));
+  const budgetAll = [
+    ...outLines.map((l) => ({ lineId: l.id, due: l.due, budget: T(l), used: actual.get(l.id) ?? 0 })),
+    // baris yang sudah dihapus tetapi uangnya masih disisihkan
+    ...[...(aside?.keys() ?? [])].filter((k) => !outIds.has(k)).map((k) => ({ lineId: k, due: undefined as string | undefined, budget: 0, used: 0 })),
+  ].map((b) => {
+    const need = Math.max(0, b.budget - b.used);
+    const a = aside?.get(b.lineId);
+    const held = a ? a.current + a.invest : 0;
+    return { ...b, /** sisihan yang masih di kas */ held, left: Math.max(held, need - ((a?.held ?? 0) - held)), leftCurrent: Math.max(a?.current ?? 0, need - ((a?.held ?? 0) - (a?.current ?? 0))) };
+  });
+  const budgetLeft = budgetAll.reduce((s, b) => s + b.left, 0);
+  /** sama, bila kasnya hanya Aset Lancar (Tujuan tanpa Investasi) */
+  const budgetLeftCurrent = budgetAll.reduce((s, b) => s + b.leftCurrent, 0);
+  const budgetItems = budgetAll.filter((b) => b.left > 0);
   /** Kewajiban Bulan Ini (anggaran): kas dipakai dulu untuk tagihan utang, sisanya dibagi ke anggaran —
-   *  yang berjatuh tempo dulu (tanggal terdekat), lalu urutan tabel anggaran. */
+   *  yang sudah disisihkan dulu, lalu yang berjatuh tempo (tanggal terdekat), lalu urutan tabel anggaran. */
   let pool = Math.max(0, cash - billsLeft);
+  const ready = new Map(budgetItems.map((b) => {
+    const c = Math.min(pool, b.held);
+    pool -= c;
+    return [b.lineId, c] as const;
+  }));
   const covered = budgetItems
     .map((b, i) => ({ b, i }))
     .sort((p, q) => (p.b.due && q.b.due ? p.b.due.localeCompare(q.b.due) : p.b.due ? -1 : q.b.due ? 1 : 0) || p.i - q.i)
     .map(({ b }) => {
-      const c = Math.min(pool, b.left);
+      const r = ready.get(b.lineId) ?? 0;
+      const c = Math.min(pool, b.left - r);
       pool -= c;
-      return { ...b, covered: c };
+      return { ...b, covered: r + c };
     });
   return {
-    bills, cash, billsLeft, budgetLeft, safe: cash - billsLeft - budgetLeft, isNow, daysLeft, daysInMonth, hasDebtBills: rows.length > 0,
+    bills, cash, billsLeft, budgetLeft, budgetLeftCurrent, safe: cash - billsLeft - budgetLeft, isNow, daysLeft, daysInMonth, hasDebtBills: rows.length > 0,
     cashItems, debtItems, budgetItems, covered, cashOwn, trustHeld, trustItems,
   };
 }
