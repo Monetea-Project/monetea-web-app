@@ -7,6 +7,28 @@ export type Release = { version: string; date: string; items: ChangeItem[] };
 
 export const CHANGELOG: Release[] = [
   {
+    version: "3.1.2",
+    date: "2026-12-31",
+    items: [
+      {
+        icon: "⇄",
+        title: { en: "Paylater deadlines show automatically", id: "Tenggat paylater tampil otomatis" },
+        text: {
+          en: "When one account holds several purchases, the debt table now shows the nearest deadlines and amounts. Overdue ones are marked in red, and paid ones disappear.",
+          id: "Kalau satu pos berisi beberapa pembelian, tabel utang kini menampilkan tenggat terdekat dan jumlahnya. Yang lewat tempo ditandai merah, dan yang sudah dibayar hilang sendiri.",
+        },
+      },
+      {
+        icon: "⇄",
+        title: { en: "First instalment date fills itself in", id: "Tanggal cicilan pertama terisi sendiri" },
+        text: {
+          en: "In Paylater purchase, the date is set to one month after the purchase and follows when you change the purchase date. You can still choose your own date.",
+          id: "Di Belanja paylater, tanggalnya terisi sebulan setelah belanja dan ikut bergeser saat tanggal belanjanya diubah. Tanggalnya tetap bisa dipilih sendiri.",
+        },
+      },
+    ],
+  },
+  {
     version: "3.1.1",
     date: "2026-12-31",
     items: [

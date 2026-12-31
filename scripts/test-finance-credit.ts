@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { cleanFinance } from "../server/finance-clean.ts";
 import { buildTips, generalTips, LEVEL_ORDER } from "../src/lib/tips.ts";
-import { debtCostYear, debtForecast, monthDebtBills, planInterest } from "../src/lib/finance-debt.ts";
+import { debtCostYear, debtForecast, monthDebtBills, openDues, planInterest } from "../src/lib/finance-debt.ts";
 import { accountLedger, netWorthChange } from "../src/lib/finance-networth.ts";
 import { addPurchase, deleteTx, editPurchase, failed, loanCredit, makePayment, type Books, type Result } from "../src/lib/finance-credit.ts";
 import { type Position, formula, parseRupiah, allocateActuals, budgetConfirm, budgetPatch, budgetSuggest, budgetUse, groupOf, isTrust, repairTrust, balanceCandles, cfBudgetTxs, configureDebt, customPlan, debtPaySummary, monthOutlook, type DebtDue, debtFlow, dueDate, dueStatus, expenseOf, expenseParts, incomeOf, isSpend, monthMoves, normalizeTxs, planDueRows, planPaySplit, planStatus, splitEven, wealthSeries, type BalanceItem, type BudgetLine, type FinanceTx } from "../src/lib/finance.ts";
@@ -524,6 +524,12 @@ console.log("\n# Uji 13 — Utang dihitung saat bayar");
 {
   configureDebt("pay", [], new Set());
   const liab = (pid: string, amount: number, installment?: number): Position => ({ pid, kind: "liability", group: "paylater", name: pid, sub: "", category: "", amount, opening: amount, flow: 0, adjust: 0, installment, total: amount, paid: 0, totalFlow: 0, paidFlow: 0 });
+  // beberapa pembelian dalam satu pos: tenggat terbuka urut tanggal, tanggal sama digabung, yang lunas hilang
+  const b1: FinanceTx = { id: "o1", date: "2026-12-12", type: "debt", from: "kdv", category: "Belanja", amount: 100_000, note: "", credit: { cls: "consumptive", source: "Kredivo", tenor: 2, installment: 50_000, firstDue: "2027-01-12" } };
+  const b2: FinanceTx = { ...b1, id: "o2", amount: 30_000, credit: { ...b1.credit!, tenor: 1, installment: 30_000 } };
+  const bp = makePayment({ id: "op", date: "2027-01-12", from: "bca", to: "kdv", principal: 30_000, interest: 0, fee: 0, planTx: "o2", category: "", note: "" });
+  eq("tenggat terbuka: digabung per tanggal", openDues("kdv", [b1, b2], []), [{ due: "2027-01-12", left: 80_000 }, { due: "2027-02-12", left: 50_000 }]);
+  eq("tenggat terbuka: yang sudah dibayar hilang", openDues("kdv", [b1, b2, bp], [{ id: "m", pid: "kdv", due: "2027-03-01", amount: 5_000 }, { id: "z", pid: "lain", due: "2027-01-01", amount: 9 }]), [{ due: "2027-01-12", left: 50_000 }, { due: "2027-02-12", left: 50_000 }, { due: "2027-03-01", left: 5_000 }]);
   const est = debtForecast({ positions: [liab("stf", 550_000, 50_000)], txs: [], dues: [], fromYm: "2026-12" }).lines[0];
   eq("Kewajiban: tanpa jadwal → perkiraan dari kolom Cicilan", [est.estimated, est.values, est.lastYm], [true, [...Array(11).fill(50_000), 0], "2027-10"]);
   const paidNow: FinanceTx = { id: "p0", date: "2026-12-03", type: "debt", to: "stf", category: "STIFIn", amount: 50_000, note: "" };

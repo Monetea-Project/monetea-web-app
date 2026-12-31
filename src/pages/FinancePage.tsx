@@ -46,7 +46,7 @@ import { investReport } from "@/lib/finance-invest";
 import { fundBackup, fundBook, fundFailed, fundPids, matchedAfter, opening, restoreFunds, revalueFunds, type FundBackup } from "@/lib/finance-fund";
 import { AssetMix } from "@/components/finance/AssetMix";
 import { DebtOverview, seriesColor } from "@/components/finance/DebtOverview";
-import { planInterest, debtCostYear, debtForecast, monthDebtBills } from "@/lib/finance-debt";
+import { debtCostYear, debtForecast, monthDebtBills, openDues, planInterest } from "@/lib/finance-debt";
 import { NetWorthView } from "@/components/finance/NetWorthView";
 import { accountLedger, netWorthChange } from "@/lib/finance-networth";
 import { AccountLedger } from "@/components/finance/AccountLedger";
@@ -983,6 +983,13 @@ export default function FinancePage() {
     if (!f.amtAuto || f.kind !== "credit") return f;
     const total = f.custom ? rowsToSched(f.sched).reduce((t0, r) => t0 + (r.amount > 0 ? r.amount : 0), 0) : parseRupiah(f.installment) * Math.max(0, Math.floor(Number(f.tenor) || 0));
     return { ...f, amount: total > 0 ? String(total) : "" };
+  };
+  /** ganti tanggal transaksi: tanggal cicilan pertama yang masih otomatis (sebulan sesudahnya) ikut bergeser */
+  const withDate = (f: typeof form, date: string): typeof form => {
+    const follow = !f.editing && (f.kind === "credit" || f.kind === "borrow") && !!date && !!f.firstDue && f.firstDue === dueDate(f.date || todayIso, 1);
+    if (!follow) return { ...f, date };
+    const firstDue = dueDate(date, 1);
+    return { ...f, date, firstDue, sched: f.sched.map((r, k) => ({ ...r, due: dueDate(firstDue, k) })) };
   };
   /** ubah tenor / tanggal pertama / cicilan → baris jadwal tidak rata ikut menyesuaikan */
   const patchPlanForm = (patch: Partial<typeof form>) => {
@@ -2607,6 +2614,20 @@ const saveBill = (id: string | undefined, v: RowValues) => {
                     <td data-label={t["fin.w.payoff"]} className={`px-2 py-1 text-xs whitespace-nowrap max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] ${dm}`}>{trust ? "" : payoffCell(b)}</td>
                     <td data-label={t["fin.w.planDetail"]} className={`px-2 py-1 text-xs leading-snug text-umber max-md:flex max-md:min-w-0 max-md:flex-col max-md:border-0 max-md:p-0 max-md:text-xs max-md:before:self-start max-md:before:text-xs max-md:before:text-umber max-md:before:content-[attr(data-label)] max-md:col-span-2 ${dm}`}>
                       {!trust && planCells(b.pid).map((v, k) => <span key={k} className={`block ${k === 0 ? "text-ink" : ""}`}>{v}</span>)}
+                      {!trust && txUpTo.filter((x) => isPlanned(x) && x.from === b.pid).length > 1 && (() => {
+                        // beberapa pembelian dalam satu pos: tenggat terdekat + jumlahnya
+                        const open = openDues(b.pid, txUpTo, dues);
+                        return (
+                          <>
+                            {open.slice(0, 3).map((d) => (
+                              <span key={d.due} className={`flex justify-between gap-3 whitespace-nowrap tabular-nums ${d.due < todayIso ? "text-red-800" : ""}`} title={d.due < todayIso ? t["fin.w.late"] : undefined}>
+                                <span>{Number(d.due.slice(8, 10))} {monthLabel(d.due.slice(0, 7))}{d.due < todayIso && ` · ${t["fin.w.late"]}`}</span><span>{fmt.money.format(d.left)}</span>
+                              </span>
+                            ))}
+                            {open.length > 3 && <span className="block">{t["fin.w.moreDues"].replace("{n}", String(open.length - 3))}</span>}
+                          </>
+                        );
+                      })()}
                       {!trust && planCells(b.pid).length === 0 && (() => {
                         // pos tanpa jadwal belanja kredit: tenggat manual lewat pop-up Rencana Pelunasan
                         const own = dues.filter((d) => d.pid === b.pid);
@@ -3536,12 +3557,16 @@ const saveBill = (id: string | undefined, v: RowValues) => {
     const catEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("cat")}>{t["fin.category"]}</label><Combo id={fid("cat")} {...catCombo(form.kind === "in" ? "in" : form.kind === "out" || form.kind === "unpaid" || form.kind === "credit" ? "out" : "move")} className={fld} value={form.category} onChange={(v) => setForm({ ...form, category: v })} /></div>;
     const noteEl = (cls: string) => <div className={cls}><label className={lbl} htmlFor={fid("note")}>{t[form.kind === "credit" ? "fin.c.item" : "fin.otherNote"]}</label><NoteField id={fid("note")} className={fld} past={pastNotes} value={form.note} onChange={(v) => setForm({ ...form, note: v })} /></div>;
     const borrow = form.kind === "borrow";
-    const dateEl = <div className={`${borrow ? "sm:col-span-3" : row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t[borrow ? "fin.k.receivedOn" : "fin.date"]}</label><DateField id={fid("date")} className={fld} required value={form.date || todayIso} onChange={(e) => setForm({ ...form, date: e.target.value })} /></div>;
+    const dateEl = <div className={`${borrow ? "sm:col-span-3" : row3} q-date`}><label className={lbl} htmlFor={fid("date")}>{t[borrow ? "fin.k.receivedOn" : "fin.date"]}</label><DateField id={fid("date")} className={fld} required value={form.date || todayIso} onChange={(e) => setForm(withDate(form, e.target.value))} /></div>;
     /** Cicilan per bulan · Tenor · Tanggal cicilan pertama (+ jadwal tidak rata) — dipakai Belanja paylater & Pinjam uang */
     const planFields = (
       <>
         <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("inst")}>{t["fin.c.installment"]}</label><RupiahInput id={fid("inst")} disabled={borrow && loanLocked} className={fld} value={form.installment} onChange={(v) => patchPlanForm({ installment: v })} /></div>
-        <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("ten")}>{t["fin.c.tenor"]}</label><input id={fid("ten")} disabled={borrow && loanLocked} type="number" min={1} step={1} className={fld} value={form.tenor} onChange={(e) => patchPlanForm({ tenor: e.target.value, ...(borrow ? { firstDue: !e.target.value ? "" : form.firstDue || dueDate(form.date || todayIso, 1) } : {}) })} /></div>
+        <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("ten")}>{t["fin.c.tenor"]}</label><input id={fid("ten")} disabled={borrow && loanLocked} type="number" min={1} step={1} className={fld} value={form.tenor} onChange={(e) => {
+          // tanggal cicilan pertama terisi sendiri: sebulan sesudah transaksi (bisa diubah)
+          const auto = dueDate(form.date || todayIso, 1);
+          patchPlanForm({ tenor: e.target.value, firstDue: e.target.value ? form.firstDue || auto : borrow || form.firstDue === auto ? "" : form.firstDue });
+        }} /></div>
         <div className="sm:col-span-2"><label className={lbl} htmlFor={fid("fd")}>{t["fin.c.firstDue"]}</label><DateField id={fid("fd")} disabled={borrow && loanLocked} className={fld} value={form.firstDue} onChange={(e) => patchPlanForm({ firstDue: e.target.value })} /></div>
         {/* JADWAL TIDAK RATA: tiap cicilan punya tanggal & jumlah sendiri (mis. 450.000 lalu 150.000) */}
         <label className="sm:col-span-6 flex items-start gap-2 text-sm">
@@ -3978,7 +4003,7 @@ const saveBill = (id: string | undefined, v: RowValues) => {
               selected={form.date || todayIso}
               marked={calMarks}
               onMonth={(v) => shiftDay(() => setYm(v === thisMonth ? null : v), monthly)}
-              onPick={(d) => shiftDay(() => { setForm((f) => ({ ...f, date: d })); setYm(d.slice(0, 7) === thisMonth ? null : d.slice(0, 7)); }, monthly)}
+              onPick={(d) => shiftDay(() => { setForm((f) => withDate(f, d)); setYm(d.slice(0, 7) === thisMonth ? null : d.slice(0, 7)); }, monthly)}
               labels={{ prevYear: t["tl.prevYear"], nextYear: t["tl.nextYear"], prevMonth: t["fin.prevMonth"], nextMonth: t["fin.nextMonth"] }}
             />
           </SideSection>
